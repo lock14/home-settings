@@ -42,5 +42,7 @@ if ! [ -d "$SDK_DIR/go$GO_VERSION" ]; then
     exit 1
 fi
 
-rm "$SDK_DIR/go"
+if [ -f "$SDK_DIR/go" ]; then
+    rm "$SDK_DIR/go"
+fi
 ln -s "$SDK_DIR/go$GO_VERSION" "$SDK_DIR/go"
