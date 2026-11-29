@@ -607,15 +607,17 @@ FZF_MOCK_BIN="$(mktemp -d)"
 cat > "$FZF_MOCK_BIN/fzf" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FZF_MOCK_LOG"
+printf 'MOCK_SHELL=%s\n' "${SHELL:-}" >> "$FZF_MOCK_LOG"
 cat >/dev/null
 printf '* gruvbox-dark  Gruvbox Dark  [dark]  Warm retro groove dark palette\n'
 SH
 chmod +x "$FZF_MOCK_BIN/fzf"
 gruvbox_pos="$(printf '%s\n' "$LIST_PLAIN" | awk '$0 == "gruvbox-dark" {print NR; exit}')"
-FZF_MOCK_LOG="$FZF_MOCK_BIN/preview-120.log" THEME_FZF_RESIZE=1 COLUMNS=120 THEME_FORCE_FZF=1 PATH="$FZF_MOCK_BIN:$PATH" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --no-live >/dev/null 2>&1
+SHELL="/bin/false" FZF_MOCK_LOG="$FZF_MOCK_BIN/preview-120.log" THEME_FZF_RESIZE=1 COLUMNS=120 THEME_FORCE_FZF=1 PATH="$FZF_MOCK_BIN:$PATH" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --no-live >/dev/null 2>&1
 FZF_MOCK_LOG="$FZF_MOCK_BIN/preview-100.log" THEME_FZF_POS=1 COLUMNS=100 THEME_FORCE_FZF=1 PATH="$FZF_MOCK_BIN:$PATH" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --no-live >/dev/null 2>&1
 FZF_MOCK_LOG="$FZF_MOCK_BIN/preview-80.log" NO_COLOR=1 COLUMNS=80 THEME_FORCE_FZF=1 PATH="$FZF_MOCK_BIN:$PATH" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --no-live >/dev/null 2>&1
 if [ "$(HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" "$SCRIPT_DIR/bin/theme" --current)" = "gruvbox-dark" ] && \
+   grep -Fxq -- "MOCK_SHELL=/bin/sh" "$FZF_MOCK_BIN/preview-120.log" && \
    grep -Fq -- "--preview {1}" "$FZF_MOCK_BIN/preview-120.log" && \
    grep -Fxq -- "--preview-window=right:60%:nowrap:noinfo" "$FZF_MOCK_BIN/preview-120.log" && \
    grep -Fxq -- "--border-label= Enter: apply · Esc: cancel " "$FZF_MOCK_BIN/preview-120.log" && \
@@ -626,7 +628,7 @@ if [ "$(HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" "$SCRIPT_DIR/b
    grep -Fxq -- "--bind=load:pos(${gruvbox_pos})" "$FZF_MOCK_BIN/preview-100.log" && \
    grep -Fxq -- "--preview-window=down:58%:nowrap:noinfo" "$FZF_MOCK_BIN/preview-80.log" && \
    grep -Fxq -- "--no-color" "$FZF_MOCK_BIN/preview-80.log"; then
-    pass "bin/theme (no args) launches responsive fzf picker (right:60% >=110, right:56% 90-109, down:58% <90 cols, bottom border-label, resize:refresh-preview, load:pos active preselect, NO_COLOR) and applies selected theme"
+    pass "bin/theme (no args) launches responsive fzf picker (SHELL=/bin/sh, right:60% >=110, right:56% 90-109, down:58% <90 cols, bottom border-label, resize:refresh-preview, load:pos active preselect, NO_COLOR) and applies selected theme"
 else
     fail "bin/theme fzf picker" "Expected responsive preview-window tiers and gruvbox-dark selection"
 fi
