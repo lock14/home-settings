@@ -36,8 +36,8 @@ paragraph prose. Represent each surface in two places:
 - **Conceptually**: Within its structural section, explaining how it fits the workflow, why the mapping exists, and how
   it avoids domain conflicts.
 - **Tabularly**: Within a dedicated reference table such as
-  [IDE workspace keybindings and navigation](../README.md#ide-workspace-keybindings-and-navigation) or
-  [Git and shell shortcuts](../README.md#git-and-shell-shortcuts), using sentence-case column headers for fast lookup.
+  [IDE workspace keybindings and navigation](reference.md#ide-workspace-keybindings-and-navigation) or
+  [Git and shell shortcuts](reference.md#git-and-shell-shortcuts), using sentence-case column headers for fast lookup.
 
 Use tables only for genuine two-dimensional data (items sharing three or more attributes, or structured key-value
 lookups). Never create single-column tables.

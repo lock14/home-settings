@@ -405,17 +405,17 @@ def sync_managed_repo_assets(repo_dir: Path, check_only: bool = False) -> list[s
         )
         _sync_file(zsh_comp_path, updated_zc)
 
-    readme_path = repo_dir / "README.md"
-    if readme_path.is_file():
-        readme_src = readme_path.read_text(encoding="utf-8")
-        if "<!-- BEGIN GENERATED THEME CATALOG -->" in readme_src:
-            updated_readme = _replace_bounded_block(
-                readme_src,
-                "<!-- BEGIN GENERATED THEME CATALOG -->",
-                "<!-- END GENERATED THEME CATALOG -->",
-                _build_readme_catalog_block(classic_slugs, holiday_slugs),
-            )
-            _sync_file(readme_path, updated_readme)
+    for catalog_doc_path in (repo_dir / "README.md", repo_dir / "docs" / "customization.md"):
+        if catalog_doc_path.is_file():
+            doc_src = catalog_doc_path.read_text(encoding="utf-8")
+            if "<!-- BEGIN GENERATED THEME CATALOG -->" in doc_src:
+                updated_doc = _replace_bounded_block(
+                    doc_src,
+                    "<!-- BEGIN GENERATED THEME CATALOG -->",
+                    "<!-- END GENERATED THEME CATALOG -->",
+                    _build_readme_catalog_block(classic_slugs, holiday_slugs),
+                )
+                _sync_file(catalog_doc_path, updated_doc)
 
     color_arch_path = repo_dir / "docs" / "color-architecture.md"
     if color_arch_path.is_file():

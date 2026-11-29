@@ -1054,15 +1054,49 @@ Keys: `Ctrl+Shift+D`, `Ctrl+Shift+W`, `Ctrl+Shift+Enter`, `Ctrl+Shift+H/J/K/L`, 
 EOF
 
 mod_doc_err="$(lint_documentation "$TEMP_MOD_LINT_OK" 2>&1 || true)"
+
+# Verify multi-file Diataxis parity across README.md, CONTRIBUTING.md, and docs/{ide-guide,reference}.md
+TEMP_DIATAXIS_DIR="$(make_sandbox_dir)"
+mkdir -p "$TEMP_DIATAXIS_DIR/docs" "$TEMP_DIATAXIS_DIR/dotfiles/.config/nvim"
+printf '.PHONY: customcheck\n' > "$TEMP_DIATAXIS_DIR/Makefile"
+printf '[tools]\nmytool = "latest"\n' > "$TEMP_DIATAXIS_DIR/.mise.toml"
+printf '%s\n' 'vim.keymap.set("n", "<leader>xy", "<cmd>echo 1<CR>")' > "$TEMP_DIATAXIS_DIR/dotfiles/.config/nvim/init.lua"
+cat > "$TEMP_DIATAXIS_DIR/README.md" <<'EOF'
+# Sample repo
+
+Quick start overview.
+EOF
+cat > "$TEMP_DIATAXIS_DIR/CONTRIBUTING.md" <<'EOF'
+# Contributing
+
+Run `make customcheck` before opening a pull request.
+EOF
+cat > "$TEMP_DIATAXIS_DIR/docs/ide-guide.md" <<'EOF'
+# IDE guide
+
+Press `Space w`, `Space h`, `Space e`, `Space E`, `Space m`, `Space ff`, `Space fg`, `Space fb`, `Space gs`, `Space rn`, `Space ca`, `Space d`, `Space a`, `Space q`, `Space ?`, `Space cd`, `Space xy`, `gd`, `gr`, `K`, `gx`, `Home`, `H`, and `L`.
+EOF
+cat > "$TEMP_DIATAXIS_DIR/docs/reference.md" <<'EOF'
+# Reference
+
+| Key | Description |
+| :--- | :--- |
+| `Space w` | `Space h` `Space e` `Space E` `Space m` `Space ff` `Space fg` `Space fb` `Space gs` `Space rn` `Space ca` `Space d` `Space a` `Space q` `Space ?` `Space cd` `gd` `gr` `K` `gx` `Home` `H` `L` |
+| `mytool` | Installed via Mise |
+EOF
+diataxis_err="$(lint_documentation "$TEMP_DIATAXIS_DIR" 2>&1 || true)"
 if ! lint_python_embeds "$TEMP_MOD_LINT_BAD" >/dev/null 2>&1 && \
    ! lint_python_embeds "$TEMP_MOD_SHEBANG_BAD" >/dev/null 2>&1 && \
    lint_python_embeds "$TEMP_MOD_LINT_OK" >/dev/null 2>&1 && \
    grep -Fq 'keybinding "Space qm"' <<< "$mod_doc_err" && \
    ! grep -Fq 'Ghostty keybinding' <<< "$mod_doc_err" && \
-   ! grep -Fq 'theme option "--list" missing' <<< "$mod_doc_err"; then
-    pass "lint_python_embeds and lint_documentation validate standalone bin/*_lib/*.py modules, Python-shebang bin/* entrypoints, and modular nvim/lua/**/*.lua keymaps"
+   ! grep -Fq 'theme option "--list" missing' <<< "$mod_doc_err" && \
+   grep -Fq 'keybinding "Space xy" (from dotfiles/.config/nvim/init.lua) missing from docs/reference.md reference table' <<< "$diataxis_err" && \
+   ! grep -Fq 'missing Makefile target "make customcheck"' <<< "$diataxis_err" && \
+   ! grep -Fq 'missing .mise.toml tool "mytool"' <<< "$diataxis_err"; then
+    pass "lint_python_embeds and lint_documentation validate standalone bin/*_lib/*.py modules, Python-shebang bin/* entrypoints, modular nvim/lua/**/*.lua keymaps, and multi-file Diataxis parity"
 else
-    fail "Modular lint_python_embeds / lint_documentation" "Unexpected modular lint result: doc_err='$mod_doc_err'"
+    fail "Modular lint_python_embeds / lint_documentation" "Unexpected modular lint result: doc_err='$mod_doc_err' diataxis_err='$diataxis_err'"
 fi
 
 # Verify shared lib/ primitives (backup_existing_path collision-free suffixes, retry_cmd, resolve_script_dir, prepend_path)
