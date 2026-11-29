@@ -29,10 +29,13 @@ file_extensions:
   - ash
   - ksh
   - .bashrc
+  - .zshenv
   - .zshrc
   - .bashrc-addendum
+  - .zshenv-addendum
   - .zshrc-addendum
   - bashrc-addendum
+  - zshenv-addendum
   - zshrc-addendum
   - .bash_profile
   - .bash_aliases

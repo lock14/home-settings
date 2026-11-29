@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Test suite for zsh dotfiles (dotfiles/.aliases, dotfiles/.zsh-functions, dotfiles/.zshrc-addendum)
+# Test suite for zsh dotfiles (dotfiles/.aliases, dotfiles/.zsh-functions, dotfiles/.zshenv-addendum, dotfiles/.zshrc-addendum)
 
 set -euo pipefail
 
@@ -26,7 +26,7 @@ run_zsh_subtest() {
 
 # Test 1: Syntax check with zsh -n
 echo "\n[1/5] Checking Zsh file syntax with 'zsh -n'..."
-for f in "$SCRIPT_DIR/dotfiles/.aliases" "$SCRIPT_DIR/dotfiles/.zsh-functions" "$SCRIPT_DIR/dotfiles/.zshrc-addendum" "$SCRIPT_DIR/dotfiles/.zsh-completions" "$SCRIPT_DIR/dotfiles/.p10k.zsh" "$SCRIPT_DIR"/dotfiles/.config/shell/*.zsh "$SCRIPT_DIR"/dotfiles/.config/shell/*.sh; do
+for f in "$SCRIPT_DIR/dotfiles/.aliases" "$SCRIPT_DIR/dotfiles/.zsh-functions" "$SCRIPT_DIR/dotfiles/.zshenv-addendum" "$SCRIPT_DIR/dotfiles/.zshrc-addendum" "$SCRIPT_DIR/dotfiles/.zsh-completions" "$SCRIPT_DIR/dotfiles/.p10k.zsh" "$SCRIPT_DIR"/dotfiles/.config/shell/*.zsh "$SCRIPT_DIR"/dotfiles/.config/shell/*.sh; do
     if [ -f "$f" ]; then
         if zsh -n "$f"; then
             pass "Syntax valid: $(basename "$f")"
@@ -591,6 +591,57 @@ test_addendum() {
         echo "PASS:.zshrc-addendum resolves .config/shell modules in empty HOME and falls back cleanly when fzf < 0.48.0 lacks --zsh across Debian, Fedora, Arch/Alpine (/usr/share/fzf/shell), Homebrew, and ~/.fzf/shell"
     else
         echo "FAIL:.zshrc-addendum modular or legacy fzf discovery:out='$legacy_fzf_out' empty='$empty_zsh_out'"
+    fi
+
+    # Verify .zshenv-addendum bootstraps deduplicated PATH + XDG toolchains for clean non-interactive zsh while splicing before OS dirs (preserving stripped, hermetic, and full caller PATH prefixes), handling empty PATH and KSH_ARRAYS/NO_UNSET, and omitting interactive UI exports
+    local zshenv_home="$TEMP_HOME/zshenv-bootstrap"
+    mkdir -p \
+        "$zshenv_home/.local/bin" \
+        "$zshenv_home/.local/share/mise/shims" \
+        "$zshenv_home/.local/share/go/bin" \
+        "$zshenv_home/.local/share/elan/bin" \
+        "$zshenv_home/caller-first" \
+        "$zshenv_home/caller two" \
+        "$zshenv_home/custom-go/bin"
+    local zshenv_clean_out="" zshenv_stripped_out="" zshenv_hermetic_out="" zshenv_empty_out="" zshenv_pref_out=""
+    local zshenv_chain="$zshenv_home/.local/share/elan/bin:$zshenv_home/.local/share/go/bin:$zshenv_home/.local/share/mise/shims:$zshenv_home/.local/bin"
+    zshenv_clean_out="$(
+        env -i HOME="$zshenv_home" PATH="/usr/bin:/bin:/usr/bin" \
+            "$legacy_zsh_bin" -f -c 'source "$1"; printf "%s|%s|%s|%s|%s" "$PATH" "${GOPATH:-}" "${GOCACHE:-}" "${ELAN_HOME:-}" "${BAT_THEME:-unset}:${FZF_DEFAULT_OPTS:-unset}"' \
+            _ "$SCRIPT_DIR/dotfiles/.zshenv-addendum" </dev/null 2>&1
+    )"
+    zshenv_stripped_out="$(
+        env -i HOME="$zshenv_home" PATH="$zshenv_home/caller-first:$zshenv_home/caller two:/usr/bin:/bin" \
+            "$legacy_zsh_bin" -f -c 'source "$1"; printf "%s" "$PATH"' \
+            _ "$SCRIPT_DIR/dotfiles/.zshenv-addendum" </dev/null 2>&1
+    )"
+    zshenv_hermetic_out="$(
+        env -i HOME="$zshenv_home" PATH="$zshenv_home/caller-first" \
+            "$legacy_zsh_bin" -f -c 'source "$1"; printf "%s" "$PATH"' \
+            _ "$SCRIPT_DIR/dotfiles/.zshenv-addendum" </dev/null 2>&1
+    )"
+    zshenv_empty_out="$(
+        env -i HOME="$zshenv_home" \
+            "$legacy_zsh_bin" -f -c 'PATH=""; source "$1"; printf "%s" "$PATH"' \
+            _ "$SCRIPT_DIR/dotfiles/.zshenv-addendum" </dev/null 2>&1
+    )"
+    zshenv_pref_out="$(
+        env -i HOME="$zshenv_home" GOPATH="$zshenv_home/custom-go" PATH="$zshenv_home/caller-first:$zshenv_home/.local/bin:$zshenv_home/.local/share/mise/shims:$zshenv_home/custom-go/bin:$zshenv_home/.local/share/elan/bin:/usr/bin:/bin" \
+            "$legacy_zsh_bin" -f -c 'setopt KSH_ARRAYS NO_UNSET; source "$1"; printf "%s|%s" "${PATH%%:*}" "$GOPATH"' \
+            _ "$SCRIPT_DIR/dotfiles/.zshenv-addendum" </dev/null 2>&1
+    )"
+    rm -rf "$zshenv_home"
+    local expected_zshenv_clean="$zshenv_chain:/usr/bin:/bin|$zshenv_home/.local/share/go|$zshenv_home/.cache/go-build|$zshenv_home/.local/share/elan|unset:unset"
+    local expected_zshenv_stripped="$zshenv_home/caller-first:$zshenv_home/caller two:$zshenv_chain:/usr/bin:/bin"
+    local expected_zshenv_hermetic="$zshenv_home/caller-first:$zshenv_chain"
+    if [ "$zshenv_clean_out" = "$expected_zshenv_clean" ] && \
+       [ "$zshenv_stripped_out" = "$expected_zshenv_stripped" ] && \
+       [ "$zshenv_hermetic_out" = "$expected_zshenv_hermetic" ] && \
+       [ "$zshenv_empty_out" = "$zshenv_chain" ] && \
+       [ "$zshenv_pref_out" = "$zshenv_home/caller-first|$zshenv_home/custom-go" ]; then
+        echo "PASS:.zshenv-addendum bootstraps deduplicated non-interactive PATH and XDG toolchains, splices before OS dirs across stripped/hermetic/empty/prefixed PATHs under KSH_ARRAYS/NO_UNSET, and omits interactive UI exports"
+    else
+        echo "FAIL:.zshenv-addendum bootstrap:clean='$zshenv_clean_out' expected_clean='$expected_zshenv_clean' stripped='$zshenv_stripped_out' hermetic='$zshenv_hermetic_out' empty='$zshenv_empty_out' pref='$zshenv_pref_out'"
     fi
 
     if [ "${POWERLEVEL9K_DISABLE_GITSTATUS:-}" = "true" ] && typeset -f prompt_vcs >/dev/null 2>&1; then

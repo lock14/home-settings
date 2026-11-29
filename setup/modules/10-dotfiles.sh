@@ -46,7 +46,7 @@ while IFS= read -r src; do
         .vimrc)
             [ "${SKIP_VIM:-false}" = true ] && continue
             ;;
-        .zshrc-addendum|.zsh-functions|.p10k.zsh)
+        .zshenv-addendum|.zshrc-addendum|.zsh-functions|.p10k.zsh)
             [ "${SKIP_ZSH:-false}" = true ] && continue
             ;;
         .zsh-completions)
