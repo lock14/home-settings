@@ -767,6 +767,12 @@ ln -s "$TEMP_OWN_HOME/foreign/nvim" "$TEMP_OWN_HOME/.config/nvim"
 ln -s "$SCRIPT_DIR/bin/ide" "$TEMP_OWN_HOME/.local/bin/ide"
 ln -s "/usr/bin/fdfind" "$TEMP_OWN_HOME/.local/bin/fd"
 ln -s "$TEMP_OWN_HOME/foreign/sum" "$TEMP_OWN_HOME/.local/bin/sum"
+cat > "$TEMP_OWN_HOME/.zshenv" <<'EOF'
+. "$HOME/.cargo/env"
+
+# home-settings
+[ -f ~/.zshenv-addendum ] && source ~/.zshenv-addendum
+EOF
 cat > "$TEMP_OWN_HOME/.zshrc" <<'EOF'
 export USER_CUSTOM_BEFORE="1"
 
@@ -783,12 +789,13 @@ export BASH_CUSTOM_BEFORE="1"
 
 export BASH_CUSTOM_AFTER="1"
 EOF
-chmod 0644 "$TEMP_OWN_HOME/.zshrc" "$TEMP_OWN_HOME/.bashrc"
+chmod 0644 "$TEMP_OWN_HOME/.zshenv" "$TEMP_OWN_HOME/.zshrc" "$TEMP_OWN_HOME/.bashrc"
 HOME="$TEMP_OWN_HOME" XDG_CONFIG_HOME="$TEMP_OWN_HOME/.config" "$SCRIPT_DIR/setup.sh" --uninstall --dry-run >/dev/null 2>&1
-if [ ! -L "$TEMP_OWN_HOME/.tmux.conf" ] || ! grep -Fq ".zshrc-addendum" "$TEMP_OWN_HOME/.zshrc" || ! grep -Fq ".bashrc-addendum" "$TEMP_OWN_HOME/.bashrc"; then
+if [ ! -L "$TEMP_OWN_HOME/.tmux.conf" ] || ! grep -Fq ".zshenv-addendum" "$TEMP_OWN_HOME/.zshenv" || ! grep -Fq ".zshrc-addendum" "$TEMP_OWN_HOME/.zshrc" || ! grep -Fq ".bashrc-addendum" "$TEMP_OWN_HOME/.bashrc"; then
     fail "setup.sh --uninstall --dry-run mutation" "Expected --dry-run to leave symlinks and shell rc hooks untouched"
 else
     HOME="$TEMP_OWN_HOME" XDG_CONFIG_HOME="$TEMP_OWN_HOME/.config" "$SCRIPT_DIR/setup.sh" --uninstall >/dev/null 2>&1
+    zshenv_mode="$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$TEMP_OWN_HOME/.zshenv")"
     zshrc_mode="$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$TEMP_OWN_HOME/.zshrc")"
     bashrc_mode="$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$TEMP_OWN_HOME/.bashrc")"
     if [ ! -L "$TEMP_OWN_HOME/.tmux.conf" ] && \
@@ -799,8 +806,12 @@ else
        [ -L "$TEMP_OWN_HOME/.aliases" ] && \
        [ -L "$TEMP_OWN_HOME/.config/nvim" ] && \
        [ -L "$TEMP_OWN_HOME/.local/bin/sum" ] && \
+       [ "$zshenv_mode" = "0o644" ] && \
        [ "$zshrc_mode" = "0o644" ] && \
        [ "$bashrc_mode" = "0o644" ] && \
+       ! grep -Fq "home-settings" "$TEMP_OWN_HOME/.zshenv" && \
+       ! grep -Fq ".zshenv-addendum" "$TEMP_OWN_HOME/.zshenv" && \
+       grep -Fq '. "$HOME/.cargo/env"' "$TEMP_OWN_HOME/.zshenv" && \
        ! grep -Fq "home-settings" "$TEMP_OWN_HOME/.zshrc" && \
        ! grep -Fq ".zshrc-addendum" "$TEMP_OWN_HOME/.zshrc" && \
        grep -Fq 'USER_CUSTOM_BEFORE="1"' "$TEMP_OWN_HOME/.zshrc" && \
@@ -811,7 +822,7 @@ else
        grep -Fq 'BASH_CUSTOM_AFTER="1"' "$TEMP_OWN_HOME/.bashrc"; then
         pass "setup.sh --uninstall removes managed/dangling-relative symlinks and # home-settings blocks while preserving foreign/traversal symlinks, user rc lines, and 0644 file permissions"
     else
-        fail "setup.sh --uninstall ownership & rc cleanup" "Failed ownership/traversal/permission checks: zshrc_mode=$zshrc_mode bashrc_mode=$bashrc_mode"
+        fail "setup.sh --uninstall ownership & rc cleanup" "Failed ownership/traversal/permission checks: zshenv_mode=$zshenv_mode zshrc_mode=$zshrc_mode bashrc_mode=$bashrc_mode"
     fi
 fi
 rm -rf "$TEMP_OWN_HOME"
@@ -896,11 +907,12 @@ if [ "${#zshrc_baks[@]}" -eq 1 ] && [ -f "${zshrc_baks[0]}" ] && \
    grep -Fq 'ZSH_THEME="powerlevel10k/powerlevel10k"' "$TEMP_ZSHRC_HOME/.zshrc" && \
    grep -Fq 'plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-completions)' "$TEMP_ZSHRC_HOME/.zshrc" && \
    grep -Fq 'source $ZSH/oh-my-zsh.sh' "$TEMP_ZSHRC_HOME/.zshrc" && \
+   grep -Fq '[ -f ~/.zshenv-addendum ] && source ~/.zshenv-addendum' "$TEMP_ZSHRC_HOME/.zshenv" && \
    grep -Fq '[ -f ~/.zshrc-addendum ] && source ~/.zshrc-addendum' "$TEMP_ZSHRC_HOME/.zshrc"; then
     printf '\n# user-custom-marker\n' >> "$TEMP_ZSHRC_HOME/.zshrc"
     PATH="$TEMP_ZSHRC_HOME/mock-bin:$PATH" HOME="$TEMP_ZSHRC_HOME" ZSH="$TEMP_ZSHRC_HOME/.oh-my-zsh" ZSH_CUSTOM="$TEMP_ZSHRC_HOME/.oh-my-zsh/custom" SKIP_ZSH=false SKIP_BASH=true SKIP_COMPLETIONS=true "$SCRIPT_DIR/setup/modules/60-shell.sh" >/dev/null 2>&1 || true
     zshrc_baks_after=("$TEMP_ZSHRC_HOME"/.zshrc.bak.*)
-    if [ "${#zshrc_baks_after[@]}" -eq 1 ] && grep -Fq "# user-custom-marker" "$TEMP_ZSHRC_HOME/.zshrc"; then
+    if [ "${#zshrc_baks_after[@]}" -eq 1 ] && [ "$(grep -c '\.zshenv-addendum' "$TEMP_ZSHRC_HOME/.zshenv")" -eq 1 ] && grep -Fq "# user-custom-marker" "$TEMP_ZSHRC_HOME/.zshrc"; then
         printf '[ -f "$ZSH/oh-my-zsh.sh" ] && source "$ZSH/oh-my-zsh.sh"\n# cond-omz-marker\n' > "$TEMP_ZSHRC_HOME/.zshrc"
         PATH="$TEMP_ZSHRC_HOME/mock-bin:$PATH" HOME="$TEMP_ZSHRC_HOME" ZSH="$TEMP_ZSHRC_HOME/.oh-my-zsh" ZSH_CUSTOM="$TEMP_ZSHRC_HOME/.oh-my-zsh/custom" SKIP_ZSH=false SKIP_BASH=true SKIP_COMPLETIONS=true "$SCRIPT_DIR/setup/modules/60-shell.sh" >/dev/null 2>&1 || true
         zshrc_baks_cond=("$TEMP_ZSHRC_HOME"/.zshrc.bak.*)

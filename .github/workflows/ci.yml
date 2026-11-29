@@ -139,6 +139,7 @@ jobs:
           [ -L "$HOME/.aliases" ] || { echo "FAIL: ~/.aliases symlink missing"; exit 1; }
           [ ! -e "$HOME/.zsh-aliases" ] || { echo "FAIL: ~/.zsh-aliases should be retired"; exit 1; }
           [ -L "$HOME/.zsh-functions" ] || { echo "FAIL: ~/.zsh-functions symlink missing"; exit 1; }
+          [ -L "$HOME/.zshenv-addendum" ] || { echo "FAIL: ~/.zshenv-addendum symlink missing"; exit 1; }
           [ -L "$HOME/.zshrc-addendum" ] || { echo "FAIL: ~/.zshrc-addendum symlink missing"; exit 1; }
           [ -L "$HOME/.zsh-completions" ] || { echo "FAIL: ~/.zsh-completions symlink missing"; exit 1; }
           [ -L "$HOME/.p10k.zsh" ] || { echo "FAIL: ~/.p10k.zsh symlink missing"; exit 1; }
@@ -154,6 +155,7 @@ jobs:
           [ ! -e "$HOME/.aliases" ] || { echo "FAIL: ~/.aliases still exists"; exit 1; }
           [ ! -e "$HOME/.zsh-aliases" ] || { echo "FAIL: ~/.zsh-aliases still exists"; exit 1; }
           [ ! -e "$HOME/.zsh-completions" ] || { echo "FAIL: ~/.zsh-completions still exists"; exit 1; }
+          [ ! -e "$HOME/.zshenv-addendum" ] || { echo "FAIL: ~/.zshenv-addendum still exists"; exit 1; }
           [ ! -e "$HOME/.p10k.zsh" ] || { echo "FAIL: ~/.p10k.zsh still exists"; exit 1; }
           [ ! -e "$HOME/.environment-variables" ] || { echo "FAIL: ~/.environment-variables still exists"; exit 1; }
           [ ! -e "$HOME/.local/bin/gen-passwd" ] || { echo "FAIL: ~/.local/bin/gen-passwd still exists"; exit 1; }

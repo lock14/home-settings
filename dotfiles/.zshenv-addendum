@@ -1,0 +1,53 @@
+#!/bin/zsh
+# Non-interactive and login Zsh PATH and XDG toolchain bootstrap.
+# Deduplicates PATH and splices missing toolchain directories right before the
+# first standard OS directory (or appends when no OS directory is present) so
+# caller PATH overrides (virtualenvs, mock bins, PATH="/custom:$PATH") and
+# mise activate precedence stay intact while keeping interactive UI exports out
+# of non-interactive scripts.
+
+typeset -U path PATH
+
+export GOPATH="${GOPATH:-${XDG_DATA_HOME:-$HOME/.local/share}/go}"
+export GOCACHE="${GOCACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/go-build}"
+export ELAN_HOME="${ELAN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/elan}"
+
+() {
+    emulate -L zsh
+    local -a _hs_missing=()
+    local _hs_dir
+    for _hs_dir in \
+        "$ELAN_HOME/bin" \
+        "$GOPATH/bin" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims" \
+        "$HOME/.local/bin"; do
+        [[ -d "$_hs_dir" ]] || continue
+        (( ${path[(Ie)$_hs_dir]} )) && continue
+        _hs_missing+=("$_hs_dir")
+    done
+    (( ${#_hs_missing} )) || return 0
+
+    if [[ -z "${PATH:-}" ]]; then
+        path=( "${_hs_missing[@]}" )
+        return 0
+    fi
+
+    local -i _hs_i _hs_idx=0
+    for (( _hs_i = 1; _hs_i <= ${#path}; _hs_i++ )); do
+        case "${path[_hs_i]%/}" in
+            /usr/local/sbin|/usr/local/bin|/usr/sbin|/usr/bin|/sbin|/bin|/usr/ucb|/opt/homebrew/sbin|/opt/homebrew/bin)
+                _hs_idx=$_hs_i
+                break
+                ;;
+        esac
+    done
+
+    if (( _hs_idx > 1 )); then
+        path=( "${(@)path[1,_hs_idx-1]}" "${_hs_missing[@]}" "${(@)path[_hs_idx,-1]}" )
+    elif (( _hs_idx == 1 )); then
+        path=( "${_hs_missing[@]}" "${path[@]}" )
+    else
+        path+=( "${_hs_missing[@]}" )
+    fi
+}
+export PATH

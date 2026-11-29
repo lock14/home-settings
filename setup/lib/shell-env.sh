@@ -15,7 +15,7 @@ sync_git_plugin_repo() {
     fi
 }
 
-# Idempotently append a # home-settings source hook to a shell RC file (~/.zshrc or ~/.bashrc).
+# Idempotently append a # home-settings source hook to a shell RC file (~/.zshenv, ~/.zshrc, or ~/.bashrc).
 ensure_shell_rc_hook() {
     local rc_file="$1"
     local addendum_name="$2"
@@ -48,7 +48,7 @@ remove_shell_rc_hook() {
         }
         function is_hook(s) {
             return (index(s, addendum) > 0 &&
-                    s ~ /^\[[[:space:]]+-f[[:space:]]+"?(~|\$HOME)"?\/\.(zsh|bash)rc-addendum"?[[:space:]]+\][[:space:]]+&&[[:space:]]+(source|\.)[[:space:]]+"?(~|\$HOME)"?\/\.(zsh|bash)rc-addendum"?[[:space:]]*$/)
+                    s ~ /^\[[[:space:]]+-f[[:space:]]+"?(~|\$HOME)"?\/\.(zshenv|zshrc|bashrc)-addendum"?[[:space:]]+\][[:space:]]+&&[[:space:]]+(source|\.)[[:space:]]+"?(~|\$HOME)"?\/\.(zshenv|zshrc|bashrc)-addendum"?[[:space:]]*$/)
         }
         { lines[++n] = $0 }
         END {
