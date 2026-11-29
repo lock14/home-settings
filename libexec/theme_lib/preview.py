@@ -541,9 +541,9 @@ def run_fzf_picker(
         cmd.append("--bind=resize:refresh-preview")
     if active_pos > 1 and _fzf_supports_load_pos(fzf_bin):
         cmd.append(f"--bind=load:pos({active_pos})")
-    fzf_env: dict[str, str] | None = None
+    fzf_env = os.environ.copy()
+    fzf_env["SHELL"] = "/bin/sh"
     if not has_no_sb or not has_bdr_lbl:
-        fzf_env = os.environ.copy()
         fzf_env["FZF_DEFAULT_OPTS"] = ""
     proc = subprocess.run(
         cmd,

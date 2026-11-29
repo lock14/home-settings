@@ -428,6 +428,31 @@ assert _resolve_preview_interval(None) == 0.2
 assert _resolve_preview_interval(0.001) == 0.02
 assert _resolve_preview_interval(99.0) == 5.0
 assert sanitize_agent_msg("\x1b[31mQuota\tlimit\x1b[0m\nhit") == "Quota limit hit"
+
+# Verify maybe_reenter_in_tmux_popup prefixes display-popup commands with `env` for non-POSIX default-shell safety
+import ide_lib.switcher as _sw_mod
+_pop_cmds: list[tuple[str, ...]] = []
+_orig_sw_run_tmux = _sw_mod.run_tmux
+_saved_pop_tmux = os.environ.get("TMUX")
+_saved_pop_in = os.environ.get("IDE_IN_POPUP")
+_saved_pop_no = os.environ.get("IDE_NO_POPUP")
+try:
+    os.environ["TMUX"] = "/tmp/fake-tmux,1,0"
+    os.environ.pop("IDE_IN_POPUP", None)
+    os.environ.pop("IDE_NO_POPUP", None)
+    def _cap_pop_tmux(*args, **_kw):
+        _pop_cmds.append(args)
+        return subprocess.CompletedProcess(args=["tmux", *args], returncode=0, stdout="", stderr="")
+    _sw_mod.run_tmux = _cap_pop_tmux
+    assert _sw_mod.maybe_reenter_in_tmux_popup("s1", "s1", "/usr/bin/fzf", False, ["/usr/local/bin/ide", "dir"], client_name_hint="/dev/pts/0") == 0
+    assert _pop_cmds and _pop_cmds[0][0] == "display-popup" and _pop_cmds[0][-1].startswith("env IDE_IN_POPUP=1 "), f"expected env-prefixed display-popup cmd, got {_pop_cmds!r}"
+finally:
+    _sw_mod.run_tmux = _orig_sw_run_tmux
+    for _k, _v in (("TMUX", _saved_pop_tmux), ("IDE_IN_POPUP", _saved_pop_in), ("IDE_NO_POPUP", _saved_pop_no)):
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
 assert sanitize_http_url("https://example.com/pr/42") == "https://example.com/pr/42"
 assert sanitize_http_url("-aCalculator") == ""
 assert sanitize_http_url("javascript:alert(1)") == ""

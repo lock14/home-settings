@@ -69,16 +69,124 @@ done
 
 bash -n "${bash_files[@]}"
 
-echo "Checking tmux copy-command POSIX sh syntax..."
-tmux_copy_cmd="$(sed -n "s/^set -s copy-command '\(.*\)'$/\1/p" dotfiles/.tmux.conf)"
-if [ -z "$tmux_copy_cmd" ]; then
-    echo "Error: Could not extract set -s copy-command from dotfiles/.tmux.conf" >&2
-    exit 1
-fi
-/bin/sh -n -c "$tmux_copy_cmd"
-if command -v shellcheck >/dev/null 2>&1; then
-    shellcheck -s sh --severity=warning - <<< "$tmux_copy_cmd"
-fi
+echo "Checking POSIX sh script syntax with '/bin/sh -n'..."
+sh_files=()
+for sf in "${bash_files[@]}"; do
+    first=""
+    IFS= read -r first < "$sf" || first=""
+    case "$first" in
+        '#!/bin/sh'|'#!/bin/sh '*|'#!/usr/bin/env sh'|'#!/usr/bin/env sh '*)
+            sh_files+=("$sf")
+            ;;
+    esac
+done
+for sf in "${sh_files[@]}"; do
+    /bin/sh -n "$sf"
+done
+
+echo "Checking embedded POSIX sh commands in .tmux.conf and 75-ai-hooks.sh..."
+python3 -B - "$REPO_DIR" <<'PY'
+from __future__ import annotations
+
+import ast
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+errors: list[str] = []
+sc_bin = shutil.which("shellcheck")
+
+
+def check_posix(label: str, cmd: str, sc_exclude: str = "") -> None:
+    r = subprocess.run(["/bin/sh", "-n", "-c", cmd], capture_output=True, text=True)
+    if r.returncode != 0:
+        errors.append(f"{label}: /bin/sh -n failed: {r.stderr.strip()}")
+        return
+    if sc_bin:
+        sc_cmd = [sc_bin, "-s", "sh", "--severity=warning"]
+        if sc_exclude:
+            sc_cmd.extend(["-e", sc_exclude])
+        sc_cmd.append("-")
+        r2 = subprocess.run(sc_cmd, input=cmd, capture_output=True, text=True)
+        if r2.returncode != 0:
+            errors.append(f"{label}: shellcheck -s sh failed:\n{r2.stdout.strip()}")
+
+
+def neutralize_tmux_formats(cmd: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(cmd)
+    while i < n:
+        if cmd[i : i + 2] == "#{":
+            depth = 1
+            j = i + 2
+            while j < n and depth > 0:
+                if cmd[j : j + 2] == "#{":
+                    depth += 1
+                    j += 2
+                elif cmd[j] == "}":
+                    depth -= 1
+                    j += 1
+                else:
+                    j += 1
+            out.append("TMUX_FMT")
+            i = j
+        else:
+            out.append(cmd[i])
+            i += 1
+    return "".join(out)
+
+
+tmux_text = (repo / "dotfiles/.tmux.conf").read_text(encoding="utf-8")
+found_copy_cmd = False
+for lineno, raw in enumerate(tmux_text.splitlines(), 1):
+    s = raw.strip()
+    if not s or s.startswith("#"):
+        continue
+    m_cc = re.match(r"^set\s+-s\s+copy-command\s+'(.*)'$", s)
+    if m_cc:
+        found_copy_cmd = True
+        check_posix(f"dotfiles/.tmux.conf:{lineno} copy-command", m_cc.group(1))
+        continue
+    m_if = re.search(r"\bif-shell\s+'([^']+)'", s)
+    if m_if:
+        check_posix(f"dotfiles/.tmux.conf:{lineno} if-shell", neutralize_tmux_formats(m_if.group(1)))
+    m_rs_sq = re.search(r"run-shell(?:\s+-b)?\s+'((?:[^'\\]|\\.)+)'", s)
+    if m_rs_sq and "set-hook" in s:
+        check_posix(f"dotfiles/.tmux.conf:{lineno} set-hook run-shell", neutralize_tmux_formats(m_rs_sq.group(1)))
+    elif "set-hook" in s:
+        m_rs_dq = re.search(r'run-shell(?:\s+-b)?\s+"((?:[^"\\]|\\.)+)"', s)
+        if m_rs_dq:
+            unesc = m_rs_dq.group(1).replace('\\"', '"')
+            check_posix(f"dotfiles/.tmux.conf:{lineno} set-hook run-shell", neutralize_tmux_formats(unesc))
+
+if not found_copy_cmd:
+    errors.append("dotfiles/.tmux.conf: missing set -s copy-command")
+
+hooks_text = (repo / "setup/modules/75-ai-hooks.sh").read_text(encoding="utf-8")
+m_py = re.search(r"<<'PY'\n(.*?)\nPY\b", hooks_text, re.S)
+hook_checked = 0
+if m_py:
+    tree = ast.parse(m_py.group(1))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and "ide state " in node.value:
+            check_posix(
+                f"setup/modules/75-ai-hooks.sh hook ({node.value[:40]}...)",
+                node.value,
+                sc_exclude="SC1010",
+            )
+            hook_checked += 1
+if hook_checked < 8:
+    errors.append(f"setup/modules/75-ai-hooks.sh: expected >=8 POSIX hook commands, found {hook_checked}")
+
+if errors:
+    for err in errors:
+        print(f"Error: {err}", file=sys.stderr)
+    sys.exit(1)
+PY
 
 if command -v shellcheck >/dev/null 2>&1; then
     echo "Running shellcheck on bash/sh scripts..."
