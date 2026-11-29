@@ -140,7 +140,7 @@ def maybe_reenter_in_tmux_popup(
             return 0
     if client_name and fzf_bin:
         popup_env = build_popup_env(client_name, forward_ai_cli=forward_ai_cli)
-        inner_cmd = " ".join([*popup_env, *inner_args])
+        inner_cmd = " ".join(["env", *popup_env, *inner_args])
         pop_res = run_tmux("display-popup", "-c", client_name, "-E", "-w", "88%", "-h", "80%", inner_cmd)
         if pop_res.returncode == 0 or not sys.stdin.isatty():
             return 0 if pop_res.returncode in (0, 130) else pop_res.returncode

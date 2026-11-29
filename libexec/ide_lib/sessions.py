@@ -914,7 +914,7 @@ def run_agent_command(cli_arg: str, sess_arg: str, ide_self: str) -> int:
             pop_w = str(min(cw, min(64, max(38, cw - 4))))
             pop_h = str(min(ch, min(13, max(11, ch - 2))))
             pop_env_str = " ".join([*build_popup_env(cl_name), f"IDE_ORIGIN_SESSION={shlex.quote(sess)}"])
-            inner_cmd = f"{pop_env_str} {shlex.quote(ide_self)} agent"
+            inner_cmd = f"env {pop_env_str} {shlex.quote(ide_self)} agent"
             pop_res = run_tmux("display-popup", "-c", cl_name, "-E", "-w", pop_w, "-h", pop_h, inner_cmd)
             return 0 if pop_res.returncode in (0, 130) else pop_res.returncode
 
