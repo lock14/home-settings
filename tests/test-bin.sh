@@ -1326,6 +1326,15 @@ if [ "${1:-}" = "-op" ]; then
 fi
 exit 1
 SH
+            cat > "$COPY_MOCK_DIR/xclip" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+            cat > "$COPY_MOCK_DIR/wl-copy" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 0
+SH
             cat > "$COPY_MOCK_DIR/open" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$COPY_BROWSER_OUT"
@@ -1336,7 +1345,7 @@ SH
 printf '%s\n' "$*" >> "$COPY_BROWSER_OUT"
 exit 0
 SH
-            chmod +x "$COPY_MOCK_DIR/xsel" "$COPY_MOCK_DIR/open" "$COPY_MOCK_DIR/xdg-open"
+            chmod +x "$COPY_MOCK_DIR/xsel" "$COPY_MOCK_DIR/xclip" "$COPY_MOCK_DIR/wl-copy" "$COPY_MOCK_DIR/open" "$COPY_MOCK_DIR/xdg-open"
             tmux set-environment -t "=ws_3pane_test" -r DISPLAY 2>/dev/null || true
             for ssh_v in SSH_CONNECTION SSH_TTY SSH_CLIENT; do
                 tmux set-environment -g -r "$ssh_v" 2>/dev/null || true
@@ -1441,6 +1450,64 @@ SH
                 echo "PASS:bin/ide _internal copy discovers DISPLAY from tmux and broadcasts to OSC 52 + X11 (skipping X11 over SSH), _internal paste prioritizes CLIPBOARD over PRIMARY on local desktop, filters Wayland wl-paste to text MIME types, and uses tmux buffer over SSH, _internal open-link copies URLs via OSC 52 without launching local browsers over SSH, and local <-> SSH re-attachment synchronizes session & global env"
             else
                 echo "FAIL:bin/ide _internal copy / paste:Expected copy='solarized-clipboard-payload', ssh_copy='ssh-copy-payload' (xsel=''), paste_local='from-xsel-clipboard', paste_ssh='from-tmux-ssh-buf', copy_ssh_sess='ssh-reattach-copy' (xsel=''), paste_ssh_sess='from-tmux-ssh-sess-env', ssh_url='https://example.com/ssh-osc52' (browser=''), wayland!='WAYLAND_DISPLAY=wayland-stale', copy_reattach_local='local-reattach-copy', reattach_local='from-xsel-clipboard', wl_img='wayland-fallback-safe', wl_txt='from-wayland-text-mime', got tmux='$copy_tmux_got' xsel='$copy_xsel_got' ssh_tmux='$copy_ssh_tmux_got' ssh_xsel='$copy_ssh_xsel_got' local='$paste_local_got' ssh='$paste_ssh_got' ssh_sess_copy='$copy_ssh_sess_tmux_got/$copy_ssh_sess_xsel_got' ssh_sess='$paste_ssh_sess_got' ssh_url='$ssh_url_buf_got' browser='$ssh_browser_got' wayland='$wayland_after_reattach' copy_reattach='$copy_reattach_local_xsel_got' reattach_local='$paste_reattach_local_got' wl_img='$paste_wl_img_got' wl_txt='$paste_wl_txt_got'"
+            fi
+
+            # Verify dotfiles/.tmux.conf copy-command executes cleanly under POSIX /bin/sh (dash) from tmux copy-pipe-no-clear
+            # (invoking ~/.local/bin/ide _internal copy and falling back to POSIX xsel -ip/-ib when ide is absent)
+            CC_TMP="$(mktemp -d)"
+            CC_HOME="$CC_TMP/home"
+            CC_FALLBACK_HOME="$CC_TMP/fallback_home"
+            CC_XSEL_BIN="$CC_TMP/xsel_bin"
+            mkdir -p "$CC_HOME/.local/bin" "$CC_FALLBACK_HOME" "$CC_XSEL_BIN"
+            cat > "$CC_HOME/.local/bin/ide" <<SH
+#!/usr/bin/env bash
+if [ "\${1:-}" = "_internal" ] && [ "\${2:-}" = "copy" ]; then
+    cat > "$CC_TMP/ide_copy_got"
+fi
+exit 0
+SH
+            cat > "$CC_XSEL_BIN/xsel" <<SH
+#!/usr/bin/env bash
+if [ "\${1:-}" = "-ip" ]; then
+    cat > "$CC_TMP/xsel_prim_got"
+elif [ "\${1:-}" = "-ib" ]; then
+    cat > "$CC_TMP/xsel_clip_got"
+fi
+exit 0
+SH
+            chmod +x "$CC_HOME/.local/bin/ide" "$CC_XSEL_BIN/xsel"
+            (
+                export TMUX_TMPDIR="$CC_TMP/tmux"
+                export XDG_RUNTIME_DIR="$CC_TMP/rt"
+                mkdir -p "$TMUX_TMPDIR" "$XDG_RUNTIME_DIR"
+                unset TMUX TMUX_PANE NVIM_IDE_SOCKET
+                HOME="$CC_HOME" tmux -f "$SCRIPT_DIR/dotfiles/.tmux.conf" new-session -d -s cc_test "printf 'tmux-copy-pipe-posix-ok'; sleep 30"
+                for _cc_i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                    cc_cap="$(tmux capture-pane -p -t "=cc_test:" 2>/dev/null || true)"
+                    grep -Fq "tmux-copy-pipe-posix-ok" <<< "$cc_cap" && break
+                    sleep 0.05
+                done
+                tmux copy-mode -t "=cc_test:"
+                tmux send-keys -t "=cc_test:" -X select-line
+                tmux send-keys -t "=cc_test:" -X copy-pipe-no-clear
+                for _cc_i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                    [ -s "$CC_TMP/ide_copy_got" ] && break
+                    sleep 0.05
+                done
+                tmux kill-server >/dev/null 2>&1 || true
+            )
+            cc_cmd_str="$(sed -n "s/^set -s copy-command '\(.*\)'$/\1/p" "$SCRIPT_DIR/dotfiles/.tmux.conf")"
+            printf "xsel-fallback-posix-ok" | env -u SSH_CONNECTION -u SSH_TTY -u SSH_CLIENT HOME="$CC_FALLBACK_HOME" DISPLAY=":99" PATH="$CC_XSEL_BIN:/usr/bin:/bin" /bin/sh -c "$cc_cmd_str"
+            cc_ide_got="$(tr -d '\r\n' < "$CC_TMP/ide_copy_got" 2>/dev/null || true)"
+            cc_xsel_prim="$(cat "$CC_TMP/xsel_prim_got" 2>/dev/null || true)"
+            cc_xsel_clip="$(cat "$CC_TMP/xsel_clip_got" 2>/dev/null || true)"
+            rm -rf "$CC_TMP"
+            if [ "$cc_ide_got" = "tmux-copy-pipe-posix-ok" ] && \
+               [ "$cc_xsel_prim" = "xsel-fallback-posix-ok" ] && \
+               [ "$cc_xsel_clip" = "xsel-fallback-posix-ok" ]; then
+                echo "PASS:dotfiles/.tmux.conf copy-command executes cleanly under POSIX /bin/sh from tmux copy-pipe-no-clear (invoking ide _internal copy and POSIX xsel fallback)"
+            else
+                echo "FAIL:dotfiles/.tmux.conf copy-command POSIX execution:Expected ide='tmux-copy-pipe-posix-ok', xsel_prim/clip='xsel-fallback-posix-ok', got ide='$cc_ide_got' prim='$cc_xsel_prim' clip='$cc_xsel_clip'"
             fi
 
             # Verify untagged pane recovery and self-healing Editor
