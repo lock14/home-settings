@@ -1,68 +1,134 @@
 # Documentation architecture and technical writing style
 
-Technical documentation in `home-settings` is engineered for cognitive efficiency, scannability, and long-term accuracy. It communicates system mental models and mechanical precision without marketing prose, conversational filler, or typographic clutter.
+Technical documentation in `home-settings` prioritizes cognitive efficiency, scannability, and long-term accuracy. It
+communicates system mental models and mechanical precision without marketing prose, conversational filler, or
+typographic clutter.
 
-These guidelines synthesize the Google Developer Documentation Style Guide, Matthew Butterick's *Practical Typography*, Diátaxis, Google Engineering Practices, and Chris Beams' Git commit conventions. Apply these 6 principles across `README.md`, `AGENTS.md`, `docs/*.md`, pull requests, issues, comments, and commit messages.
+These guidelines synthesize the Google Developer Documentation Style Guide, Matthew Butterick's *Practical Typography*,
+Diátaxis, Barbara Minto's *Pyramid Principle*, and Chris Beams' Git commit conventions. Apply these six principles
+across Markdown documentation, agent rules, pull requests, issues, code comments, and commit messages.
 
-## Principle I: Intent-driven architecture (Diátaxis and macro-to-micro flow)
+## Principle I: intent-driven architecture (Diátaxis and macro-to-micro flow)
 
-Separate documentation by reader intent rather than mixing tutorials, reference tables, and design history in a single stream:
+Separate documentation by reader intent rather than mixing tutorials, lookup tables, and design history in one stream:
 
-- **Quick start (Tutorial)**: The shortest command sequence to reach a working state. Omit alternative flags, edge cases, and architectural history.
-- **Task guides (How-to)**: Goal-oriented recipes written in the imperative mood for readers who already know the basics.
-- **Lookup tables (Reference)**: Austere, factual tables and schemas that mirror the codebase without narrative prose.
-- **Architecture (Explanation)**: System topology, design rationale, and trade-offs ("why"), organized from macro mental model down to runtime mechanics and concrete toolchains:
-  - **Tier 1 (mental model and spatial architecture)**: System topology, geometry, layout, purpose, and visual metaphors (such as Inverted-T 3-pane versus 2-pane geometry and session isolation).
-  - **Tier 2 (first-principles structural layers)**: Conceptual decoupling and behavioral tiers (such as the 4 keybinding layers: App-Local, Spatial Navigation, Editor and Explorer, Clickable Links and Clipboard).
-  - **Tier 3 (runtime engines and automation)**: Execution mechanics, event loops, data flow, telemetry, and edge-case mitigation (such as native `autoread` and `checktime` synchronization and non-destructive pane parking).
-  - **Tier 4 (toolchains, plugins, and integrations)**: Concrete tool configurations, LSP servers, syntax parsers, and terminal profile integrations.
+- **Quick start (Tutorial)**: Provide the shortest command sequence to reach a working state. Omit alternative flags,
+  edge cases, and architectural history.
+- **Task guides (How-to)**: Write goal-oriented recipes in the imperative mood for readers who know the basics.
+- **Lookup tables (Reference)**: Present austere, factual tables and schemas that mirror the codebase without narrative
+  prose.
+- **Architecture (Explanation)**: Explain system topology, design rationale, and trade-offs ("why"), ordered from macro
+  mental model down to runtime mechanics and concrete toolchains:
+  - **Tier 1 (mental model and spatial architecture)**: System topology, geometry, layout, purpose, and visual
+    metaphors, such as Inverted-T 3-pane versus 2-pane geometry and session isolation.
+  - **Tier 2 (first-principles structural layers)**: Conceptual decoupling and behavioral tiers, such as the four
+    keybinding layers (App-Local, Spatial Navigation, Editor and Explorer, Clickable Links and Clipboard).
+  - **Tier 3 (runtime engines and automation)**: Execution mechanics, event loops, data flow, telemetry, and edge-case
+    mitigation, such as native `autoread` synchronization and non-destructive pane parking.
+  - **Tier 4 (toolchains, plugins, and integrations)**: Concrete tool configurations, LSP servers, syntax parsers, and
+    terminal profile integrations.
 
-## Principle II: Dual representation rule (prose and lookup tables)
+## Principle II: dual representation rule (prose and lookup tables)
 
-- Interactive keybindings, CLI flags, environment variables, and shell shortcuts must never exist exclusively inside paragraph prose.
-- Represent them in two places:
-  - Conceptually within their structural section (explaining how they fit the workflow, why they are mapped, and how they avoid domain conflicts).
-  - Tabularly in a dedicated reference table ([IDE workspace keybindings and navigation](../README.md#ide-workspace-keybindings-and-navigation), [Git and shell shortcuts](../README.md#git-and-shell-shortcuts)) with sentence-case column headers for fast lookup.
-- Use tables only for genuine two-dimensional data (items sharing three or more attributes, or structured key-value lookups), never for single-column lists.
+Interactive keybindings, CLI flags, environment variables, and shell shortcuts must never appear exclusively inside
+paragraph prose. Represent each surface in two places:
 
-## Principle III: The non-accretion rule (holistic maintenance)
+- **Conceptually**: Within its structural section, explaining how it fits the workflow, why the mapping exists, and how
+  it avoids domain conflicts.
+- **Tabularly**: Within a dedicated reference table such as
+  [IDE workspace keybindings and navigation](../README.md#ide-workspace-keybindings-and-navigation) or
+  [Git and shell shortcuts](../README.md#git-and-shell-shortcuts), using sentence-case column headers for fast lookup.
 
-- When introducing or modifying features, never append a standalone bullet point or note to the end of an existing section.
-- Review the surrounding section holistically:
-  - Integrate the change into its proper architectural tier or table.
-  - Prune superseded or redundant statements so the document reads as a single cohesive draft.
+Use tables only for genuine two-dimensional data (items sharing three or more attributes, or structured key-value
+lookups). Never create single-column tables.
 
-## Principle IV: High information density and zero fluff
+## Principle III: the non-accretion rule (holistic maintenance)
 
-- **No marketing or conversational filler**: Omit buzzwords ("effortlessly", "blazing fast", "seamlessly") and preambles ("Note that...", "In this section we will...", "It is worth mentioning...").
-- **Concrete semantic payload**: Every sentence must state exact technical nouns, flags, file paths, key combinations, and deterministic runtime behaviors.
-- **User-facing readability versus internal specification**: In `README.md`, communicate what features do and how to use them in clear, scannable prose. Never chain long sequences of inline code spans, internal variable or option names (`@ide_*`, `#{...}`), Tree-sitter S-expressions, URL route templates, or repetitive RGB hex codes in a single paragraph—keep low-level implementation mechanics in `AGENTS.md` and `docs/*.md`.
-- **Zero aspirational documentation**: Document only behavior that is implemented, tested, and verified against the current codebase.
+When adding or changing features, never append an isolated bullet point or trailing note to the end of an existing
+section. Review the surrounding section holistically instead:
 
-## Principle V: Typography and formatting restraint (Google Style Guide, Butterick)
+- Integrate the change into its proper architectural tier or lookup table.
+- Prune superseded or redundant statements so the document reads as a single cohesive draft.
 
-- **One format per span**: Never combine bold, italics, code font, or hyperlinks on the same text (no bolded code spans, no bolded links, no bold-italics, no bolded first-column table cells).
+## Principle IV: high information density and zero fluff
+
+Every paragraph should deliver verified technical signal with minimal reading friction:
+
+- **No marketing or conversational filler**: Omit hype terms (`effortlessly`, `blazing fast`, `seamlessly`) and
+  preambles (`Note that...`, `In this section we...`, `It is worth mentioning...`).
+- **Concrete semantic payload**: State exact technical nouns, flags, paths, key combinations, and deterministic
+  present-tense runtime behaviors rather than vague future-tense promises (`will`).
+- **Inverted Pyramid (BLUF)**: Lead every section, summary, or change description with one or two short sentences
+  stating the high-level takeaway, then reveal supporting specifics below.
+- **One idea per sentence**: Keep each sentence focused on a single primary thought (roughly 15 to 25 words) rather
+  than chaining multiple clauses and nested sub-lists with commas or `and`.
+- **Convert embedded lists to bullets**: Extract inline inventories of three or more multi-word items into a vertical
+  bulleted list introduced by a short lead-in sentence. State the category in the lead sentence and place specific
+  items strictly in the bullets.
+- **User readability versus internal specification**: Keep `README.md` focused on what features do and how to use them
+  in scannable prose. Keep long internal variable lists (`@ide_*`, `#{...}`), Tree-sitter S-expressions, URL route
+  templates, and repetitive RGB hex codes inside `AGENTS.md` and `docs/*.md`.
+- **Zero aspirational documentation**: Document only behavior verified against the current codebase and test suite.
+
+## Principle V: typography and formatting restraint
+
+Apply uniform formatting restraint across every Markdown document:
+
+- **One format per span**: Never combine bold, italics, code font, or hyperlinks on the same text. Clickable code
+  references such as `` [`setup.sh`](../setup.sh) `` are valid; never stack bold or italics on code or links, and
+  never bold first-column table cells.
 - **Strict role separation**:
-  - **Code font**: Use backticks strictly for literal code, CLI commands, flags (`--3pane`), file paths (`dotfiles/.tmux.conf`, `init.lua`), configuration keys, and keyboard shortcuts (`Alt+h`, `Space e`, `Ctrl+Click`). Keep sentence punctuation outside the backticks.
-  - **Bold**: Use `**...**` only for UI labels and run-in headings at the start of list items. Never use bold for mid-sentence emphasis or whole clauses.
-  - **Italics**: Use `_..._` or `*...*` only when introducing or defining a term on first use, or for titles of standalone works.
-- **Sentence case headings**: Use sentence case for all document titles, section headings, and table column headers (capitalize only the first word and proper nouns), with no trailing punctuation, and surround every heading with blank lines.
-- **Zero yellow and zero artificial bold in headings**: Never use yellow in Markdown headings and never apply bold font styles across entire headings (`bold = false`).
-- **No decorative symbols, Latin abbreviations, or math arrows in prose**: Omit decorative emojis, GitHub emoji shortcodes, Latin abbreviations (write "such as", "that is", "and more", and "versus"), LaTeX math arrows, ASCII arrows, and inequality signs (`>`) as prose connectors. Write plain verbs ("maps to", "takes precedence over") instead.
-- **No horizontal section dividers**: Do not place horizontal rules between sections; Markdown headings already provide structural hierarchy.
+  - **Code font**: Use backticks strictly for literal code, commands, flags (`--2pane`), paths (`init.lua`),
+    configuration keys, `snake_case` identifiers, and shortcuts (`Alt+h`, `Space e`). Keep sentence punctuation outside
+    backticks.
+  - **Bold**: Use `**...**` only for UI labels and run-in headings at the start of list items followed by a colon (`:`).
+    Never follow a run-in heading with a dash, and never bold mid-sentence emphasis or whole clauses.
+  - **Italics**: Use `*...*` or `_..._` only when defining a term on first use or citing standalone work titles.
+- **Sentence case headings**: Use sentence case for all document titles, section headings, and table column headers
+  (capitalizing only the first word and proper nouns). Omit trailing punctuation, surround every heading with blank
+  lines, and never leave a heading empty before a sibling heading.
+- **Zero yellow and zero artificial bold in headings**: Never use yellow in Markdown headings and never apply bold font
+  styles across entire headings (`bold = false`).
+- **No decorative symbols, Latin abbreviations, or math arrows in prose**: Omit decorative emojis, GitHub shortcodes,
+  LaTeX or ASCII arrows, and inequality signs (`>`) as prose connectors; write plain verbs ("maps to", "takes
+  precedence over"). Replace Latin abbreviations with plain English ("such as", "that is", "and more", and "versus").
+- **No horizontal section dividers**: Never place `---` thematic breaks between sections. Rely on Markdown headings for
+  structural hierarchy.
 - **Clean punctuation**:
-  - **Parentheses**: Use sparingly and keep short. Never place critical requirements inside parentheses, never nest parentheses, and never pack long lists of code spans inside parentheses mid-sentence. Avoid optional plurals like `file(s)`.
-  - **Slashes and connectors**: Do not use slashes (`/`), ampersands, or plus signs in prose to join words (write "or" and "and" instead). Reserve `/` for file paths, URLs, and literal commands.
-  - **Dashes**: Use hyphens (`-`) for compound modifiers, "to" for ranges, and unspaced em-dashes (`—`) sparingly for clause breaks. Never use dashes to separate a list term from its definition; use a colon after run-in list headings.
-- **List discipline**:
-  - Use numbered lists strictly for sequential steps where order matters; use bulleted lists for non-sequential sets.
-  - Keep list items parallel in grammatical structure and consistent in terminal punctuation.
-  - Avoid italic parenthetical asides. If a detail matters, state it as a normal sentence; reserve callout blocks (`> [!IMPORTANT]`) for destructive hazards or critical prerequisites.
+  - **Parentheses**: Use sparingly and keep short. Never place critical requirements inside parentheses, never nest
+    parentheses, and avoid optional plurals such as `file(s)`.
+  - **Slashes and connectors**: Write "or" and "and" instead of slashes (`/`), ampersands (`&`), or plus signs (`+`) in
+    prose. Reserve `/` for paths, URLs, and literal commands.
+  - **Dashes**: Use hyphens (`-`) for compound modifiers, "to" for numeric ranges, and unspaced em-dashes (`—`)
+    sparingly for clause breaks. Never use dashes to separate a list term from its definition.
+- **List discipline and line wrapping**:
+  - Use numbered lists strictly for sequential steps where order matters, and use bulleted lists for unordered sets
+    with parallel grammatical structure.
+  - Avoid italic parenthetical asides (`*(Note: ...)*`). State important details as normal sentences and reserve
+    callout blocks (`> [!IMPORTANT]`) for destructive hazards or critical prerequisites.
+  - Wrap tracked repository Markdown files and fenced code blocks at 120 columns, and wrap Git commit bodies at 72
+    columns. Leave prose paragraphs and list items unwrapped in web pull request and issue descriptions so web
+    renderers reflow cleanly.
+  - Tag every opening fenced code block with a language identifier and ensure embedded `json` and `yaml` blocks parse.
 
-## Principle VI: Surface-specific standards
+## Principle VI: surface-specific standards
 
-- **READMEs**: Open with a two-to-three sentence summary of what the tool does and which platforms it targets, followed immediately by a minimal quick-start block, task guides, and reference tables. Keep build pipeline internals and agent instructions out of user-facing READMEs.
-- **Pull request descriptions**: Use a standalone imperative sentence for the title, explain why the prior code was insufficient before summarizing subsystem changes, and keep templates lean (`## Summary` and `## Verification` with plain-text checkboxes).
-- **Issues**: Include environment, numbered reproduction steps, expected behavior, and actual terminal output for bug reports; state the workflow problem before proposing CLI schemas for features.
-- **Code and review comments**: Exported functions and modules state their contract and error behavior in complete sentences; implementation comments explain non-obvious constraints rather than restating code; review comments critique code on engineering principles (`Nit:` for polish).
-- **Commit messages (Chris Beams' 7 Rules)**: Imperative capitalized subject targeting 50 characters (hard cap 72) with no trailing period, separated by a blank line from a 72-character-wrapped plain-text body explaining what problem existed and why the change was made.
+Each repository text surface serves a distinct audience and structural contract:
+
+- **READMEs**: Open with a two-to-three sentence summary stating what the software does and which platforms it targets,
+  followed by a minimal quick-start block, task guides, and reference tables. Keep maintainer internals and AI agent
+  instructions out of `README.md`.
+- **Agent rules and skills**: Keep `AGENTS.md` at the repository root under 150 lines and 24,000 bytes. Scoped rules in
+  `.agents/rules/*.md` require YAML frontmatter (`trigger`, `description`, and quoted `globs` when `*` appears) and
+  stay under 24,000 bytes.
+- **Pull request descriptions**: Use a standalone imperative title (72 characters or fewer, no trailing period). Follow
+  the Inverted Pyramid inside `## Summary` and `## Verification` (with plain-text checkboxes), opening with one or two
+  short sentences explaining why the prior code was insufficient before listing subsystem changes in bullets.
+- **Issues**: Include OS and runtime environment, numbered reproduction steps, expected behavior, and actual terminal
+  output for bug reports. State the workflow problem before proposing CLI schemas for feature requests.
+- **Code and review comments**: Document exported functions and modules in complete sentences stating their contract
+  and error behavior. Explain non-obvious constraints ("why") in implementation comments, and critique code on
+  engineering principles in reviews (`Nit:` for non-blocking polish).
+- **Commit messages (Chris Beams' 7 rules)**: Write an imperative capitalized subject targeting 50 characters (hard cap
+  72) with no trailing period. Separate it by a blank line from a 72-column wrapped body explaining what problem
+  existed and why the change resolves it.
