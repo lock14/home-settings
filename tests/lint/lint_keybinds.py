@@ -565,10 +565,33 @@ def _check_python_tui_keymap(
 
 
 def _check_editor_and_hooks_docs_parity(root: Path, errors: list[str]) -> set[str]:
-    readme_path = root / "README.md"
-    readme_txt = readme_path.read_text(encoding="utf-8") if readme_path.is_file() else ""
-    readme_tables = "\n".join(ln for ln in readme_txt.splitlines() if ln.strip().startswith("|"))
-    readme_prose = "\n".join(ln for ln in readme_txt.splitlines() if not ln.strip().startswith("|"))
+    prose_paths = [
+        p
+        for p in (
+            root / "README.md",
+            root / "docs" / "ide-guide.md",
+            root / "docs" / "customization.md",
+        )
+        if p.is_file()
+    ]
+    table_paths = [
+        p
+        for p in (root / "docs" / "reference.md", root / "README.md")
+        if p.is_file()
+    ]
+    doc_tables = "\n".join(
+        ln
+        for p in table_paths
+        for ln in p.read_text(encoding="utf-8").splitlines()
+        if ln.strip().startswith("|")
+    )
+    doc_prose = "\n".join(
+        ln
+        for p in prose_paths
+        for ln in p.read_text(encoding="utf-8").splitlines()
+        if not ln.strip().startswith("|")
+    )
+    doc_label = "user docs (docs/ide-guide.md and docs/reference.md)" if (root / "docs" / "reference.md").is_file() else "README.md"
 
     nvim_leader_set: set[str] = set()
     nvim_lua_files = sorted(
@@ -581,8 +604,8 @@ def _check_editor_and_hooks_docs_parity(root: Path, errors: list[str]) -> set[st
         for suffix in re.findall(r"""['"]<leader>([^'"]+)['"]""", ltxt):
             lbl = f"Space {suffix}"
             nvim_leader_set.add(lbl)
-            if lbl not in readme_prose or lbl not in readme_tables:
-                errors.append(f"{lf}: Neovim leader mapping '{lbl}' missing dual representation in README.md")
+            if lbl not in doc_prose or lbl not in doc_tables:
+                errors.append(f"{lf}: Neovim leader mapping '{lbl}' missing dual representation in {doc_label}")
 
     vimrc_path = root / "dotfiles" / ".vimrc"
     if vimrc_path.is_file():
@@ -593,8 +616,8 @@ def _check_editor_and_hooks_docs_parity(root: Path, errors: list[str]) -> set[st
 
     hooks_sh = root / "setup" / "modules" / "75-ai-hooks.sh"
     if hooks_sh.is_file() and "alt+g" in hooks_sh.read_text(encoding="utf-8"):
-        if "alt+g" not in readme_prose.lower() or "alt+g" not in readme_tables.lower():
-            errors.append("setup/modules/75-ai-hooks.sh: 'alt+g' override missing dual representation in README.md")
+        if "alt+g" not in doc_prose.lower() or "alt+g" not in doc_tables.lower():
+            errors.append(f"setup/modules/75-ai-hooks.sh: 'alt+g' override missing dual representation in {doc_label}")
 
     return nvim_leader_set
 

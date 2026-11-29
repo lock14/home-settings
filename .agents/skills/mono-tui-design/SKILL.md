@@ -45,7 +45,8 @@ Always resolve rules in this order (higher overrides lower):
    - Never bind unmodified printable keys or root `Ctrl+h/j/k/l` in `dotfiles/.tmux.conf` (`[OVERRIDE] §2.2 and §2.8`).
    - Keep `F1` (`ide keys`) and `F5` (`reload`) bound alongside `Alt+?` and `Ctrl+r` inside `ide -s`, and pack
      `format_sessions_footer_label` within the active pane width (`[OVERRIDE] §1.4 and §R4.11`).
-   - Synchronize any user-facing keybinding or CLI flag across both conceptual prose and reference tables in `README.md`.
+   - Synchronize any user-facing keybinding or CLI flag across both conceptual prose (`docs/ide-guide.md` or
+     `docs/customization.md`) and reference tables (`docs/reference.md`).
 4. **Enforce defensive rendering, lazy docking, and 80×24 geometry**:
    - Gate two-pane side-by-side `ai-sw-*` (`libexec/ide_lib/switcher.py`) and `bin/theme`
      (`libexec/theme_lib/preview.py`) layouts on `90` columns (`[OVERRIDE] §1.6`), stacking vertically on narrower

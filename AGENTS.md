@@ -61,10 +61,10 @@ Follow these workflows when extending toolchains, CLI options, dotfiles, utiliti
 
 - **Adding or updating a toolchain**: Declare `"lts"` (when supported, such as `java` and `node`) or `"latest"` in
   `.mise.toml`, add distro client packages to `setup/modules/00-packages.sh` if needed, update assertions in
-  `tests/test-system-setup.sh` and `README.md`, and run `make check`.
+  `tests/test-system-setup.sh` and `docs/reference.md`, and run `make check`.
 - **Adding a setup CLI option**: Parse the flag in `setup.sh`, implement `--dry-run` and live behavior in
   `setup/modules/<NN>-*.sh`, assert `--help` and `--dry-run` in `tests/test-system-setup.sh`, document the flag in
-  `README.md`, and run `make check`.
+  `docs/reference.md`, and run `make check`.
 - **Adding shell aliases, functions, or environment variables**: Edit `dotfiles/.config/shell/aliases-core.sh`,
   `functions.sh`, or `env-defaults.sh` (plus lone-file fallbacks for core `PATH` or XDG exports), add coverage in
   `tests/test-zsh.zsh` or `tests/test-env.sh`, and run `make check`.
@@ -72,15 +72,16 @@ Follow these workflows when extending toolchains, CLI options, dotfiles, utiliti
   `setup/modules/10-dotfiles.sh` and unlinked by `setup/modules/99-uninstall.sh`), add assertions in
   `tests/test-dotfiles.sh`, and run `make check`.
 - **Adding a standalone CLI utility**: Place an executable script (`#!/bin/bash` and `set -euo pipefail`, supporting
-  `-h` and `--help`) in `bin/` (keep internal Python modules in `libexec/`), document it in `README.md`, add tests in
-  `tests/test-bin.sh`, and run `make check`.
+  `-h` and `--help`) in `bin/` (keep internal Python modules in `libexec/`), document it in `docs/reference.md`, add
+  tests in `tests/test-bin.sh`, and run `make check`.
 - **Adding a provisioning stage**: Create `setup/modules/<NN>-<feature>.sh` sourcing helpers from `$SETUP_DIR/lib/`,
   honor `DRY_RUN`, `OS`, and `ARCH`, wire it into `setup.sh`, and add tests in `tests/test-system-setup.sh`.
 - **Adding or updating a built-in color theme**: Create or edit `colors/themes/<slug>.theme` (`THEME_CATEGORY`,
   `THEME_ORDER`, 16 hex slots, and optional `HOLIDAY_*` fields). Run `make sync-themes` (`./bin/theme --sync-assets`)
   to sync derived assets and catalog docs, then run `make check`.
-- **Updating documentation**: Follow [docs/writing-style.md](docs/writing-style.md), update both conceptual prose and
-  reference tables in `README.md` (plus `AGENTS.md`, `docs/*.md`, or `.agents/` for internals), and run `./tests/lint.sh`.
+- **Updating documentation**: Follow [docs/writing-style.md](docs/writing-style.md), update user prose (`README.md`,
+  `docs/ide-guide.md`, `docs/customization.md`), lookup tables (`docs/reference.md`), and maintainer docs
+  (`CONTRIBUTING.md`, `AGENTS.md`, `docs/*-architecture.md`), then run `./tests/lint.sh`.
 
 ## 4. Anti-patterns and common traps
 
