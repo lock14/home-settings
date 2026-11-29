@@ -83,14 +83,14 @@ Usage: $(basename "$0") [OPTIONS]
 
 Modular cross-platform workstation provisioner and dotfiles engine.
 
-Workflows & Scope:
+Workflows and Scope:
   (default)               Provision native OS packages and user environment
   --user                  Configure user dotfiles, MesloLGS Nerd Font Mono, and tools only (no sudo)
   --system-only           Provision native OS packages and system runtimes only
   --uninstall[=<target>]  Remove managed artifacts: all (default) or comma-separated
                           dotfiles,fonts,bin
 
-Platform & Component Options:
+Platform and Component Options:
   --os <distro>           Target OS override: ubuntu, fedora, or macos
   --db <engine,...>       Database server daemons to install: postgres, mariadb, all, or none
                           (default: none; client CLIs install unless 'db' is in --skip)
