@@ -970,6 +970,7 @@ cp -R "$SCRIPT_DIR/dotfiles/.config/shell" "$SSOT_TMP/dotfiles/.config/shell"
 cp -R "$SCRIPT_DIR/dotfiles/.config/btop" "$SSOT_TMP/dotfiles/.config/btop"
 cp -R "$SCRIPT_DIR/dotfiles/.config/ghostty" "$SSOT_TMP/dotfiles/.config/ghostty"
 cp "$SCRIPT_DIR/README.md" "$SSOT_TMP/README.md"
+cp "$SCRIPT_DIR/docs/customization.md" "$SSOT_TMP/docs/customization.md"
 cp "$SCRIPT_DIR/docs/color-architecture.md" "$SSOT_TMP/docs/color-architecture.md"
 
 ssot_ok=true
@@ -1014,7 +1015,7 @@ HOME="$SSOT_TMP/home" XDG_CONFIG_HOME="$SSOT_TMP/home/.config" "$SSOT_TMP/bin/th
 [ -f "$SSOT_TMP/colors/Arctic-Ember-TrueColor.tmTheme" ] || ssot_ok=false
 [ -f "$SSOT_TMP/dotfiles/.config/btop/themes/arctic_ember.theme" ] || ssot_ok=false
 [ -f "$SSOT_TMP/dotfiles/.config/ghostty/themes/Arctic Ember" ] || ssot_ok=false
-grep -Fq '`arctic-ember`' "$SSOT_TMP/README.md" || ssot_ok=false
+grep -Fq '`arctic-ember`' "$SSOT_TMP/docs/customization.md" || ssot_ok=false
 grep -Fq '`arctic-ember`' "$SSOT_TMP/docs/color-architecture.md" || ssot_ok=false
 grep -Fq 'arctic-ember' "$SSOT_TMP/dotfiles/.zsh-completions" || ssot_ok=false
 

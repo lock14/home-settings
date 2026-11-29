@@ -208,5 +208,6 @@ Neovim Tree-sitter queries mirror the same semantic contract and avoid upstream 
   (`Space e` and `Space E`).
 - **Shells and terminal profiles**: Configures Powerlevel10k (`dotfiles/.p10k.zsh` and `p10k-*.zsh`), Zsh syntax
   highlighting (`zsh-highlighting.zsh`), portable Bash (`dotfiles/.bashrc-addendum` and `bash-*.sh`), Ghostty
-  (`dotfiles/.config/ghostty/config`), GNOME Terminal (`bin/gnome-terminal-solarized`), and macOS Terminal
-  (`bin/macos-terminal-solarized`).
+  (`dotfiles/.config/ghostty/config`), GNOME Terminal (`dconf` via `bin/gnome-terminal-solarized`), and macOS
+  `Terminal.app` (`colors/Solarized-Dark.terminal` via `bin/macos-terminal-solarized`), plus live terminal palette
+  updates via OSC 10, 11, 12, and 4 escape sequences.

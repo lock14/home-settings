@@ -385,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
             if in_fence:
                 fence_buf.append(line)
                 if (
-                    rel_doc == "README.md"
+                    rel_doc in ("README.md", "CONTRIBUTING.md")
                     and ("├" in line or "└" in line)
                     and "# " in line
                 ):
@@ -618,24 +618,42 @@ def main(argv: list[str] | None = None) -> int:
                     f'{where}: contains prose slash " / " at line {idx}'
                 )
 
-    # Code-to-documentation synchronization checks against README.md
+    # Code-to-documentation synchronization checks across README.md, CONTRIBUTING.md, and docs/
     readme_text = loaded_docs.get("README.md", "")
     if readme_text:
         readme_where = os.path.join(root_dir, "README.md").replace("\\", "/")
+        contrib_rel = "CONTRIBUTING.md"
+        has_contrib = contrib_rel in loaded_docs
+        makefile_where = os.path.join(
+            root_dir, contrib_rel if has_contrib else "README.md"
+        ).replace("\\", "/")
+        makefile_doc_text = "\n".join(
+            t for t in (loaded_docs.get(contrib_rel, ""), readme_text) if t
+        )
 
-        # 6a. Makefile .PHONY targets vs README.md
+        ref_rel = os.path.join("docs", "reference.md")
+        has_ref = ref_rel in loaded_docs
+        ref_text = loaded_docs.get(ref_rel, "") if has_ref else readme_text
+        ref_where = os.path.join(
+            root_dir, ref_rel if has_ref else "README.md"
+        ).replace("\\", "/")
+        setup_doc_text = "\n".join(
+            t for t in (readme_text, loaded_docs.get(ref_rel, "")) if t
+        )
+
+        # 6a. Makefile .PHONY targets vs CONTRIBUTING.md / README.md
         makefile_path = os.path.join(root_dir, "Makefile")
         if os.path.isfile(makefile_path):
             with open(makefile_path, encoding="utf-8") as mfh:
                 for line in mfh:
                     if line.startswith(".PHONY:"):
                         for target in line.split(":", 1)[1].split():
-                            if f"make {target}" not in readme_text:
+                            if f"make {target}" not in makefile_doc_text:
                                 errors.append(
-                                    f'{readme_where}: missing Makefile target "make {target}"'
+                                    f'{makefile_where}: missing Makefile target "make {target}"'
                                 )
 
-        # 6b. setup.sh usage() long options vs README.md
+        # 6b. setup.sh usage() long options vs README.md / docs/reference.md
         setup_path = os.path.join(root_dir, "setup.sh")
         if os.path.isfile(setup_path):
             with open(setup_path, encoding="utf-8") as sfh:
@@ -647,12 +665,12 @@ def main(argv: list[str] | None = None) -> int:
                 for opt in sorted(
                     set(re.findall(r"--[a-z0-9-]+", setup_usage_m.group(1)))
                 ):
-                    if not re.search(rf"{re.escape(opt)}\b", readme_text):
+                    if not re.search(rf"{re.escape(opt)}\b", setup_doc_text):
                         errors.append(
-                            f'{readme_where}: missing setup.sh option "{opt}"'
+                            f'{ref_where}: missing setup.sh option "{opt}"'
                         )
 
-        # 6c. .mise.toml tools vs README.md Developer toolchains table
+        # 6c. .mise.toml tools vs Developer toolchains table
         mise_path = os.path.join(root_dir, ".mise.toml")
         if os.path.isfile(mise_path):
             with open(mise_path, encoding="utf-8") as mfh:
@@ -664,12 +682,12 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     if in_tools and "=" in s and not s.startswith("#"):
                         tool_key = s.split("=", 1)[0].strip().strip('"').strip("'")
-                        if f"| `{tool_key}` |" not in readme_text:
+                        if f"| `{tool_key}` |" not in ref_text:
                             errors.append(
-                                f'{readme_where}: missing .mise.toml tool "{tool_key}" in Developer toolchains table'
+                                f'{ref_where}: missing .mise.toml tool "{tool_key}" in Developer toolchains table'
                             )
 
-        # 6d. bin/* (and libexec/*_lib/*.py) options vs script usage() and README.md
+        # 6d. bin/* (and libexec/*_lib/*.py) options vs script usage() and Standalone utilities table
         for short_script in ("gen-passwd", "repeat-until-success", "sum"):
             sp = os.path.join(root_dir, "bin", short_script)
             if os.path.isfile(sp):
@@ -685,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
                     opts = [ch for ch in gm.group(1) if ch.isalpha()]
                     row_m = re.search(
                         rf"^\|\s*`{re.escape(short_script)}`\s*\|.*$",
-                        readme_text,
+                        ref_text,
                         re.MULTILINE,
                     )
                     row_text = row_m.group(0) if row_m else ""
@@ -696,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
                             )
                         if not re.search(rf"(?<![A-Za-z0-9])-{opt}\b", row_text):
                             errors.append(
-                                f'{readme_where}: {short_script} option "-{opt}" missing from Standalone utilities table'
+                                f'{ref_where}: {short_script} option "-{opt}" missing from Standalone utilities table'
                             )
 
         for long_script in (
@@ -723,9 +741,9 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 usage_body = usage_m.group(1) if usage_m else ""
                 standalone_sec = (
-                    readme_text.split("## Standalone utilities", 1)[1]
-                    if "## Standalone utilities" in readme_text
-                    else readme_text
+                    ref_text.split("## Standalone utilities", 1)[1]
+                    if "## Standalone utilities" in ref_text
+                    else ref_text
                 )
                 row_m = re.search(
                     rf"^\|\s*`{re.escape(long_script)}`\s*\|.*$",
@@ -741,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
                     for flag in (opt_m.group(1), opt_m.group(2)):
                         if flag and not re.search(rf"{re.escape(flag)}\b", row_text):
                             errors.append(
-                                f'{readme_where}: {long_script} option "{flag}" missing from Standalone utilities table'
+                                f'{ref_where}: {long_script} option "{flag}" missing from Standalone utilities table'
                             )
                 if long_script == "ide":
                     for sub_m in re.finditer(
@@ -752,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
                         subcmd = sub_m.group(1)
                         if subcmd != "ide" and not re.search(rf"\b{re.escape(subcmd)}\b", row_text):
                             errors.append(
-                                f'{readme_where}: ide subcommand "{subcmd}" missing from Standalone utilities table'
+                                f'{ref_where}: ide subcommand "{subcmd}" missing from Standalone utilities table'
                             )
                 if long_script == "update-system":
                     entry_usage_m = re.search(
@@ -873,14 +891,36 @@ def main(argv: list[str] | None = None) -> int:
                 r"keybind = alt+shift+down=text:\x1b[1;4B",
             ],
         }
-        readme_table_lines = "\n".join(
+        user_prose_docs = [
+            d
+            for d in (
+                "README.md",
+                os.path.join("docs", "ide-guide.md"),
+                os.path.join("docs", "customization.md"),
+            )
+            if d in loaded_docs
+        ]
+        user_table_docs = [
+            d for d in (ref_rel, "README.md") if d in loaded_docs
+        ]
+        prose_label = "user guides" if len(user_prose_docs) > 1 else "README.md"
+        table_label = "docs/reference.md" if has_ref else "README.md"
+        table_where = ref_where
+        prose_where = (
+            os.path.join(root_dir, "docs").replace("\\", "/")
+            if len(user_prose_docs) > 1
+            else readme_where
+        )
+        user_table_lines = "\n".join(
             line
-            for line in readme_text.split("\n")
+            for d in user_table_docs
+            for line in loaded_docs[d].split("\n")
             if line.strip().startswith("|")
         )
-        readme_prose_lines = "\n".join(
+        user_prose_lines = "\n".join(
             line
-            for line in readme_text.split("\n")
+            for d in user_prose_docs
+            for line in loaded_docs[d].split("\n")
             if not line.strip().startswith("|")
         )
         for rel_src, keys in keybind_sources:
@@ -953,32 +993,38 @@ def main(argv: list[str] | None = None) -> int:
                                         )
                 for key in all_keys:
                     escaped_key = key.replace("|", r"\|")
-                    if key not in readme_prose_lines:
+                    if key not in user_prose_lines:
                         errors.append(
-                            f'{readme_where}: keybinding "{key}" (from {rel_src}) missing from README.md prose'
+                            f'{prose_where}: keybinding "{key}" (from {rel_src}) missing from {prose_label} prose'
                         )
                     if (
-                        key not in readme_table_lines
-                        and escaped_key not in readme_table_lines
+                        key not in user_table_lines
+                        and escaped_key not in user_table_lines
                     ):
                         errors.append(
-                            f'{readme_where}: keybinding "{key}" (from {rel_src}) missing from README.md reference table'
+                            f'{table_where}: keybinding "{key}" (from {rel_src}) missing from {table_label} reference table'
                         )
 
         if os.path.isfile(os.path.join(root_dir, "dotfiles", ".tmux.conf")):
+            ide_arch_text = loaded_docs.get(os.path.join("docs", "ide-architecture.md"), "")
             alt_shift_a_row = re.search(
-                r"^\|\s*`Alt\+Shift\+A`\s*\|.*$", readme_text, re.MULTILINE
+                r"^\|\s*`Alt\+Shift\+A`\s*\|.*$", ref_text, re.MULTILINE
             )
-            if not alt_shift_a_row or "_internal park ai" not in alt_shift_a_row.group(0):
+            park_doc_text = (alt_shift_a_row.group(0) if alt_shift_a_row else "") + "\n" + ide_arch_text
+            if not alt_shift_a_row or (
+                "_internal park ai" not in park_doc_text
+                and "ide _internal park ai" not in park_doc_text
+            ):
                 errors.append(
-                    f'{readme_where}: keybinding "Alt+Shift+A" table row must document "ide _internal park ai" AI pane parking target'
+                    f'{table_where}: keybinding "Alt+Shift+A" must document "ide _internal park ai" AI pane parking target'
                 )
             prefix_b_row = re.search(
-                r"^\|\s*`Prefix \+ b`\s*\|.*$", readme_text, re.MULTILINE
+                r"^\|\s*`Prefix \+ b`\s*\|.*$", ref_text, re.MULTILINE
             )
-            if not prefix_b_row or "set-option status" not in prefix_b_row.group(0):
+            status_doc_text = (prefix_b_row.group(0) if prefix_b_row else "") + "\n" + ide_arch_text
+            if not prefix_b_row or "set-option status" not in status_doc_text:
                 errors.append(
-                    f'{readme_where}: keybinding "Prefix + b" table row must document "set-option status" top bar toggle'
+                    f'{table_where}: keybinding "Prefix + b" must document "set-option status" top bar toggle'
                 )
 
     # Verify .agents/rules/monospace-tui.md [OVERRIDE] / [WAIVE] verbatim Original freshness against mono-tui references

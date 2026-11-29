@@ -10,15 +10,18 @@ windows:
 
 - **Default and compact layouts**: Launches a 3-pane inverted-T layout by default (50% by 75% AI top-left, 50% by 75%
   Editor top-right, 100% by 25% Shell bottom) or a 2-pane side-by-side layout (`--2pane`).
-- **Keybinding isolation**:
+- **Four-layer keybinding isolation**:
+  - Separate shortcuts cleanly across four layers: `Layer 1` app-local `Ctrl` bindings, `Layer 2` workspace `Alt`
+    navigation, `Layer 3` Neovim `Space` leader commands, and `Layer 4` clickable links, jumplist, and clipboard.
   - Never bind `bind -n C-h/j/k/l` in `dotfiles/.tmux.conf` or map `<C-h/j/k/l>` in Neovim terminal mode (`"t"`). This
     preserves `Ctrl+L` (clear), `Ctrl+J` (newline), `Ctrl+K` (cut line), and `Ctrl+H` (backspace) in shells and AI CLIs.
   - Keep `Alt+s`, `Alt+m`, and `Alt+Arrow` unbound in Tmux root tables so AI CLI shortcuts (`agy` `swarm.board`,
     `prompt.submit_alternate`) and shell word jumps pass straight through.
   - Keep `<C-h/j/k/l>` internal to Neovim splits (`internal_split_nav`). Use `Alt+h/j/k/l` (`M-h/j/k/l`) for universal
     2D focus across Neovim (`n/i/v/t`), Vim (`n/v/i`), and Tmux.
-  - Use `Alt+Shift+H/J/K/L` (`ide _internal swap left|down|up|right`) for directional swapping, and use
-    `Alt+Shift+Left/Down/Up/Right` (`Prefix + H/J/K/L`) or `MouseDrag1Border` (`resize-pane -M`) for resizing.
+  - Use `Alt+Shift+H/J/K/L` (`ide _internal swap left|down|up|right`) for directional swapping, `Prefix + b`
+    (`set-option status`) for top-bar toggling, and `Alt+Shift+Left/Down/Up/Right` (`Prefix + H/J/K/L`) or
+    `MouseDrag1Border` (`resize-pane -M`) for resizing.
 - **Bounce-back focus**: Records `@ide_last_pane_id` alongside `@ide_last_non_ai` so `Alt+a`, `Alt+e`, and `Alt+t`
   bounce back cleanly, including to ad-hoc `Prefix + |` and `Prefix + -` splits. Focus switches (`ide _internal toggle`
   and `ide _internal show`) never re-layout or resize visible panes.
@@ -123,15 +126,22 @@ sessions:
   `select-pane -t = \; send-keys -M`, and routes `Ctrl+Click` and `Alt+Click` (`recover_split_osc8_href` in
   `libexec/ide_lib/links.py`) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps`
   edits so `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.
-- **Tree-sitter Markdown navigation and capability-gated images**: `lua/solarized/links.lua` traverses the Tree-sitter
-  AST (`inline_link`, `image`, `uri_autolink`, and `(atx_heading (inline) @h)`) rather than screen columns.
-  `lua/solarized/images.lua` configures `snacks.image` with non-image modules off,
-  `doc = { inline = true, float = false }`, `math = { enabled = false }`, `SNACKS_TMUX=false` outside `tmux`,
-  `=session`-scoped `#{client_termtype}` and SSH `remote` detection inside `tmux`, `win_width - textoff` clamping, and
-  silent no-op fallback without Kitty Graphics `U=1` placeholders.
+- **Tree-sitter Markdown navigation, LSP provisioning, and capability-gated images**:
+  - `lua/solarized/lsp.lua` pairs `.mise.toml` servers (Python, TypeScript, JavaScript, Bash, YAML, JSON, and Lean 4
+    `leanls`) with `mason.nvim` and `nvim-lspconfig` (C, C++, Rust, Go, Lua, Terraform, and Java `nvim-jdtls`).
+    `ftplugin/java.lua` isolates Eclipse JDTLS caches per root hash (`<project>-<sha256>`) and skips Bazel-only
+    workspaces (`WORKSPACE`, `WORKSPACE.bazel`, or `MODULE.bazel` without Maven or Gradle builds).
+  - `setup/modules/50-nvim.sh` reconciles pinned `nvim-treesitter` `main` revisions from `lazy-lock.json`.
+    `lua/solarized/links.lua` traverses the Tree-sitter AST (`inline_link`, `image`, `uri_autolink`, and
+    `(atx_heading (inline) @h)`) rather than screen columns.
+  - `lua/solarized/images.lua` configures `snacks.image` (using `ImageMagick`) with non-image modules off,
+    `doc = { inline = true, float = false }`, `math = { enabled = false }`, `SNACKS_TMUX=false` outside `tmux`,
+    `=session`-scoped `#{client_termtype}` and SSH `remote` detection inside `tmux`, `win_width - textoff` clamping,
+    and silent no-op fallback without Kitty Graphics `U=1` placeholders.
 - **Daemon-free prompts and portable shell parity** (`.vimrc`, `.zshenv-addendum`, and `.bashrc-addendum`):
-  - Keep `POWERLEVEL9K_DISABLE_GITSTATUS=true` in `.p10k.zsh`. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash
-    (`_solarized_bash_prompt`) run single-fork `git --no-optional-locks status --porcelain=v2 --branch`, read
+  - Keep `POWERLEVEL9K_DISABLE_GITSTATUS=true` in `.p10k.zsh` and `setopt NO_FLOW_CONTROL` in Zsh so `Ctrl+s` works
+    cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`) run single-fork
+    `git --no-optional-locks status --porcelain=v2 --branch` (supporting standard, SHA-256, and `reftable` repos), read
     `.git/config` for forge icons (``, ``, ``, ``), and render async OSC 8 `<branch>@<N>` links from
     `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`.
   - For non-interactive Zsh, `dotfiles/.zshenv-addendum` exports XDG `GOPATH`, `GOCACHE`, and `ELAN_HOME` defaults
