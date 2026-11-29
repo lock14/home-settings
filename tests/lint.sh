@@ -69,6 +69,17 @@ done
 
 bash -n "${bash_files[@]}"
 
+echo "Checking tmux copy-command POSIX sh syntax..."
+tmux_copy_cmd="$(sed -n "s/^set -s copy-command '\(.*\)'$/\1/p" dotfiles/.tmux.conf)"
+if [ -z "$tmux_copy_cmd" ]; then
+    echo "Error: Could not extract set -s copy-command from dotfiles/.tmux.conf" >&2
+    exit 1
+fi
+/bin/sh -n -c "$tmux_copy_cmd"
+if command -v shellcheck >/dev/null 2>&1; then
+    shellcheck -s sh --severity=warning - <<< "$tmux_copy_cmd"
+fi
+
 if command -v shellcheck >/dev/null 2>&1; then
     echo "Running shellcheck on bash/sh scripts..."
     jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
