@@ -32,6 +32,7 @@ HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" XDG_CACHE_HOME="$TEMP_HOM
 expected_top_level=(
     ".environment-variables"
     ".bashrc-addendum"
+    ".zshenv-addendum"
     ".zshrc-addendum"
     ".aliases"
     ".zsh-functions"
@@ -509,10 +510,11 @@ for syn in "$SCRIPT_DIR/syntaxes"/*.sublime-syntax; do
     assert_symlink "$TEMP_HOME/.config/bat/syntaxes/$syn_name" "" "Symlinked Bat syntax: $syn_name"
 done
 if grep -q '\.bashrc-addendum' "$TEMP_HOME/.config/bat/syntaxes/Bash.sublime-syntax" && \
+   grep -q '\.zshenv-addendum' "$TEMP_HOME/.config/bat/syntaxes/Bash.sublime-syntax" && \
    grep -q '\.zshrc-addendum' "$TEMP_HOME/.config/bat/syntaxes/Bash.sublime-syntax"; then
-    pass "Bash.sublime-syntax maps .bashrc-addendum and .zshrc-addendum file extensions"
+    pass "Bash.sublime-syntax maps .bashrc-addendum, .zshenv-addendum, and .zshrc-addendum file extensions"
 else
-    fail "Bash.sublime-syntax file_extensions" "Missing .bashrc-addendum or .zshrc-addendum in Bash.sublime-syntax"
+    fail "Bash.sublime-syntax file_extensions" "Missing .bashrc-addendum, .zshenv-addendum, or .zshrc-addendum in Bash.sublime-syntax"
 fi
 
 THEME_FILE="$SCRIPT_DIR/colors/Solarized-Dark-TrueColor.tmTheme"
@@ -2376,7 +2378,8 @@ fi
 # Verify modules/10-dotfiles.sh honors SKIP_ZSH, SKIP_BASH, and SKIP_COMPLETIONS selectively
 TEMP_SKIP_HOME=$(mktemp -d)
 SKIP_ZSH=true SKIP_BASH=true SKIP_COMPLETIONS=true HOME="$TEMP_SKIP_HOME" XDG_CONFIG_HOME="$TEMP_SKIP_HOME/.config" XDG_CACHE_HOME="$TEMP_SKIP_HOME/.cache" "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" >/dev/null 2>&1
-if [ ! -e "$TEMP_SKIP_HOME/.zshrc-addendum" ] && \
+if [ ! -e "$TEMP_SKIP_HOME/.zshenv-addendum" ] && \
+   [ ! -e "$TEMP_SKIP_HOME/.zshrc-addendum" ] && \
    [ ! -e "$TEMP_SKIP_HOME/.zsh-functions" ] && \
    [ ! -e "$TEMP_SKIP_HOME/.p10k.zsh" ] && \
    [ ! -e "$TEMP_SKIP_HOME/.zsh-completions" ] && \

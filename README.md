@@ -139,6 +139,7 @@ home-settings/
 │   ├── .vimrc                       # Standalone TrueColor Vim configuration and :Theme switcher
 │   ├── .zsh-completions             # Fpath completion registration and CLI completion loader
 │   ├── .zsh-functions               # Git synchronization (gsync), search (fs), IDE opener (v, icd), and theme switcher (theme)
+│   ├── .zshenv-addendum             # Non-interactive Zsh PATH and XDG toolchain bootstrap
 │   ├── .zshrc-addendum              # Zsh integration hook, zoxide, and plugin loader
 │   ├── .dir-colors/dircolors        # Solarized Dark dircolors database
 │   └── .config/
@@ -313,7 +314,7 @@ The following table indexes all keyboard shortcuts, mouse actions, editor comman
 
 Interactive shells are configured for sub-10ms startup times, fast tab completion, and Solarized Dark styling:
 
-- **Zsh engine and completion**: Fast interactive startup with `fpath` tab completions, disabled XON and XOFF terminal flow control (`NO_FLOW_CONTROL` so `Ctrl+s` works cleanly in shells and child TUIs), `Alt+Left` and `Alt+Right` word navigation, support for untracked local `*.d/` drop-in directories, and automatic working directory recovery across Zsh and Bash when a FUSE or network workspace mount reconnects.
+- **Zsh engine and completion**: Fast interactive startup with `fpath` tab completions, deduplicated non-interactive `PATH` and XDG toolchain bootstrapping in `.zshenv-addendum` that splices missing toolchain directories ahead of OS defaults for remote SSH commands and `zsh -c` subshells without overriding caller `PATH` prefixes, disabled XON and XOFF terminal flow control (`NO_FLOW_CONTROL` so `Ctrl+s` works cleanly in shells and child TUIs), `Alt+Left` and `Alt+Right` word navigation, support for untracked local `*.d/` drop-in directories, and automatic working directory recovery across Zsh and Bash when a FUSE or network workspace mount reconnects.
 - **Powerlevel10k and Bash Git prompts**: Configured in `.p10k.zsh`, `.bashrc-addendum`, and `.config/shell/`:
   - **Single-line shelf prompt**: Solarized Dark Base02 shelf displaying the OS icon, working directory, Git host icon, branch status, and execution telemetry in both Zsh and Bash.
   - **Daemon-free Git status**: Queries `git status --porcelain=v2` directly without `gitstatusd`, supporting standard, SHA-256, and `reftable` repositories.

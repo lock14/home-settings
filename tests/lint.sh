@@ -31,6 +31,7 @@ echo "Checking zsh syntax..."
 for zf in \
     dotfiles/.aliases \
     dotfiles/.zsh-functions \
+    dotfiles/.zshenv-addendum \
     dotfiles/.zshrc-addendum \
     dotfiles/.zsh-completions \
     dotfiles/.p10k.zsh \

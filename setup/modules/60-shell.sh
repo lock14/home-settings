@@ -26,6 +26,7 @@ if [ "$SKIP_ZSH" = false ]; then
     echo "  Configuring Zsh, Oh-My-Zsh, plugins, and Powerlevel10k..."
     if [ "$DRY_RUN" = true ]; then
         echo "  [DryRun] Installing Oh-My-Zsh, Powerlevel10k, zsh-autosuggestions, syntax-highlighting, and completions"
+        echo "  [DryRun] Adding source ~/.zshenv-addendum to ~/.zshenv and source ~/.zshrc-addendum to ~/.zshrc"
     else
         ZSH_DIR="${ZSH:-$HOME/.oh-my-zsh}"
         if [ ! -d "$ZSH_DIR" ]; then
@@ -66,6 +67,7 @@ if [ "$SKIP_ZSH" = false ]; then
         sed_in_place "$HOME/.zshrc" 's|ZSH_THEME="robbyrussell"|ZSH_THEME="powerlevel10k/powerlevel10k"|g'
         sed_in_place "$HOME/.zshrc" 's|plugins=(git)|plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-completions)|g'
         sed_in_place "$HOME/.zshrc" -E 's/[[:space:]]*fzf-zsh-plugin//g'
+        ensure_shell_rc_hook "$HOME/.zshenv" ".zshenv-addendum"
         ensure_shell_rc_hook "$HOME/.zshrc" ".zshrc-addendum"
     fi
 fi

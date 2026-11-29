@@ -74,7 +74,8 @@ uninstall_dotfiles() {
         unlink_path "$HOME/Library/Application Support/com.mitchellh.ghostty/themes" "$xdg_config/ghostty"
     fi
 
-    # Remove # home-settings source blocks added to ~/.zshrc and ~/.bashrc by setup/modules/60-shell.sh
+    # Remove # home-settings source blocks added to ~/.zshenv, ~/.zshrc, and ~/.bashrc by setup/modules/60-shell.sh
+    remove_shell_rc_hook "$HOME/.zshenv" ".zshenv-addendum"
     remove_shell_rc_hook "$HOME/.zshrc" ".zshrc-addendum"
     remove_shell_rc_hook "$HOME/.bashrc" ".bashrc-addendum"
 
