@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import textwrap
 
 from theme_lib.generators import (
     generate_btop_theme_text,
@@ -233,35 +234,60 @@ def _build_zsh_fallback_block(slugs: list[str]) -> str:
     return f"        themes=({' '.join(slugs)})"
 
 
+def _wrap_md_bullet(prefix: str, body: str, width: int = 120) -> str:
+    indent = " " * (len(prefix) - len(prefix.lstrip(" ")) + 2)
+    return textwrap.fill(
+        f"{prefix}{body}",
+        width=width,
+        subsequent_indent=indent,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+
+
 def _build_readme_catalog_block(classic_slugs: list[str], holiday_slugs: list[str]) -> str:
     total = len(classic_slugs) + len(holiday_slugs)
     classic_str = _format_backtick_list(classic_slugs, mark_default=True)
     lines = [
         f"- **Built-in palettes ({total} managed themes)**:",
-        f"  - **Classic developer palettes ({len(classic_slugs)})**: {classic_str}.",
+        _wrap_md_bullet(f"  - **Classic developer palettes ({len(classic_slugs)})**: ", f"{classic_str}."),
     ]
     if holiday_slugs:
         holiday_str = _format_backtick_list(holiday_slugs, mark_default=False)
-        lines.append(f"  - **Major US Holiday palettes ({len(holiday_slugs)})**: {holiday_str}.")
+        lines.append(
+            _wrap_md_bullet(f"  - **Major U.S. holiday palettes ({len(holiday_slugs)})**: ", f"{holiday_str}.")
+        )
     return "\n".join(lines)
 
 
 def _build_color_arch_catalog_block(classic_slugs: list[str], holiday_slugs: list[str]) -> str:
+    total = len(classic_slugs) + len(holiday_slugs)
     classic_str = _format_backtick_list(classic_slugs, mark_default=False)
-    text = (
-        f"The {len(classic_slugs)} classic daily-driver themes ({classic_str}) preserve strict "
-        "physical hue-to-slot alignment and strictly monotonic `base03` through `base3` neutral ramps."
-    )
+    lines = [
+        f"The repository ships {total} managed themes across two categories:",
+        "",
+        _wrap_md_bullet(
+            f"- **Classic daily driver themes ({len(classic_slugs)})**: ",
+            (
+                f"{classic_str}. These palettes preserve strict physical hue-to-slot alignment and monotonic "
+                "`base03` through `base3` neutral ramps."
+            ),
+        ),
+    ]
     if holiday_slugs:
         holiday_str = _format_backtick_list(holiday_slugs, mark_default=False)
-        text += (
-            f" The {len(holiday_slugs)} US Holiday themes ({holiday_str}) keep the same AST token "
-            "partitioning and pairwise semantic separation—guaranteeing `GREEN` valid commands, "
-            "`YELLOW` control flow, and `RED` errors never collide and `MIX_GREEN` and `MIX_RED` "
-            "retain green versus red diff polarity—while intentionally remapping high-visibility "
-            "foreground slots and prompt or Tmux emblems to each holiday's signature colors."
+        lines.append(
+            _wrap_md_bullet(
+                f"- **Major U.S. holiday themes ({len(holiday_slugs)})**: ",
+                (
+                    f"{holiday_str}. Each keeps AST token partitioning and pairwise separation so `GREEN` commands, "
+                    "`YELLOW` control flow, and `RED` errors never collide. Diff tints (`MIX_GREEN` and `MIX_RED`) "
+                    "keep green versus red polarity while foreground accents and prompt or Tmux emblems adopt each "
+                    "holiday's signature colors."
+                ),
+            )
         )
-    return text
+    return "\n".join(lines)
 
 
 def sync_managed_repo_assets(repo_dir: Path, check_only: bool = False) -> list[str]:

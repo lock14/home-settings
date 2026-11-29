@@ -13,7 +13,7 @@ Usage:
   ide [OPTIONS] [DIR | SESSION]
   ide <COMMAND> [ARGS...]
 
-Launch or attach to a Solarized Dark Tmux + Neovim + AI IDE workspace, or manage active sessions.
+Launch or attach to a Solarized Dark Tmux, Neovim, and AI IDE workspace, or manage active sessions.
 
 Launch Options:
   --2pane                  Launch 2-pane side-by-side layout (default: 3-pane inverted-T)
@@ -21,7 +21,7 @@ Launch Options:
   -d, --detach             Create or update workspace session in background without attaching
   -h, --help               Show help (pass after a command for command-specific help)
 
-Workspace & Fleet Commands:
+Workspace and Fleet Commands:
   list [--plain | --json]  List active IDE sessions (status table, raw names, or JSON array)
   switch, -s [SESSION]     Open interactive multi-session IDE workspace switcher (Alt+w)
   new, -n [NAME]           Create a new workspace via hook or mkdir and launch IDE (Alt+n)
@@ -32,9 +32,9 @@ Workspace & Fleet Commands:
   cd [DIR | --reset]       Set working directory across Editor and Shell panes
   refresh [SESSION]        Refresh Tmux chrome, Editor themes, and CWDs across IDE sessions
   quit [-f | --force] [SESSION...]
-                           Safely close IDE session(s) after checking unsaved Neovim buffers
+                           Safely close IDE sessions after checking unsaved Neovim buffers
 
-Agent & Editor RPC Commands:
+Agent and Editor RPC Commands:
   open [-p | --preview] <FILE>[:LINE] [SESSION]
                            Open or focusless-preview a file in the Main Editor pane via RPC
   send [--stdin | --ref <PATH>[:L1[-L2]] | --text <TEXT>] [--no-focus | --switch] [SESSION]
@@ -45,7 +45,7 @@ Agent & Editor RPC Commands:
   pr [SESSION]             Open cached pull or merge request URL for an IDE session
 
 Utilities:
-  keys                     Display interactive IDE keybinding cheatsheet (Alt+? / F1)
+  keys                     Display interactive IDE keybinding cheatsheet (Alt+? or F1)
   monitor                  Launch system monitor with btop, htop, or top fallback (Alt+Shift+M)
 
 Without SESSION, session commands act only on the ide session of the calling pane
@@ -53,9 +53,9 @@ Without SESSION, session commands act only on the ide session of the calling pan
 
 Environment Variables:
   IDE_AI_CLI               AI CLI tool for the AI Agent pane: agy (default), claude, or codex
-  IDE_BROWSER              Optional browser executable for opening http(s):// links
-  IDE_NOTIFY               Local desktop banner policy: 0 (default), 1 / unfocused, or always
-  IDE_NERD_FONTS           Set to 0 / off to omit Nerd Font PUA icons across ide TUI surfaces (auto-disabled on TERM=dumb)
+  IDE_BROWSER              Optional browser executable for opening HTTP or HTTPS links
+  IDE_NOTIFY               Local desktop banner policy: 0 (default), 1 or unfocused, or always
+  IDE_NERD_FONTS           Set to 0 or off to omit Nerd Font PUA icons across ide TUI surfaces (off automatically on TERM=dumb)
   IDE_WORKSPACE_PARENT     Parent directory for newly created bare workspace names (default: $HOME)
   IDE_WORKSPACE_DIRS       Optional colon-separated workspace directories surfaced in launcher and completions
   IDE_LINK_RULES           Untracked Ctrl+click link, workspace, session-naming, notification, and VCS hooks (default: ${XDG_CONFIG_HOME:-~/.config}/ide/links.sh)

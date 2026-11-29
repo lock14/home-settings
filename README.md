@@ -1,11 +1,14 @@
 # home-settings
 
-Workstation setup automation, prompt themes, developer toolchains, and dotfiles for modern Unix environments:
-- **Debian-based Linux**: Ubuntu 22.04+ and 24.04+ LTS (Jammy, Noble), Debian 12+, Pop!_OS, and Linux Mint
-- **RHEL-based Linux**: Fedora 38+ and 40+, RHEL 9+, CentOS Stream, Rocky Linux, and AlmaLinux
-- **macOS**: Sonoma and Sequoia on Apple Silicon and Intel
+`home-settings` automates workstation setup, Solarized Dark prompt and tool themes, polyglot developer toolchains, and
+dotfiles across modern Unix platforms:
 
-Host machines require `bash` (4+), `git`, `curl`, and `sudo` (for system packages). Polyglot toolchains and CLI utilities are managed declaratively in user-space via [mise](https://mise.jdx.dev/) (`.mise.toml`).
+- **Debian-based Linux**: Ubuntu 22.04+ and 24.04+ LTS (Jammy, Noble), Debian 12+, Pop!_OS, and Linux Mint.
+- **RHEL-based Linux**: Fedora 38+ and 40+, RHEL 9+, CentOS Stream, Rocky Linux, and AlmaLinux.
+- **macOS**: Sonoma and Sequoia on Apple Silicon and Intel.
+
+Host machines require `bash` (4+), `git`, `curl`, and `sudo` for system packages. [Mise](https://mise.jdx.dev/)
+(`.mise.toml`) manages polyglot language runtimes and CLI utilities declaratively in user-space.
 
 ## Table of contents
 
@@ -28,7 +31,8 @@ Host machines require `bash` (4+), `git`, `curl`, and `sudo` (for system package
 
 ## Quick start and installation
 
-Provision a new machine via the single-command remote bootstrapper, run lifecycle targets through `make`, or invoke `./setup.sh` directly with custom component flags.
+Provision a new machine via the single-command remote bootstrapper, run lifecycle targets through `make`, or invoke
+`./setup.sh` directly with component flags.
 
 ### Turnkey bootstrap (new machines)
 
@@ -40,7 +44,8 @@ curl -fsSL https://raw.githubusercontent.com/lock14/home-settings/main/setup.sh 
 
 ### Standard workflows (Makefile)
 
-After cloning the repository, use the `Makefile` targets to install user-space configurations, provision system packages, or run verification suites:
+After cloning the repository, run `Makefile` targets to install user-space configs, provision system packages, or run
+verification suites:
 
 ```bash
 git clone https://github.com/lock14/home-settings.git
@@ -85,31 +90,33 @@ Run `./setup.sh` directly to pass granular component flags or preview changes in
 
 ## Command-line options (`./setup.sh`)
 
-`./setup.sh` accepts modular options to select operating system targets, opt into database daemons or desktop GUI applications, skip comma-separated provisioning stages, or uninstall managed artifacts:
+`./setup.sh` accepts modular flags to override OS detection, opt into database daemons or desktop GUI apps, skip
+provisioning stages, or uninstall managed artifacts:
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `(default)` | enabled | Full machine setup: native OS packages via `apt`, `dnf`, or `brew` plus user environment (requires `sudo`) |
-| `--user` | disabled | Configure user dotfiles, utilities, MesloLGS Nerd Font Mono, and tools only (no `sudo` required) |
-| `--system-only` | disabled | Provision native OS packages and system runtimes only |
-| `--uninstall[=<target>]` | disabled | Remove managed artifacts: `all` (default when bare) or comma-separated `dotfiles,fonts,bin` |
+| `(default)` | on | Full machine setup: native OS packages via `apt`, `dnf`, or `brew` plus user environment (requires `sudo`) |
+| `--user` | off | Configure user dotfiles, utilities, MesloLGS Nerd Font Mono, and tools only (no `sudo` required) |
+| `--system-only` | off | Provision native OS packages and system runtimes only |
+| `--uninstall[=<target>]` | off | Remove managed artifacts: `all` (default when bare) or comma-separated `dotfiles,fonts,bin` |
 | `--os <distro>` | auto | Target OS family override: `ubuntu` (Debian and `apt`), `fedora` (RHEL and `dnf`), or `macos` (Homebrew) |
 | `--db <engine,...>` | `none` | Database server daemons to install: `postgres`, `mariadb`, `all`, or `none` (client CLIs install unless `db` is in `--skip`) |
 | `--gui[=<app,...>]` | `none` | Optional desktop applications: bare `--gui` (or `all`) installs `ghostty,chrome,code`, or pass comma-separated `ghostty,chrome,code,intellij,intellij-ultimate,none` |
 | `--theme <name>` | `solarized-dark` | Initial color theme to apply across terminal, editor, multiplexer, and CLI tools |
 | `--skip <stage,...>` | none | Skip comma-separated provisioning stages: `packages,db,dotfiles,bin,fonts,tools,nvim,vim,zsh,bash,completions,terminal,hooks` |
-| `-n, --dry-run` | disabled | Preview actions without modifying the system |
-| `-h, --help` | disabled | Display CLI help and usage information |
+| `-n, --dry-run` | off | Preview actions without modifying the system |
+| `-h, --help` | off | Display CLI help and usage information |
 
 ## Architecture overview
 
-The repository separates user-facing entrypoints (`setup.sh` and `Makefile`), standalone executables (`bin/`) and their private Python domain packages (`libexec/`), installer stage runners and shell libraries (`setup/`), declaratively mirrored user configurations (`dotfiles/`), standalone syntax and color definitions (`syntaxes/` and `colors/`), architectural specifications (`docs/`), and an automated verification suite (`tests/`):
+The repository separates entrypoints, standalone tools, private Python packages, provisioning stages, dotfiles, themes,
+docs, and tests into clear top-level directories:
 
 ```text
 home-settings/
 ├── setup.sh                         # Zero-prerequisite provisioning CLI and remote bootstrapper
 ├── Makefile                         # Declarative task runner (install, system, uninstall, lint, test, check)
-├── .mise.toml                       # Mise polyglot toolchains (Java LTS, Node LTS, latest Go, Python, Rust, Lean 4, and Terraform)
+├── .mise.toml                       # Mise toolchains (Java, Node, Go, Python, Rust, Lean 4, Terraform, CLIs)
 ├── AGENTS.md                        # Core architecture invariants and agent workflow guide
 │
 ├── bin/                             # Pure standalone Unix utilities (symlinked 1:1 to ~/.local/bin/)
@@ -131,14 +138,14 @@ home-settings/
 │   └── modules/                     # Stage-based provisioning runners (00-packages.sh through 99-uninstall.sh)
 │
 ├── dotfiles/                        # Declarative mirror of $HOME (auto-discovered and linked)
-│   ├── .aliases                     # Full Git suite, CLI, and Terraform shortcuts (also auto-loads ~/.aliases.d/*.sh)
-│   ├── .bashrc-addendum             # Modular Bash prompt, Readline history drawer, theme switcher, and zoxide hook
-│   ├── .environment-variables       # Environment, COLORTERM, and PATH (also auto-loads ~/.environment-variables.d/*.sh)
+│   ├── .aliases                     # Custom Git, CLI, and Terraform aliases (auto-loads ~/.aliases.d/*.sh)
+│   ├── .bashrc-addendum             # Modular Bash prompt, Readline history drawer, theme switcher, zoxide
+│   ├── .environment-variables       # Env, COLORTERM, and PATH (auto-loads ~/.environment-variables.d/*.sh)
 │   ├── .p10k.zsh                    # Powerlevel10k single-line prompt configuration
 │   ├── .tmux.conf                   # Solarized Dark TrueColor Tmux multiplexer and IDE pane bindings
 │   ├── .vimrc                       # Standalone TrueColor Vim configuration and :Theme switcher
 │   ├── .zsh-completions             # Fpath completion registration and CLI completion loader
-│   ├── .zsh-functions               # Git synchronization (gsync), search (fs), IDE opener (v, icd), and theme switcher (theme)
+│   ├── .zsh-functions               # Git sync (gsync), search (fs), IDE opener (v, icd), and theme switcher
 │   ├── .zshenv-addendum             # Non-interactive Zsh PATH and XDG toolchain bootstrap
 │   ├── .zshrc-addendum              # Zsh integration hook, zoxide, and plugin loader
 │   ├── .dir-colors/dircolors        # Solarized Dark dircolors database
@@ -190,56 +197,162 @@ home-settings/
 
 ## Integrated development environment and AI workspace
 
-The repository provides a terminal-based IDE (`bin/ide`) combining Tmux, Neovim, and AI CLIs (`agy`, `claude`, and `codex`, selectable via `ide --agent <cli>`, `ide agent <cli>`, or `$IDE_AI_CLI`). Launch or reattach workspaces by directory path, active session name, or custom workspace shorthand (`ide [dir|name]`, with `-d` or `--detach` for background creation), create a fresh workspace via `ide -n [name]` (`ide new`, running `ide_create_workspace` in `~/.config/ide/links.sh` or creating `${IDE_WORKSPACE_PARENT:-$HOME}/<name>`), or browse existing directories interactively via `ide -o [query]` (`ide dir`).
+`bin/ide` combines Tmux, Neovim, and AI CLIs (`agy`, `claude`, and `codex`) into an isolated terminal workspace. Select
+an agent with `ide --agent <cli>`, `ide agent <cli>`, or `$IDE_AI_CLI`. Launch or reattach by directory, session name,
+or workspace shorthand with `ide [dir|name]` (pass `-d` or `--detach` for background creation), create new workspaces
+with `ide -n [name]` (`ide new`), or browse existing directories interactively with `ide -o [query]` (`ide dir`).
 
-- **Spatial window architecture**: Configured in `bin/ide`, `libexec/ide_lib/`, and `dotfiles/.tmux.conf`:
-  - **Single-window geometry**: Runs inside a single Tmux window (`ide`) using an AI-first inverted-T layout:
-    - **3-pane layout**: Launched by default via `ide` or `ide3` with a top-left AI Agent (50%×75%, focused on launch), top-right Main Editor (50%×75%, single Neovim server), and full-width bottom Interactive Shell (100%×25%).
-    - **2-pane layout**: Launched via `ide2` or `ide --2pane` with a side-by-side 50% AI Agent and 50% full-height Main Editor.
-  - **Interactive top status bar**:
-    - **Left session badge**: Displays the session name at a fixed width; click to open the multi-session IDE workspace switcher (`ide switch`), falling back to the standard Tmux session tree (`choose-tree -Zs`) outside IDE sessions.
-    - **Center role switcher**: Shows the `AI`, `Editor`, and `Shell` panes with visual states for focused, unfocused, parked, and zoomed (`Alt+z`), automatically condensing `(Alt+*)` key hints below `95` columns (`80×24` terminals). When unfocused, the `AI` badge tints in theme Orange while waiting for user approval, Green on unacknowledged background completion, Yellow while waiting on model quota reset, and Cyan while running without shifting its character width. Left-click any badge to focus, restore, or unzoom; right-click for the workspace menu.
-    - **Right contextual hints and status**: Shows inline key hints during Tmux prefix (`Ctrl+b`) and copy modes. In normal mode, it displays clickable urgent AI attention (`ide next`) and multi-session fleet (`ide switch`) badges alongside conditional indicators for synchronized panes (`SYNC`), remote SSH hosts, active subdirectories, and the `Help` cheatsheet button (`Alt+?`, condensing secondary shelf badges below `120` and `105` columns), while outer terminal window and tab titles prepend `[!] <summary>` whenever workspaces await attention.
-  - **Multi-session workspace switcher, notifications, and lifecycle state**:
-    - Press `Alt+w`, `Space s`, `Prefix + w`, or `Prefix + s` (or run `ide -s` or `ide switch`) to open the two-pane workspace switcher popup across active IDE sessions, ordered across five urgency tiers (`ATTN` blockers first, then unacknowledged `DONE` completions, `WORKING` and `QUOTA`, `IDLE`, and bare `SHELL`). When no IDE sessions are running in an interactive terminal, `ide -s` opens the new-workspace directory picker directly (non-interactive invocations print `No active IDE sessions.`). On terminals at or above `90` columns, the left pane renders the `fzf` session list above a live-streaming workspace metadata card while the right pane streams a live `<session> · <agent> · <STATE> [PREVIEW]` of the highlighted workspace's AI Agent terminal so moving the selection never resizes panes, resets scrollback, or disturbs home workspace layouts (stacking vertically on narrower `80×24` terminals). Rows display the session name, AI agent CLI, compact elapsed state duration (`ATTN 26m`, `QUOTA 12m`, `WORKING 8m`, `DONE 3m`), VCS branch or change summary with `<branch>@<N>` review deliverable badge and dirty state, and workspace path (appending `!` when another `WORKING` agent shares the same worktree, paired with `Warning  : Shared worktree with <peer>` in the metadata card).
-    - Inside the switcher, press `Alt+l`, `Alt+a`, or click the right pane to dock (`[LIVE]`) and interact directly with the live AI Agent session (sending prompts, answering approvals, scrolling output with `Alt+u`, or following `Ctrl+Click` file links straight into that workspace's Editor), then press `Alt+h` or `Alt+a` to undock and return to the `fzf` list or `Alt+e` and `Alt+t` to close the popup and jump into that workspace's Editor or Shell pane. From the `fzf` list, `Enter` switches sessions, `Ctrl+a`, `Ctrl+e`, and `Ctrl+t` jump directly into the target session's AI, Editor, or Shell pane (alongside `Alt+e` and `Alt+t`, or `Alt+a` in compact single-pane mode below `90` columns, while `Alt+a` in two-pane mode toggles the docked live AI pane in place), `Tab` selects multiple sessions, `Ctrl+y` acknowledges highlighted or selected sessions in place (`ide ack`, transitioning `DONE` to `IDLE` and muting `ATTN` alerts while keeping unanswered prompts visible), `Ctrl+o` opens the cached pull or merge request URL (`ide pr`), `Alt+r` switches or restarts the highlighted session's AI Agent CLI (`ide agent`), `Alt+n` opens the New Workspace prompt card (with `Tab` agent selection and `Alt+2` layout toggle, invoking `ide_create_workspace` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}`), `Alt+o` opens the read-only `Open IDE >` `fzf` directory picker across `zoxide` history, custom workspace roots (`ide_workspace_dirs` and `$IDE_WORKSPACE_DIRS`), `$IDE_WORKSPACE_PARENT`, and home subdirectories with active-session badges and directory and VCS previews (`Escape` returns to the session list, and `Alt+n` or `Alt+o` flips between creating and browsing), `Ctrl+x` safely quits sessions while surfacing unsaved-buffer warnings inline in the list and metadata card, `Ctrl+r` or `F5` reloads the list, `F1` or `Alt+?` opens the keybinding cheatsheet, and `Alt+w` closes the popup from either pane. Press `Alt+Shift+W`, `Prefix + W`, or `Prefix + S` (`ide next`) from any session to jump to the oldest `ATTN` blocker first, then the oldest unacknowledged `DONE` session.
-    - Provisioning (`setup/modules/75-ai-hooks.sh`) idempotently configures lifecycle hooks for `agy` (`~/.gemini/config/hooks.json`), `claude` (`~/.claude/settings.json`), and `codex` (`~/.codex/config.toml`) alongside conflict-free `Alt+g` (`alt+g`) keybinding overrides in `~/.gemini/antigravity-cli/keybindings.json` (`subagent.jump_to_waiting` for `agy`) and `~/.claude/keybindings.json` (`chat:thinkingToggle` for `claude`) to report deterministic `running`, `approval`, `quota`, `done`, or `idle` transitions via `ide state <state> [-m <text>]` without symlinking mutable user config files. `ide state` accepts piped JSON `stdin` from `agy` and `claude` alongside trailing `{...}` JSON arguments from `codex`, ignores `idle_prompt` reminders, downgrades `agy` `USER_CANCELED` stops to `idle`, and displays sanitized hook summary messages in the `Alt+w` session preview. Focusing an `AI` pane clears urgent alerts while preserving unanswered `approval` blockers when switching to the Editor to inspect code, and window focus tracking marks `done` turns for attention when the terminal window or Tmux window is unfocused, clearing alerts automatically when the `AI` pane regains focus or exits back to a bare shell. Set `IDE_NOTIFY=1` (`unfocused`) to send local desktop notification banners whenever an agent transitions into `approval` or unacknowledged `done` while its `AI` pane is hidden or unfocused (`IDE_NOTIFY=always` notifies on every attention transition). Set `IDE_NERD_FONTS=0` to omit Nerd Font icons across `ide` TUI views (`NO_COLOR` and `TERM=dumb` also degrade automatically), run `ide list` (`--plain` for raw session names, or `--json` for structured workspace objects; interactive TTY tables fit to terminal width while piped output stays untruncated) to inspect active workspaces, and pass `--help` after any `ide <command>` for subcommand-specific schemas.
-  - **Pane parking, swapping, splitting, and resizing**:
-    - Hide and restore the AI Agent (`Alt+Shift+A`), Editor (`Alt+Shift+E`), or Shell (`Alt+Shift+T`) without stopping running processes, switch or restart an exited `SHELL` or `QUOTA`-blocked AI Agent CLI in place via `ide agent [<cli>|restart]`, open the floating system monitor modal (`btop`, `htop`, and `top` fallback) with `Alt+Shift+M` or `Prefix + m` (`ide monitor`), or toggle the top Tmux status bar with `Prefix + b` (`set-option status`).
-    - Swap panes directionally with `Alt+Shift+H/J/K/L`, split panes horizontally or vertically in the current working directory with `Prefix + |` or `Prefix + -`, resize by dragging borders with the mouse or pressing `Alt+Shift+Left/Down/Up/Right` (`Prefix + H/J/K/L`, keeping `Alt+Arrow` free for prompt and shell word jumps), and refresh all active IDE sessions with `Prefix + r` (`ide refresh`, reloading `~/.tmux.conf` and `tmux-theme.conf` while healing stale Editor CWDs and reloading Neovim color themes over RPC without touching Shell input). Custom pane sizes persist across focus changes, parking, and zoom (`Alt+z`).
-  - **Session isolation and quitting**:
-    - IDE commands target only the active workspace session (or explicit session names) so other Tmux sessions are unaffected, and Zsh tab completion dynamically completes subcommands and active IDE session names across `ide`, `ide2`, `ide3`, `quit`, `qide`, and `idek` while lazily completing custom workspace basenames at launch positions.
-    - Standard Neovim quit commands (`:q`, `:wq`, `:qa`, `:wqa`) close only editor buffers and splits.
-    - Workspace quit commands (`:Q`, `:Quit`, `Space q`, `Alt+q`, `quit`, `qide`, or `ide quit`) close the current IDE session—or one or more named sessions (`quit <name> [name...]`, `:Q [name...]`)—after checking each session for unsaved changes, while `:Q!`, `Alt+Shift+Q`, `idek`, and `ide quit --force` terminate immediately.
+### Spatial window architecture
 
-- **4-layer keybinding architecture**:
-  - **Layer 1 (app-local)**: Uses `Ctrl` shortcuts inside individual applications. Tmux never binds root `Ctrl+h/j/k/l`, keeping standard terminal shortcuts (clear screen, newline, kill line, and backspace) intact in shells and AI CLIs. Inside Neovim, `Ctrl+h/j/k/l` navigate editor splits and `Ctrl+j/k` move through Telescope results.
-  - **Layer 2 (workspace navigation)**: Uses `Alt` shortcuts across the workspace:
-    - `Alt+h/j/k/l` move focus across Neovim splits and Tmux panes from any mode.
-    - `Alt+a` (or `Space a` in normal mode), `Alt+e`, and `Alt+t` (or `Space t` in normal mode) jump directly to the AI Agent, Editor, or Shell pane; pressing the same key again bounces back to the previous pane.
-    - `Alt+w` (or `Space s`, `Prefix + w`, and `Prefix + s`) opens the multi-session IDE workspace switcher (`ide switch`), `Alt+n` (or `Space n`) opens the New Workspace prompt card (`ide new`), `Alt+o` (or `Space o`) opens the existing-directory picker (`ide dir`), `Alt+Shift+W` (or `Prefix + W` and `Prefix + S`) jumps to the oldest workspace waiting for AI attention (`ide next`), `Alt+u` (or `Prefix + v`) enters Tmux scrollback `copy-mode`, `Alt+Shift+M` (or `Prefix + m`) opens the floating system monitor popup (`ide monitor`), and `Alt+?`, `Space ?`, or `Prefix + ?` opens the interactive keybinding cheatsheet popup (`ide keys`), leaving `Alt+s`, `Alt+m`, and `Alt+Arrow` free for foreground AI CLIs and shells.
-  - **Layer 3 (editor, file explorer, context dispatch, and live reload)**: Uses the `Space` leader key inside Neovim:
-    - `Space e` opens the left-anchored `mini.files` column explorer at the current buffer's directory (`Space E` opens at the working directory) with a full-width preview pane on the right (scaling column widths automatically inside narrow `< 80`-column split panes so the preview stays visible, including live image previews on Ghostty and Kitty). Inside the explorer, navigate with `h/j/k/l` or arrow keys, press `Enter` or double-click to open a file or enter a directory, press `=` to apply file changes to disk, `g?` for help, and `q` to close.
-    - In visual mode, `Space a` dispatches a relative `@file#L1-L2` line-range reference (`ide send --ref`) or selected text for unnamed buffers into the local AI Agent prompt and focuses the AI pane, while `Space A` stages the selection with `--no-focus` so focus remains in Neovim for multi-snippet collection. In normal mode, `Space il` sends the current cursor line (`@file#L<N>`), `Space if` sends the whole-file reference (`@file`), `Space ia` stages the whole-file reference in the background (`--no-focus`), and `Space id` sends formatted buffer LSP diagnostics (`ide send --text`; pass `--no-focus` on the CLI to keep current pane focus or `--switch` to focus the target AI pane and switch sessions, or use `ide open [--preview] <file>[:line]` to open or preview files in the Editor pane programmatically). Use `:IdeSend [session]` in normal or visual mode to stage the current line or visual range into another workspace's AI prompt without leaving the current session, or `:IdeSend! [session]` to stage and switch client focus to `<session>`.
-    - `Space w` saves the active buffer (`:w`), and `Space h` clears search highlighting (`:nohlsearch`).
-    - `Space m` toggles in-buffer Markdown rendering (`render-markdown.nvim`), paired with word-boundary soft wrapping, smooth screen-line scrolling, count-aware `j` and `k` screen-line navigation, and automatic capability-gated inline image rendering (`snacks.image` on Ghostty and Kitty, silently disabled on terminals without Kitty Graphics Unicode placeholders).
-    - `Space gs` opens Telescope `git_status` to review modified files, while `autoread` automatically reloads buffers edited on disk by AI agents and re-binds the editor working directory if a FUSE or network workspace mount reconnects.
-    - `H` and `L` cycle open buffers, `Home` toggles between the first non-blank character on the line and column 1 across normal, visual, and insert modes, and `Space cd` (`:IdeCd` in Neovim, or `icd` in the shell) synchronizes the working directory across panes.
-  - **Layer 4 (clickable links, jumplist, and clipboard)**:
-    - **Terminal links**: `Ctrl+Click` or `Alt+Click` on URLs or prompt pull and merge request badges in the Shell or AI panes opens them in the browser on a local desktop (or via `$IDE_BROWSER`) or copies them to the local clipboard via OSC 52 over SSH. Clicking file paths, compiler errors (`file:line:col`), Markdown file links, or custom `~/.config/ide/links.sh` matches (overridable via `$IDE_LINK_RULES`) opens the target file and line in the Editor.
-    - **In-buffer navigation**: Inside Neovim, `Ctrl+Click`, `Alt+Click`, and `gx` follow concealed Markdown links, `![alt](...)` image links, table-of-contents `#heading` anchors, relative file paths, and web URLs, falling back to LSP go-to-definition on code symbols. In Markdown buffers, `gd` and `Enter` also follow links and image targets under the cursor.
-    - **Single-step jump back**: Link jumps record a single context mark before switching files or lines, so mouse back and forward buttons (`Mouse4` and `Mouse5`) or `Ctrl+O` and `Ctrl+I` step cleanly backward and forward in the jumplist.
-    - **Unified clipboard and terminal selection dispatch**: Mouse selection copies immediately in both local and remote SSH sessions (via OSC 52) while keeping the selection highlighted. Enter scrollback from the keyboard with `Alt+u` or `Prefix + v`, then press `Alt+c` to copy and clear, `Escape` to clear, `Alt+v` to paste (forwarding directly to Neovim and local `agy` sessions so clipboard image and video attachments work alongside text, while filtering Wayland `wl-paste` to text MIME types in shells), or `a` inside Tmux `copy-mode-vi` (surfaced inline in the top `COPY` status bar) to stage the selected terminal output directly into the AI Agent prompt (`ide send --stdin`) without overwriting the system clipboard.
+`bin/ide`, `libexec/ide_lib/`, and `dotfiles/.tmux.conf` arrange every workspace inside one Tmux window (`ide`):
 
-- **LSP, Tree-sitter, and Neovim toolchains**:
-  - **Native LSP**: Automatic language server provisioning via `.mise.toml` (for Python, TypeScript, JavaScript, Bash, YAML, JSON, and Lean 4 `leanls`) and `mason.nvim` with `nvim-lspconfig` (for C, C++, Rust, Go, Lua, Terraform, and Java `nvim-jdtls`). Buffers with an attached language server bind `gd` (go to definition), `gr` (find references), `K` (hover documentation), `Space rn` (rename symbol), `Space ca` (code action), and `Space d` (line diagnostics float). Java buffers (`ftplugin/java.lua`) isolate Eclipse JDTLS caches per root path hash (`<project>-<sha256>`), skip auto-starting JDTLS in Bazel-only workspaces (`WORKSPACE`, `WORKSPACE.bazel`, or `MODULE.bazel` without Maven or Gradle build files), and bind `Space jo` (organize imports), `Space jv` (extract variable), `Space jc` (extract constant), and `Space jm` (extract method).
-  - **Tree-sitter, Markdown, and inline images**: Solarized Dark syntax highlighting aligned with `bat`, pinned `nvim-treesitter` `main`-branch plugin synchronization (`lazy-lock.json` via `setup/modules/50-nvim.sh`), live in-buffer Markdown formatting (`Space m`) for headings, tables, callouts, checkboxes, and code blocks, and capability-gated Kitty Graphics inline image rendering (`snacks.image` with `ImageMagick` conversion, rendering Markdown images, `mini.files` previews, and image buffers on Ghostty and Kitty across standalone and `tmux` local or SSH sessions while remaining a silent no-op on other terminals).
-  - **Telescope**: Fuzzy finders for files (`Space ff`), live grep (`Space fg`), open buffers (`Space fb`), and Git status (`Space gs`), using `flex` layout (`flip_columns = 110`) to stack results and code previews vertically inside narrow split panes.
-  - **Editor aliases**: `vi`, `vim`, and `v` launch `nvim` (with fallback to `vim`); inside an IDE session, `v [+line] [-c <cmd>] <file>` opens the file directly in the main Editor pane (automatically re-binding the Editor RPC socket if Neovim was restarted manually inside the Editor pane) while standalone flags such as `v -R` or `v -O` open locally.
+- **Single-window geometry**:
+  - **3-pane layout**: Launches by default via `ide` or `ide3` with a top-left AI Agent (50%×75%, focused on launch),
+    top-right Main Editor (50%×75%, single Neovim server), and full-width bottom Interactive Shell (100%×25%).
+  - **2-pane layout**: Launches via `ide2` or `ide --2pane` with a side-by-side 50% AI Agent and 50% Main Editor.
+- **Interactive top status bar**:
+  - **Left session badge**: Displays the session name at a fixed width. Click to open the workspace switcher
+    (`ide switch`), falling back to the standard Tmux session tree (`choose-tree -Zs`) outside IDE sessions.
+  - **Center role switcher**: Displays `AI`, `Editor`, and `Shell` pills with states for focused, unfocused, parked,
+    and zoomed (`Alt+z`), condensing `(Alt+*)` hints below `95` columns (`80×24` viewports). Unfocused `AI` pills tint
+    Orange for approval, Green for unacknowledged completion, Yellow for quota waits, and Cyan while running without
+    shifting width. Left-click focuses, restores, or unzooms; right-click opens the workspace menu.
+  - **Right contextual hints and status**: Surfaces inline key hints during Tmux prefix (`Ctrl+b`) and copy modes. In
+    normal mode, it displays clickable attention (`ide next`) and fleet (`ide switch`) counters alongside `SYNC`, SSH
+    host, subdirectory, and `Help` (`Alt+?`) badges, condensing secondary badges below `120` and `105` columns. Outer
+    terminal titles prepend `[!] <summary>` whenever workspaces need attention.
+- **Multi-session workspace switcher**:
+  - **Opening and urgency ordering**: Press `Alt+w`, `Space s`, `Prefix + w`, or `Prefix + s` (or run `ide -s` or
+    `ide switch`) to open the switcher popup. Sessions sort into five urgency tiers: `ATTN` blockers first, then
+    unacknowledged `DONE`, `WORKING` and `QUOTA`, `IDLE`, and bare `SHELL`. When zero sessions exist in a TTY, `ide -s`
+    opens the existing-directory picker directly; non-interactive runs print `No active IDE sessions.`.
+  - **Responsive two-pane preview**: At `90` columns or wider, the left pane shows the `fzf` list above a workspace
+    metadata card while the right pane streams `<session> · <agent> · <STATE> [PREVIEW]` without resizing panes or
+    resetting scrollback. Narrower `80×24` terminals stack both panes vertically. Rows show the session name, AI CLI,
+    elapsed state duration (`ATTN 26m`, `WORKING 8m`), branch and `<branch>@<N>` review badge, and path (appending `!`
+    and a `Shared worktree` warning when two `WORKING` agents share one worktree).
+  - **Live AI docking**: Press `Alt+l`, `Alt+a`, or click the right pane to dock (`[LIVE]`) and interact with the
+    highlighted AI pane directly (answering approvals, scrolling with `Alt+u`, or following `Ctrl+Click` file links).
+    Press `Alt+h` or `Alt+a` to undock back to the list, or press `Alt+e` or `Alt+t` to close the popup and jump into
+    that workspace's Editor or Shell.
+  - **Switcher actions and batch triage**: From the `fzf` list, `Enter` switches sessions and `Ctrl+a`, `Ctrl+e`, and
+    `Ctrl+t` jump straight into the target AI, Editor, or Shell pane (`Alt+a` jumps in single-pane mode below `90`
+    columns and toggles docking in two-pane mode). `Tab` multi-selects sessions for batch `Ctrl+y` acknowledgment
+    (`ide ack`) or `Ctrl+x` safe quit (surfacing unsaved-buffer errors inline). `Ctrl+o` opens the cached pull or merge
+    request URL (`ide pr`), `Alt+r` switches or restarts the AI CLI (`ide agent`), `Ctrl+r` or `F5` reloads, `F1` or
+    `Alt+?` opens `ide keys`, and `Alt+w` closes the popup.
+  - **Workspace creation and directory pickers**: Press `Alt+n` (`ide new`) for the New Workspace card (`Tab` cycles
+    agents, `Alt+2` toggles layout, running `ide_create_workspace` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}`).
+    Press `Alt+o` (`ide dir`) for the `Open IDE >` directory picker across `zoxide`, custom roots (`ide_workspace_dirs`
+    and `$IDE_WORKSPACE_DIRS`), `$IDE_WORKSPACE_PARENT`, and `$HOME` subdirectories (`Escape` returns, and `Alt+n` or
+    `Alt+o` flips modes). Press `Alt+Shift+W`, `Prefix + W`, or `Prefix + S` (`ide next`) from any session to jump to
+    the oldest `ATTN` blocker ahead of unacknowledged `DONE` sessions.
+- **Deterministic AI lifecycle hooks and notifications**:
+  - **Hook provisioning**: `setup/modules/75-ai-hooks.sh` idempotently merges `ide state <state> [-m <text>]` hooks
+    into `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json` (`claude`), and `~/.codex/config.toml`
+    (`codex`) without symlinking mutable user files. It also adds conflict-free `Alt+g` (`alt+g`) keybinding overrides
+    for `agy` (`subagent.jump_to_waiting`) and `claude` (`chat:thinkingToggle`).
+  - **State handling and focus tracking**: `ide state` accepts piped JSON `stdin` (`agy`, `claude`) and trailing JSON
+    arguments (`codex`), ignores `idle_prompt` reminders, downgrades `agy` `USER_CANCELED` stops to `idle`, and surfaces
+    sanitized summaries in `Alt+w` previews. Focusing an `AI` pane clears urgent alerts while preserving unanswered
+    `approval` blockers when switching to the Editor. Unfocused `done` turns trigger attention until the `AI` pane
+    regains focus or exits back to `SHELL`.
+  - **Notifications, icons, and inspection**: Set `IDE_NOTIFY=1` (`unfocused`) for desktop banners on hidden or
+    unfocused `approval` and `done` turns (`IDE_NOTIFY=always` notifies on every transition). Set `IDE_NERD_FONTS=0` to
+    omit Nerd Font icons (`NO_COLOR` and `TERM=dumb` degrade automatically). Run `ide list` (`--plain` for raw names,
+    `--json` for structured workspace objects) to inspect active sessions, and pass `--help` after any `ide <command>`
+    for subcommand usage.
+- **Pane parking, swapping, splitting, and resizing**:
+  - **Parking and monitoring**: Hide and restore the AI Agent (`Alt+Shift+A`), Editor (`Alt+Shift+E`), or Shell
+    (`Alt+Shift+T`) without stopping running processes. Switch or restart an exited `SHELL` or `QUOTA`-blocked agent in
+    place via `ide agent [<cli>|restart]`, open the floating system monitor (`btop`, `htop`, and `top` fallback) with
+    `Alt+Shift+M` or `Prefix + m` (`ide monitor`), or toggle the top bar with `Prefix + b` (`set-option status`).
+  - **Layout adjustments and refresh**: Swap panes directionally with `Alt+Shift+H/J/K/L` and split panes in the current
+    directory with `Prefix + |` or `Prefix + -`. Resize by dragging borders or pressing `Alt+Shift+Left/Down/Up/Right`
+    (`Prefix + H/J/K/L`, keeping `Alt+Arrow` free for word jumps). Refresh active IDE sessions with `Prefix + r`
+    (`ide refresh`), reloading Tmux themes and healing stale Editor CWDs over RPC while preserving custom pane sizes
+    across focus changes, parking, and zoom (`Alt+z`).
+- **Session isolation and quitting**:
+  - IDE commands target only the active workspace session or explicit session names so unrelated Tmux sessions stay
+    untouched. Zsh completions resolve subcommands, active sessions (`ide`, `ide2`, `ide3`, `quit`, `qide`, `idek`), and
+    custom workspace basenames.
+  - Standard Neovim quit commands (`:q`, `:wq`, `:qa`, `:wqa`) close only editor buffers and splits.
+  - Workspace quit commands (`:Q`, `:Quit`, `Space q`, `Alt+q`, `quit`, `qide`, or `ide quit`) check for unsaved
+    buffers across the current or named sessions (`quit <name> [name...]`, `:Q [name...]`). Force-quit commands (`:Q!`,
+    `Alt+Shift+Q`, `idek`, and `ide quit --force`) close immediately.
+
+### Four-layer keybinding architecture
+
+Shortcuts separate cleanly into four non-overlapping layers across shells, Tmux, and Neovim:
+
+- **Layer 1 (app-local)**: Reserves `Ctrl` shortcuts for foreground apps. Tmux never binds root `Ctrl+h/j/k/l`, keeping
+  clear screen, newline, cut line, and backspace intact in shells and AI CLIs. Inside Neovim, `Ctrl+h/j/k/l` move across
+  editor splits and `Ctrl+j/k` move through Telescope results.
+- **Layer 2 (workspace navigation)**: Reserves `Alt` shortcuts for workspace-wide control, leaving `Alt+s`, `Alt+m`, and
+  `Alt+Arrow` free for foreground AI CLIs and shells:
+  - `Alt+h/j/k/l` move focus across Neovim splits and Tmux panes from any mode.
+  - `Alt+a` (or `Space a` in normal mode), `Alt+e`, and `Alt+t` (or `Space t` in normal mode) focus the AI Agent,
+    Editor, or Shell pane and bounce back when pressed again.
+  - `Alt+w` (or `Space s`, `Prefix + w`, `Prefix + s`) opens `ide switch`, `Alt+n` (or `Space n`) opens `ide new`,
+    `Alt+o` (or `Space o`) opens `ide dir`, and `Alt+Shift+W` (or `Prefix + W`, `Prefix + S`) runs `ide next`.
+  - `Alt+u` (or `Prefix + v`) enters Tmux scrollback `copy-mode`, `Alt+Shift+M` (or `Prefix + m`) opens `ide monitor`,
+    and `Alt+?`, `Space ?`, or `Prefix + ?` opens `ide keys`.
+- **Layer 3 (editor, explorer, context dispatch, and live reload)**: Uses the `Space` leader key inside Neovim:
+  - **File explorer**: `Space e` opens `mini.files` at the buffer directory (`Space E` opens at the working directory)
+    with a right-hand preview pane that scales inside narrow `< 80`-column splits and renders inline images on Ghostty
+    or Kitty. Navigate with `h/j/k/l` or arrow keys, press `Enter` or double-click to open, `=` to apply edits, `g?` for
+    help, and `q` to close.
+  - **AI context dispatch**: Visual `Space a` sends a `@file#L1-L2` reference (`ide send --ref`, or selected text for
+    unnamed buffers) and focuses the AI pane, while `Space A` stages with `--no-focus`. Normal `Space il` sends the
+    current line, `Space if` sends the whole file, `Space ia` stages the whole file with `--no-focus`, and `Space id`
+    sends buffer LSP diagnostics (`ide send --text`; `--switch` focuses the target session, and
+    `ide open [--preview] <file>[:line]` opens or previews files via RPC). `:IdeSend [session]` stages context into
+    another session (`:IdeSend!` also switches focus).
+  - **Editing and navigation**: `Space w` saves (`:w`), `Space h` clears search highlight (`:nohlsearch`), `H` and `L`
+    cycle buffers, `Home` toggles between the first non-blank character and column 1, and `Space cd` (`:IdeCd` or shell
+    `icd`) syncs working directories across panes.
+  - **Markdown, Git status, and live reload**: `Space m` toggles `render-markdown.nvim` with soft wrapping, count-aware
+    `j` and `k` screen-line motion, and capability-gated inline images (`snacks.image` on Ghostty and Kitty). `Space gs`
+    opens Telescope `git_status`, and `autoread` reloads AI-edited files while healing reconnected network mounts.
+- **Layer 4 (clickable links, jumplist, and clipboard)**:
+  - **Terminal links**: `Ctrl+Click` or `Alt+Click` on URLs or prompt review badges in Shell or AI panes opens them in
+    the local browser (or `$IDE_BROWSER`), or copies them over SSH via OSC 52. Clicking paths, compiler errors
+    (`file:line:col`), Markdown links, or custom `~/.config/ide/links.sh` matches (`$IDE_LINK_RULES`) opens the target
+    file and line in the Editor.
+  - **In-buffer navigation**: Inside Neovim, `Ctrl+Click`, `Alt+Click`, and `gx` follow concealed Markdown links,
+    `![alt](...)` images, `#heading` anchors, relative paths, and URLs, falling back to LSP go-to-definition on code
+    symbols. In Markdown buffers, `gd` and `Enter` also follow links and images under the cursor.
+  - **Single-step jump back**: Link jumps record one context mark before moving, so `Mouse4`, `Mouse5`, `Ctrl+O`, and
+    `Ctrl+I` step backward and forward cleanly.
+  - **Unified clipboard and selection dispatch**: Mouse selection copies immediately locally and over SSH (OSC 52) while
+    keeping highlight active. Enter scrollback via `Alt+u` or `Prefix + v`, then press `Alt+c` to copy and clear,
+    `Escape` to clear, or `a` in `copy-mode-vi` to stage output into the AI prompt (`ide send --stdin`). `Alt+v` pastes
+    from the clipboard, preserving local `agy` media paste and filtering Wayland `wl-paste` to text in shells.
+
+### LSP, Tree-sitter, and Neovim toolchains
+
+Neovim pairs Native 0.11+ LSP with pinned Tree-sitter grammars and responsive Telescope pickers:
+
+- **Native LSP**: `.mise.toml` provisions servers for Python, TypeScript, JavaScript, Bash, YAML, JSON, and Lean 4
+  (`leanls`), while `mason.nvim` with `nvim-lspconfig` provisions C, C++, Rust, Go, Lua, Terraform, and Java
+  (`nvim-jdtls`). Attached buffers bind `gd` (definition), `gr` (references), `K` (hover), `Space rn` (rename),
+  `Space ca` (code action), and `Space d` (line diagnostics). Java buffers (`ftplugin/java.lua`) isolate JDTLS caches
+  per root hash, skip Bazel-only repos without Maven or Gradle builds, and bind `Space jo` (organize imports),
+  `Space jv` (extract variable), `Space jc` (extract constant), and `Space jm` (extract method).
+- **Tree-sitter, Markdown, and inline images**: Solarized Dark queries align 1:1 with `bat`, and `setup/modules/50-nvim.sh`
+  syncs pinned `nvim-treesitter` `main` revisions from `lazy-lock.json`. `Space m` toggles live Markdown rendering, and
+  `snacks.image` (with `ImageMagick`) renders inline Markdown images and `mini.files` previews on Ghostty and Kitty
+  while staying silent on other terminals.
+- **Telescope**: Fuzzy finders cover files (`Space ff`), live grep (`Space fg`), open buffers (`Space fb`), and Git
+  status (`Space gs`), using `flex` layout (`flip_columns = 110`) to stack vertically in narrow splits.
+- **Editor aliases**: `vi`, `vim`, and `v` launch `nvim` (falling back to `vim`). Inside an IDE session,
+  `v [+line] [-c <cmd>] <file>` opens files in the main Editor pane and re-binds restarted Editor RPC sockets, while
+  standalone flags such as `v -R` or `v -O` open locally.
 
 ### IDE workspace keybindings and navigation
 
-The following table indexes all keyboard shortcuts, mouse actions, editor commands, and environment variables across the IDE workspace:
+The table below indexes all keyboard shortcuts, mouse actions, editor commands, and environment variables across the IDE
+workspace:
 
 | Keybinding or action | Context | Description |
 | :--- | :--- | :--- |
@@ -274,7 +387,7 @@ The following table indexes all keyboard shortcuts, mouse actions, editor comman
 | `Click status bar` | Tmux mouse | Left-click session or fleet badge for workspace switcher, attention badge for next waiting AI, pane badges to focus, or `Help`; right-click for workspace menu |
 | `Alt+c` or `Alt+v` | Universal | Copy selection to clipboard and clear highlight (`Escape` clears) or paste from clipboard |
 | `Ctrl+Click` or `Alt+Click` | Shell, AI, and Editor | Open terminal paths, compiler locations, or URLs; follow Markdown links, images, `#anchors`, or LSP definitions in Neovim |
-| `gx` | Neovim normal | Open link or image target under cursor (`#anchor`, file path, or URL), falling back to LSP definition |
+| `gx` | Neovim normal | Open link or image target under cursor (`#anchor`, path, or URL), falling back to LSP definition |
 | `gd`, `gr`, or `K` | Neovim LSP | Go to definition (`gd`), find references (`gr`), or show hover documentation (`K`) |
 | `gd` or `Enter` | Neovim Markdown | Follow Markdown link or image under cursor, falling back to LSP definition (`gd`) or newline (`Enter`) |
 | `Space rn`, `Space ca`, or `Space d` | Neovim LSP | Rename symbol (`Space rn`), run code action (`Space ca`), or show line diagnostics float (`Space d`) |
@@ -293,7 +406,7 @@ The following table indexes all keyboard shortcuts, mouse actions, editor comman
 | `:Q [name...]` or `:Q! [name...]` | Neovim command | Quit current or named IDE workspace sessions (`:Quit`; `!` forces quit) |
 | `quit [name...]`, `qide [name...]`, or `ide quit [-f] [name...]` | Shell | Safely quit current or named IDE workspace sessions (`-f` or `--force` discards unsaved buffers) |
 | `idek [name...]` | Shell | Force-kill current or named IDE workspace sessions without checking unsaved buffers (`ide quit --force`) |
-| `ide -n` or `ide new [name]` | Shell | Create a new workspace via `ide_create_workspace` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}` and launch IDE (opens New Workspace prompt card when `<name>` is omitted) |
+| `ide -n` or `ide new [name]` | Shell | Create a new workspace via `ide_create_workspace` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}` and launch IDE (opens New Workspace prompt card without `<name>`) |
 | `ide -o` or `ide dir [query]` | Shell | Open interactive `fzf` existing-directory picker across `zoxide` history, custom workspace roots, `$IDE_WORKSPACE_PARENT`, and `$HOME` subdirectories |
 | `ide agent [<cli> \| restart] [name]` | Shell | Switch or restart an IDE session's AI Agent CLI (`agy`, `claude`, `codex`) and synchronize `@ide_ai_cli` |
 | `ide -s` or `ide switch [name]` | Shell | Open two-pane `fzf` workspace switcher with live embedded AI Agent pane and streaming session previews (or open the existing-directory picker when none are running) |
@@ -308,24 +421,39 @@ The following table indexes all keyboard shortcuts, mouse actions, editor comman
 | `ide monitor` | Shell | Launch system monitor with `btop`, `htop`, and `top` fallback |
 | `icd [dir\|--reset]` | Shell | Synchronize working directory across Editor and Shell panes |
 | `v [+line] <file>` | Shell | Open file in the IDE Editor pane at optional line number (`-R`, `-O`, `-p`, and other `-*` flags run locally) |
-| `IDE_AI_CLI`, `IDE_NOTIFY`, `IDE_BROWSER`, `IDE_WORKSPACE_PARENT`, `IDE_WORKSPACE_DIRS`, `IDE_LINK_RULES` | Environment | Configure default AI agent CLI, local desktop banner policy (`0`, `1` or `unfocused`, `always`), browser executable, default parent directory for `ide new` (`$HOME`), colon-separated workspace roots, or custom workspace hooks script |
+| `IDE_AI_CLI`, `IDE_NOTIFY`, `IDE_NERD_FONTS`, `IDE_BROWSER`, `IDE_WORKSPACE_PARENT`, `IDE_WORKSPACE_DIRS`, `IDE_CREATE_TIMEOUT`, `IDE_LINK_RULES` | Environment | Configure default AI agent CLI, desktop banner policy (`0`, `1` or `unfocused`, `always`), Nerd Font icon output (`0` omits PUA glyphs), browser executable, default parent for `ide new`, colon-separated workspace roots, creation timeout (`120s`), or custom workspace hooks script |
 
 ## Interactive shell and Powerlevel10k prompt
 
-Interactive shells are configured for sub-10ms startup times, fast tab completion, and Solarized Dark styling:
+Interactive Zsh and Bash sessions deliver sub-10 ms startup times, fast tab completion, and Solarized Dark styling:
 
-- **Zsh engine and completion**: Fast interactive startup with `fpath` tab completions, deduplicated non-interactive `PATH` and XDG toolchain bootstrapping in `.zshenv-addendum` that splices missing toolchain directories ahead of OS defaults for remote SSH commands and `zsh -c` subshells without overriding caller `PATH` prefixes, disabled XON and XOFF terminal flow control (`NO_FLOW_CONTROL` so `Ctrl+s` works cleanly in shells and child TUIs), `Alt+Left` and `Alt+Right` word navigation, support for untracked local `*.d/` drop-in directories, and automatic working directory recovery across Zsh and Bash when a FUSE or network workspace mount reconnects.
-- **Powerlevel10k and Bash Git prompts**: Configured in `.p10k.zsh`, `.bashrc-addendum`, and `.config/shell/`:
-  - **Single-line shelf prompt**: Solarized Dark Base02 shelf displaying the OS icon, working directory, Git host icon, branch status, and execution telemetry in both Zsh and Bash.
-  - **Daemon-free Git status**: Queries `git status --porcelain=v2` directly without `gitstatusd`, supporting standard, SHA-256, and `reftable` repositories.
-  - **Clickable pull and merge request badges**: Renders `<branch>@<N>` as a clickable link to the active pull or merge request on GitHub, GitLab, Bitbucket, Gitea, Forgejo, and Codeberg. Pull request numbers are resolved and cached in the background via forge CLIs or `git ls-remote` so the prompt never blocks.
-- **Syntax highlighting**: 24-bit Solarized Dark command highlighting (`zsh-syntax-highlighting`) that colors valid commands in Green, strings in Cyan, numbers in Magenta, paths in Blue, and errors in Red while keeping flags and operators in neutral Base0 grey.
-- **Autosuggestions and history search**: Asynchronous inline history suggestions (`zsh-autosuggestions`) and prefix arrow history navigation paired with interactive `Ctrl+R` fuzzy history search via `fzf`. In Bash environments where `fzf` is unavailable, `.bashrc-addendum` provides a zero-dependency inline `Ctrl+R` history drawer with multi-token smart-case filtering, multi-line command restoration, and active theme highlighting alongside incremental prompt-time history persistence (set `HOME_SETTINGS_BASH_CTRL_R=native` to use stock Readline incremental search).
-- **Smart directory jumping**: Frecency-based directory jumping via `zoxide` (`z <dir>`) with interactive tree previews (`zi`).
+- **Zsh engine and completion**:
+  - Loads `fpath` tab completions, turns off XON and XOFF flow control (`NO_FLOW_CONTROL` so `Ctrl+s` works cleanly),
+    binds `Alt+Left` and `Alt+Right` word jumps, and loads untracked local `*.d/` drop-ins.
+  - `.zshenv-addendum` bootstraps non-interactive `PATH` and XDG toolchains ahead of OS defaults for SSH commands and
+    `zsh -c` subshells without overriding caller `PATH` prefixes.
+  - Both Zsh and Bash recover stale working directories automatically when a network workspace mount reconnects.
+- **Powerlevel10k and Bash Git prompts** (`.p10k.zsh`, `.bashrc-addendum`, and `.config/shell/`):
+  - **Single-line shelf prompt**: Renders the Solarized Dark Base02 shelf with OS icon, working directory, Git host
+    icon, branch status, and command timing in both Zsh and Bash.
+  - **Daemon-free Git status**: Queries `git status --porcelain=v2` directly without `gitstatusd`, supporting standard,
+    SHA-256, and `reftable` repositories.
+  - **Clickable pull and merge request badges**: Renders `<branch>@<N>` as a clickable link on GitHub, GitLab,
+    Bitbucket, Gitea, Forgejo, and Codeberg. Background lookups via forge CLIs or `git ls-remote` keep the prompt
+    non-blocking.
+- **Syntax highlighting**: 24-bit `zsh-syntax-highlighting` colors valid commands Green, strings Cyan, numbers Magenta,
+  paths Blue, and errors Red while keeping flags and operators neutral Base0 grey.
+- **Autosuggestions and history search**: Zsh pairs asynchronous `zsh-autosuggestions` and prefix arrow search with
+  `Ctrl+R` fuzzy history search via `fzf`. When `fzf` is absent in Bash, `.bashrc-addendum` provides a zero-dependency
+  inline `Ctrl+R` drawer with smart-case filtering, multi-line restoration, active theme colors, and prompt-time history
+  persistence (set `HOME_SETTINGS_BASH_CTRL_R=native` for stock Readline search).
+- **Smart directory jumping**: `zoxide` provides frecency directory jumping (`z <dir>`) with interactive tree previews
+  (`zi`).
 
 ## Developer toolchains and modern CLI suite
 
-Developer runtimes, language compilers, npm-backed language servers, and modern CLI utilities are managed declaratively in user-space via [mise](https://mise.jdx.dev/) (`.mise.toml`), provisioning LTS Java (17, 21, and 25+), Maven, LTS Node.js, Go, Python, Rust, Lean 4 (`elan`), Terraform, Neovim, and the Tree-sitter CLI alongside a curated suite of 24-bit TrueColor terminal tools:
+[Mise](https://mise.jdx.dev/) (`.mise.toml`) manages all polyglot runtimes, language servers, and 24-bit TrueColor CLI
+tools declaratively in user-space:
 
 | Tool | Command or shortcut | Role and Solarized Dark integration |
 | :--- | :--- | :--- |
@@ -338,9 +466,9 @@ Developer runtimes, language compilers, npm-backed language servers, and modern 
 | `npm:bash-language-server` | `bash-language-server` | Language server (`bashls`) for Bash and POSIX shell scripts with `shellcheck` diagnostics |
 | `npm:yaml-language-server` | `yaml-language-server` | Language server (`yamlls`) for YAML configuration and workflow files |
 | `npm:vscode-langservers-extracted` | `vscode-json-language-server` | Language server suite (`jsonls`) for JSON and JSONC configuration documents |
-| `go` | `go <cmd>` | Latest stable Go toolchain with XDG-compliant `GOPATH` and `GOCACHE` |
-| `python` | `python3`, `pip` | Latest stable Python runtime and package tooling |
-| `rust` | `cargo`, `rustc`, `rustup` | Latest stable Rust compiler and Cargo build toolchain |
+| `go` | `go <cmd>` | Stable Go toolchain with XDG-compliant `GOPATH` and `GOCACHE` |
+| `python` | `python3`, `pip` | Stable Python runtime and package tooling |
+| `rust` | `cargo`, `rustc`, `rustup` | Stable Rust compiler and Cargo build toolchain |
 | `elan` | `elan`, `lean`, `lake`, `leanc` | Lean 4 theorem prover and functional programming toolchain manager with XDG-compliant `ELAN_HOME` |
 | `terraform` | `terraform`, `tf` | Infrastructure-as-code CLI with Zsh and Bash tab completion |
 | `neovim` | `nvim`, `vi`, `vim`, `v` | Modern Lua editor (`neovim = "latest"`) with Native LSP, Tree-sitter, and Solarized Dark theme |
@@ -352,10 +480,10 @@ Developer runtimes, language compilers, npm-backed language servers, and modern 
 | `glow` | `glow <file>` | Terminal Markdown reader and renderer |
 | `zoxide` | `z <dir>`, `zi` | Frecency directory jumper with destination path echo and interactive `eza` previews |
 | `fzf` | `Ctrl+R`, `Ctrl+T` | Fuzzy finder powering command history, file navigation, and Telescope pickers |
-| `ripgrep` | `rg <pattern>` | Recursive regex search powering `fzf` file discovery and Neovim Telescope live grep |
+| `ripgrep` | `rg <pattern>` | Recursive regular expression search powering `fzf` file discovery and Neovim Telescope live grep |
 | `fd` | `fd <query>`, `fs` | Fast file and directory tree search |
 | `eza` | `e`, `el`, `et` | Modern `ls` replacement with Nerd Font icons, Git status, and directory tree views |
-| `sd` | `sd 'find' 'replace' <file>` | Intuitive regex find-and-replace CLI (escaping-free `sed` alternative) |
+| `sd` | `sd 'find' 'replace' <file>` | Intuitive regular expression find-and-replace CLI (escaping-free `sed` alternative) |
 | `jq` | `jq <filter>` | CLI JSON processor with calibrated Solarized Dark syntax colors |
 | `yq` | `yq <filter>` | Portable processor for YAML, JSON, XML, CSV, and Java Properties files |
 | `btop` | `btop` | System resource monitor with custom TrueColor Solarized Dark gradients and Vim keys |
@@ -365,19 +493,25 @@ Developer runtimes, language compilers, npm-backed language servers, and modern 
 
 ## Terminal emulators and system monitoring
 
-Terminal emulator profiles and system monitors are pre-configured with Ethan Schoonover's Solarized Dark palette, calibrated dim-text contrast (`#586E75`), and `MesloLGS Nerd Font Mono` typography:
+Terminal profiles and system monitors ship with Ethan Schoonover's Solarized Dark palette, calibrated dim-text contrast
+(`#586E75`), and `MesloLGS Nerd Font Mono` typography:
 
-- **Ghostty**: Configured in `dotfiles/.config/ghostty/config` and `dotfiles/.config/ghostty/keybinds.conf`:
-  - 24-bit Solarized Dark theme with `MesloLGS Nerd Font Mono` (12pt), steady block cursor (`cursor-style = block` with `shell-integration-features = no-cursor,ssh-env` so SSH sessions automatically negotiate a compatible `TERM` fallback on remote hosts without `xterm-ghostty` terminfo), flush window edges, and `macos-option-as-alt = true` so `Option` shortcuts map to `Alt`.
-  - Built-in split and tab management: `Ctrl+Shift+D` opens a new split (`new_split:auto`), `Ctrl+Shift+W` closes the current surface, `Ctrl+Shift+Enter` toggles split zoom, `Ctrl+Shift+H/J/K/L` move focus across splits, `Ctrl+Shift+T` opens a new tab, `Alt+Left/Right/Up/Down` forward standard ESC-prefixed sequences (`\x1b[1;3D`, `\x1b[1;3C`, `\x1b[1;3A`, `\x1b[1;3B`) for prompt and shell word navigation, and `Alt+Shift+Left/Right/Up/Down` forward `\x1b[1;4D`, `\x1b[1;4C`, `\x1b[1;4A`, and `\x1b[1;4B` to Tmux for pane resizing.
-  - Automatically linked to `~/.config/ghostty/config`, `~/.config/ghostty/keybinds.conf`, and macOS `Application Support`.
-- **GNOME Terminal**: Configured via `bin/gnome-terminal-solarized`:
-  - Provisions the Solarized Dark TrueColor profile into `dconf` with `MesloLGS Nerd Font Mono 12`, block cursor, and silent bell.
-  - Calibrates ANSI Color 8 to Solarized Base01 (`#586E75`) so dim text and shell autosuggestions remain clearly visible.
-- **macOS Terminal.app**: Configured via `bin/macos-terminal-solarized`:
-  - Provisions `colors/Solarized-Dark.terminal` as the default profile with `MesloLGS Nerd Font Mono` (12pt), `useOptionAsMetaKey` enabled, and calibrated dim-text and selection contrast.
-- **Btop++ system monitor**: Configured in `dotfiles/.config/btop/btop.conf`:
-  - Custom Solarized Dark theme (`themes/solarized_dark.theme`) with Braille graphs, rounded borders, and Vim navigation keys (`h/j/k/l` and `g/G`).
+- **Ghostty** (`dotfiles/.config/ghostty/config` and `dotfiles/.config/ghostty/keybinds.conf`):
+  - Applies 24-bit Solarized Dark colors, `MesloLGS Nerd Font Mono` (12pt), steady block cursor (`no-cursor,ssh-env`
+    shell integration for safe remote `TERM` negotiation), flush edges, and `macos-option-as-alt = true`.
+  - Manages splits and tabs natively: `Ctrl+Shift+D` opens a split, `Ctrl+Shift+W` closes the surface,
+    `Ctrl+Shift+Enter` toggles split zoom, `Ctrl+Shift+H/J/K/L` move across splits, and `Ctrl+Shift+T` opens a tab.
+  - Forwards ESC-prefixed sequences for `Alt+Left/Right/Up/Down` (word navigation) and `Alt+Shift+Left/Right/Up/Down`
+    (Tmux pane resizing). Symlinks into `~/.config/ghostty/` and macOS `Application Support`.
+- **GNOME Terminal** (`bin/gnome-terminal-solarized`):
+  - Provisions the Solarized Dark TrueColor profile into `dconf` with `MesloLGS Nerd Font Mono 12`, block cursor, and
+    silent bell.
+  - Calibrates ANSI Color 8 to Solarized Base01 (`#586E75`) so dim text and autosuggestions stay clearly readable.
+- **macOS Terminal.app** (`bin/macos-terminal-solarized`):
+  - Provisions `colors/Solarized-Dark.terminal` as the default profile with `MesloLGS Nerd Font Mono` (12pt),
+    `useOptionAsMetaKey` on, and calibrated dim-text contrast.
+- **Btop++ system monitor** (`dotfiles/.config/btop/btop.conf`):
+  - Configures `themes/solarized_dark.theme` with Braille graphs, rounded borders, and Vim keys (`h/j/k/l` and `g/G`).
 
 | Keybinding | Application | Description |
 | :--- | :--- | :--- |
@@ -392,25 +526,43 @@ Terminal emulator profiles and system monitors are pre-configured with Ethan Sch
 
 ### Color theme management (`theme`)
 
-The `theme` command switches the active color scheme across all terminal emulators, editors, shell prompts, and CLI utilities simultaneously, persisting the choice to `${XDG_CONFIG_HOME:-$HOME/.config}/home-settings/theme` and generating shell environment exports in `${XDG_CONFIG_HOME:-$HOME/.config}/home-settings/theme-env.sh`:
+The `theme` command switches the active color scheme across all terminal emulators, editors, prompts, and CLI tools at
+once. It persists state to `${XDG_CONFIG_HOME:-$HOME/.config}/home-settings/theme` and generates shell exports in
+`${XDG_CONFIG_HOME:-$HOME/.config}/home-settings/theme-env.sh`:
 
 <!-- BEGIN GENERATED THEME CATALOG -->
 - **Built-in palettes (22 managed themes)**:
-  - **Classic developer palettes (14)**: `solarized-dark` (default), `solarized-light`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `rose-pine`, `rose-pine-dawn`, `everforest-dark`, `tokyonight-night`, `kanagawa-wave`, `dracula`, `nord`, and `onedark`.
-  - **Major US Holiday palettes (8)**: `new-years`, `valentines`, `st-patricks`, `easter`, `independence-day`, `halloween`, `thanksgiving`, and `christmas`.
+  - **Classic developer palettes (14)**: `solarized-dark` (default), `solarized-light`, `catppuccin-mocha`,
+    `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `rose-pine`, `rose-pine-dawn`, `everforest-dark`,
+    `tokyonight-night`, `kanagawa-wave`, `dracula`, `nord`, and `onedark`.
+  - **Major U.S. holiday palettes (8)**: `new-years`, `valentines`, `st-patricks`, `easter`, `independence-day`,
+    `halloween`, `thanksgiving`, and `christmas`.
 <!-- END GENERATED THEME CATALOG -->
-- **Interactive fuzzy picker**: Running `theme` with no arguments opens an interactive `fzf` selector pre-positioned on the active theme with a full-pane TrueColor swatch, diff, prompt, and syntax preview (`theme --preview {1}`) rendered on the highlighted theme's background, applying the chosen theme immediately on `Enter`.
-- **Unified multi-tool synchronization**: Applying a theme (via `theme <name>` in the shell or `:Theme <name>` inside Neovim and Vim) updates Ghostty (`dotfiles/.config/ghostty/config`), GNOME Terminal (`dconf`), macOS `Terminal.app`, `bat` (`colors/*.tmTheme` and `BAT_THEME`), Neovim (`dotfiles/.config/nvim/lua/solarized/` and live RPC hot-reload across active IDE Neovim sockets), Vim (`dotfiles/.vimrc`), Tmux (`dotfiles/.tmux.conf` and live server reload), `delta` (`dotfiles/.config/git/config`), `btop` (`dotfiles/.config/btop/btop.conf`), `tealdeer` (`dotfiles/.config/tealdeer/config.toml`), Powerlevel10k (`dotfiles/.p10k.zsh`), Bash prompt and Readline history drawer (`dotfiles/.bashrc-addendum` and `dotfiles/.config/shell/`), `fzf`, `eza`, `jq`, `less`, `LS_COLORS`, Zsh syntax highlighting, and live terminal emulator palettes via OSC 10, 11, 12, and 4 escape sequences. Standalone Vim (`dotfiles/.vimrc`) embeds all built-in palettes in a single file, while `dotfiles/.bashrc-addendum` paired with `dotfiles/.config/shell/` provides zero-dependency Bash theme and prompt parity on restricted remote servers and degrades cleanly when sourced alone.
-- **User-defined custom themes**: Drop any `.theme` or `.conf` file into `${XDG_CONFIG_HOME:-$HOME/.config}/themes/` (or scaffold one with `theme --create <name> [--from <base>]`) to register a custom 16-color and semantic accent palette that participates in `theme --list`, `:Theme` completion, interactive `fzf` previews, and full tool generation.
+- **Interactive fuzzy picker**: Running bare `theme` opens an `fzf` selector pre-positioned on the active theme with a
+  live TrueColor swatch, diff, prompt, and syntax preview (`theme --preview {1}`), applying the choice on `Enter`.
+- **Unified multi-tool synchronization**: Applying a theme via `theme <name>` or `:Theme <name>` updates every managed
+  surface in one pass:
+  - **Terminal emulators**: Ghostty, GNOME Terminal (`dconf`), macOS `Terminal.app`, and live OSC 10, 11, 12, and 4
+    palette sequences.
+  - **Editors and multiplexers**: Neovim (with live RPC hot-reload across active IDE sockets), Vim, and Tmux (with live
+    server reload).
+  - **CLI viewers and prompts**: `bat` (`colors/*.tmTheme`), `delta`, `btop`, `tealdeer`, Powerlevel10k, Bash prompt
+    and history drawer, `fzf`, `eza`, `jq`, `less`, `LS_COLORS`, and Zsh syntax highlighting.
+  - **Portable fallbacks**: Standalone `dotfiles/.vimrc` embeds all built-in palettes in one file.
+    `dotfiles/.bashrc-addendum` paired with `dotfiles/.config/shell/` keeps zero-dependency Bash theme and prompt parity
+    on remote servers and degrades cleanly when sourced alone.
+- **User-defined custom themes**: Place any `.theme` or `.conf` file in `${XDG_CONFIG_HOME:-$HOME/.config}/themes/` (or
+  scaffold one with `theme --create <name> [--from <base>]`) to register a custom 16-color palette across `theme --list`,
+  `:Theme` completion, `fzf` previews, and tool generation.
 
 | Command | Description |
 | :--- | :--- |
 | `theme` | Open interactive `fzf` picker with live TrueColor palette and syntax preview |
 | `theme <name>` | Switch all terminal emulators, editors, prompts, and CLI tools to `<name>` |
-| `theme --holiday` | Switch to the nearest upcoming or active US Holiday theme |
+| `theme --holiday` | Switch to the nearest upcoming or active U.S. holiday theme |
 | `:Theme [name\|--holiday]` | View or switch the active color theme directly inside Neovim or Vim (with tab completion) |
 | `theme --list [--plain]` | List all built-in and user-defined themes (marking the active theme with `*`, or raw slugs with `--plain`) |
-| `theme --current` | Print the currently active theme name |
+| `theme --current` | Print the active theme name |
 | `theme --preview [name]` | Render a TrueColor 16-color swatch and semantic syntax preview in the terminal |
 | `theme --create <name> [--from <base>]` | Scaffold a custom user theme in `~/.config/themes/<name>.theme` |
 | `theme --path` | Print the user custom themes directory path (`~/.config/themes`) |
@@ -418,55 +570,94 @@ The `theme` command switches the active color scheme across all terminal emulato
 
 ## Extensibility and customization
 
-The repository is structured for local customization without modifying tracked files:
+Extend the workstation locally without modifying tracked files:
 
-- **Add a dotfile**: Drop any file or directory into `dotfiles/`. It is automatically discovered and symlinked into `$HOME` (backing up any existing physical directory to `.bak.<timestamp>`).
+- **Add a dotfile**: Drop any file or directory into `dotfiles/`. Provisioning discovers and symlinks it into `$HOME`
+  automatically while backing up existing physical directories to `.bak.<timestamp>`.
 - **Add a CLI utility**: Drop any executable script into `bin/` to symlink it automatically into `~/.local/bin/`.
-- **Add a custom color theme**: Scaffold a user theme with `theme --create <name>` or place a `<name>.theme` file in `~/.config/themes/` and apply it with `theme <name>`. To add a built-in repository theme, place `<name>.theme` in `colors/themes/` and run `make sync-themes` to materialize all derived assets and standalone fallback tables.
+- **Add a custom color theme**: Scaffold a user theme with `theme --create <name>` or place `<name>.theme` in
+  `~/.config/themes/` and apply it with `theme <name>`. For built-in repository themes, place `<name>.theme` in
+  `colors/themes/` and run `make sync-themes` to materialize derived assets.
 - **Local drop-in extensions**: Keep machine-specific or private settings in untracked local hooks:
   - `~/.environment-variables.d/*.sh`: Custom exports and `PATH` entries.
   - `~/.aliases.d/*.sh`: Custom shell aliases.
   - `~/.zsh-functions.d/*.zsh`: Custom Zsh functions.
   - `~/.config/ide/links.sh`: Custom workspace hooks for `ide` (overridable via `$IDE_LINK_RULES`):
-    - Define `ide_create_workspace NAME` to create a new workspace directory for `ide new` and `Alt+n` and print its path on `stdout` (`120s` default timeout via `$IDE_CREATE_TIMEOUT`; when omitted, `ide new` creates `${IDE_WORKSPACE_PARENT:-$HOME}/<name>`).
-    - Define `ide_workspace_dirs` to print newline-delimited workspace root directories for `ide dir`, `Alt+o`, and Zsh tab completion (`1.0s` timeout; colon-separated `$IDE_WORKSPACE_DIRS` entries are also merged).
-    - Define `ide_resolve_workspace TARGET` to print a resolved directory path for custom workspace shorthand targets (`ide <name>`, `ide <name>/<subpath>`) or workspace mount roots (`1.0s` timeout).
+    - Define `ide_create_workspace NAME` to create a workspace for `ide new` and `Alt+n` and print its path on `stdout`
+      (`120s` default timeout via `$IDE_CREATE_TIMEOUT`; defaults to `${IDE_WORKSPACE_PARENT:-$HOME}/<name>`).
+    - Define `ide_workspace_dirs` to print newline-delimited workspace roots for `ide dir`, `Alt+o`, and Zsh tab
+      completion (`1.0s` timeout; merges colon-separated `$IDE_WORKSPACE_DIRS`).
+    - Define `ide_resolve_workspace TARGET` to resolve custom workspace shorthand (`ide <name>`,
+      `ide <name>/<subpath>`) or workspace mount roots (`1.0s` timeout).
     - Define `ide_resolve_link WORD CWD` to print a target URL for a clicked token and return `0`.
     - Define `ide_session_name DIR` to print a custom Tmux session name for a workspace directory.
-    - Define `ide_notify STATE SESSION AI_CLI WORKDIR TITLE BODY` to dispatch custom asynchronous notifications on `approval` and unacknowledged `done` transitions.
-    - Define `ide_vcs_summary WORKDIR` to print `branch|dirty|detail|url` for non-Git version control checkouts (`0.4s` timeout).
-  - **AI CLI lifecycle hooks and keybindings**: `setup/modules/75-ai-hooks.sh` (skip with `--skip hooks`) idempotently merges `ide state` lifecycle hooks into `~/.gemini/config/hooks.json` (`agy`, under `"ide-state"`), `~/.claude/settings.json` (`claude`), and `~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides in `~/.gemini/antigravity-cli/keybindings.json` and `~/.claude/keybindings.json` without symlinking mutable runtime settings or overwriting custom user hooks or keybindings (enable local OS banners with `export IDE_NOTIFY=1` in `~/.environment-variables.d/notify.sh`):
+    - Define `ide_notify STATE SESSION AI_CLI WORKDIR TITLE BODY` to dispatch custom async notifications on `approval`
+      and unacknowledged `done` transitions.
+    - Define `ide_vcs_summary WORKDIR` to print `branch|dirty|detail|url` for non-Git checkouts (`0.4s` timeout).
+  - **AI CLI lifecycle hooks and keybindings**: `setup/modules/75-ai-hooks.sh` (skip with `--skip hooks`) merges
+    `ide state` hooks into `~/.gemini/config/hooks.json` (`agy`, under `"ide-state"`), `~/.claude/settings.json`
+    (`claude`), and `~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides without overwriting custom
+    user rules. Enable local OS banners with `export IDE_NOTIFY=1` in `~/.environment-variables.d/notify.sh`:
 
-```json
-{
-  "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state idle </dev/null || true" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true" }] }],
-    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true" }] }],
-    "Notification": [{ "hooks": [{ "type": "command", "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state approval || true" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state done || true" }] }]
-  }
-}
-```
+    ```json
+    {
+      "hooks": {
+        "SessionStart": [{
+          "hooks": [{
+            "type": "command",
+            "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state idle </dev/null || true"
+          }]
+        }],
+        "UserPromptSubmit": [{
+          "hooks": [{
+            "type": "command",
+            "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true"
+          }]
+        }],
+        "PreToolUse": [{
+          "hooks": [{
+            "type": "command",
+            "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true"
+          }]
+        }],
+        "Notification": [{
+          "hooks": [{
+            "type": "command",
+            "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state approval || true"
+          }]
+        }],
+        "Stop": [{
+          "hooks": [{
+            "type": "command",
+            "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state done || true"
+          }]
+        }]
+      }
+    }
+    ```
 
-```toml
-# ~/.codex/config.toml
-notify = ["ide", "state", "done"]
-```
-  - `~/.config/zsh/p10k.local.zsh`: Local Powerlevel10k overrides sourced before prompt reload (such as custom folder markers or `POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN` for slow network mounts).
+    ```toml
+    # ~/.codex/config.toml
+    notify = ["ide", "state", "done"]
+    ```
+
+  - `~/.config/zsh/p10k.local.zsh`: Local Powerlevel10k overrides sourced before prompt reload (such as custom folder
+    markers or `POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN` for slow network mounts).
 - **Add a provisioning stage**: Drop a numbered script into `setup/modules/` (such as `setup/modules/80-custom.sh`).
 
 ## Git and shell shortcuts
 
-Shell aliases in `dotfiles/.aliases` and functions in `dotfiles/.zsh-functions` (backed by shared modules in `dotfiles/.config/shell/`) provide shortcuts for history search, directory jumping, `eza` directory listings, IDE session control, theme switching, and Git branch maintenance:
+Shell aliases in `dotfiles/.aliases` and functions in `dotfiles/.zsh-functions` (backed by `dotfiles/.config/shell/`)
+provide shortcuts for history search, directory jumping, `eza` listings, IDE sessions, themes, and Git branch
+maintenance:
 
 | Shortcut | Description |
 | :--- | :--- |
 | `Ctrl+R` | Fuzzy search command history via `fzf` (with zero-dependency inline drawer fallback in Bash when `fzf` is absent) |
-| `HOME_SETTINGS_BASH_CTRL_R=native` | Disable the fallback Bash `Ctrl+R` inline history drawer and use stock Readline incremental search when `fzf` is absent |
+| `HOME_SETTINGS_BASH_CTRL_R=native` | Turn off the fallback Bash `Ctrl+R` inline history drawer and use stock Readline incremental search when `fzf` is absent |
 | `z <dir>` | Jump to frecency-ranked directory via `zoxide` |
 | `zi` | Interactive directory jump with live `eza` preview |
-| `sd <find> <replace> <file>` | Regex find-and-replace via `sd` |
+| `sd <find> <replace> <file>` | Regular expression find-and-replace via `sd` |
 | `b <file>` or `bat` | Syntax-highlighted file viewer (`cat` remains standard coreutils) |
 | `vi`, `vim`, or `v` | Launch Neovim (inside `ide`, `v [+line] <file>` opens in the main Editor pane) |
 | `ide [dir\|name]` or `ide3 [dir\|name]` | Launch or attach to a 3-pane IDE workspace by directory path, session name, or custom workspace shorthand |
@@ -497,13 +688,15 @@ Shell aliases in `dotfiles/.aliases` and functions in `dotfiles/.zsh-functions` 
 | `gup` | Pull with rebase, autostash, and remote branch pruning (`--prune`) |
 | `gprune` | Delete local branches already merged into the default branch |
 | `gpurge` | Force-delete (`-D`) all local branches except `main` or `master` |
-| `gsync` | Fetch and rebase current branch onto latest `main` or `master` |
+| `gsync` | Fetch and rebase current branch onto current `main` or `master` |
 | `guser-branch` | Rename current branch with `$USER/` prefix (refuses `main` or `master`) |
 | `tf` | Shorthand alias for `terraform` |
 
 ## Standalone utilities (`bin/`)
 
-Executable scripts in `bin/` are automatically symlinked into `~/.local/bin/` by `setup/modules/20-bin.sh`, while internal Python packages in `libexec/ide_lib/` and `libexec/theme_lib/` remain private to the repository. Every utility runs under `set -euo pipefail` and accepts `-h` or `--help` to display command-line usage:
+`setup/modules/20-bin.sh` symlinks executable scripts in `bin/` into `~/.local/bin/`, while `libexec/ide_lib/` and
+`libexec/theme_lib/` stay private to the repository. Every utility runs under `set -euo pipefail` and accepts `-h` or
+`--help`:
 
 | Script | Key options and arguments | Description |
 | :--- | :--- | :--- |
@@ -518,7 +711,8 @@ Executable scripts in `bin/` are automatically symlinked into `~/.local/bin/` by
 
 ## Development and testing
 
-All scripts enforce `set -euo pipefail` for fail-fast safety. Run the full verification pipeline or target individual test suites through `make` or the standalone scripts in `tests/`:
+Every script enforces `set -euo pipefail` for fail-fast safety. Run the full verification pipeline or individual test
+suites through `make` or `tests/`:
 
 ```bash
 # Run full automated test suite (500+ tests across 10 test modules)
