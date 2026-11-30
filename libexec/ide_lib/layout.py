@@ -1,4 +1,6 @@
-"""Workspace geometry, `_ide_park_<role>` parking, swap, focus toggles, refresh, and lifecycle."""
+"""Workspace geometry, `_ide_park_<role>` parking, swap, focus toggles, refresh,
+and lifecycle.
+"""
 
 from __future__ import annotations
 
@@ -83,7 +85,9 @@ def focus_pane_preserving_zoom(
     was_zoomed_hint: str | None = None,
     pre_cmds: list[str] | None = None,
 ) -> None:
-    """Focus `target_pane` in `win`, recording `@ide_last_pane` and keeping zoom active."""
+    """Focus `target_pane` in `win`, recording `@ide_last_pane` and keeping zoom
+    active.
+    """
     if cur_pane_hint is not None and was_zoomed_hint is not None:
         cur_pane, was_zoomed = cur_pane_hint, was_zoomed_hint
     else:
@@ -101,7 +105,9 @@ def focus_pane_preserving_zoom(
 
 
 def clamp_dim(val_str: str, total: int, fallback: int) -> int:
-    """Clamp a restored width or height within `[max(4, total//10), total - max(4, total//10)]`."""
+    """Clamp a restored width or height within
+    `[max(4, total//10), total - max(4, total//10)]`.
+    """
     min_v = max(4, total // 10)
     max_v = max(min_v, total - min_v)
     try:
@@ -169,7 +175,9 @@ def record_main_geometry(
     term_pane: str,
     pane_lines: list[str] | None = None,
 ) -> None:
-    """Snapshot custom pane widths, heights, and swapped positions before parking or after swapping."""
+    """Snapshot custom pane widths, heights, and swapped positions before
+    parking or after swapping.
+    """
     coords: dict[str, tuple[int, int, int, int]] = {}
     src_lines = (
         pane_lines
@@ -341,7 +349,9 @@ def unpark_role_pane(
     term_pane: str,
     sock: str = "",
 ) -> None:
-    """Rejoin a parked `_ide_park_<role>` pane into `main_win`, restoring saved geometry."""
+    """Rejoin a parked `_ide_park_<role>` pane into `main_win`, restoring saved
+    geometry.
+    """
     target_pane = pane_for_role(role, ai_pane, editor_pane, term_pane)
     if not pane_is_parked(target_pane, main_win):
         return
@@ -436,7 +446,9 @@ def heal_split_for_role(
     cur_dir: str,
     extra_args: list[str],
 ) -> str:
-    """Recreate a killed `role` pane in its canonical split position inside `main_win`."""
+    """Recreate a killed `role` pane in its canonical split position inside
+    `main_win`.
+    """
     if "FORCE_HYPERLINK=1" not in extra_args:
         extra_args = [*extra_args, "-e", "FORCE_HYPERLINK=1"]
     bar_role, bar_before, left_role, right_role = resolve_layout_roles(sess)
@@ -467,7 +479,9 @@ def park_role_pane(
     term_pane: str,
     sock: str = "",
 ) -> None:
-    """Park `role` non-destructively into `_ide_park_<role>`, refusing to hide the last visible pane."""
+    """Park `role` non-destructively into `_ide_park_<role>`, refusing to hide
+    the last visible pane.
+    """
     target_pane = pane_for_role(role, ai_pane, editor_pane, term_pane)
     if not pane_in_win(target_pane, main_win):
         return
@@ -526,7 +540,9 @@ def park_role_pane(
 
 
 def swap_ide_pane(raw_dir: str, target_arg: str) -> int:
-    """Directionally swap the active pane with its neighbor in `raw_dir` (`left|down|up|right`)."""
+    """Directionally swap the active pane with its neighbor in `raw_dir`
+    (`left|down|up|right`).
+    """
     dir_map = {
         "left": "-L", "l": "-L", "-l": "-L",
         "down": "-D", "d": "-D", "-d": "-D",
@@ -774,7 +790,9 @@ def toggle_main_pane(
     skip_checktime: bool = False,
     clear_quit_err: bool = True,
 ) -> int:
-    """Focus, bounce back, unpark, or park `ai`, `editor`, or `term` panes in a single snapshot pass."""
+    """Focus, bounce back, unpark, or park `ai`, `editor`, or `term` panes in a
+    single snapshot pass.
+    """
     if is_switcher_session_name(target_arg):
         return _handle_switcher_pane_toggle(target_arg, mode)
 
@@ -1330,7 +1348,9 @@ def toggle_main_pane(
 
 
 def status_click(x_str: str, target_arg: str) -> int:
-    """Fallback column-bounded click handler for tmux < 3.4 when `#{mouse_status_range}` is empty."""
+    """Fallback column-bounded click handler for tmux < 3.4 when
+    `#{mouse_status_range}` is empty.
+    """
     import re
 
     try:
@@ -1416,7 +1436,9 @@ def switch_or_restart_session_agent(
     requested_cli: str,
     focus_ai: bool = False,
 ) -> int:
-    """Switch or restart the AI Agent CLI inside `target_arg` and synchronize `@ide_ai_cli`."""
+    """Switch or restart the AI Agent CLI inside `target_arg` and synchronize
+    `@ide_ai_cli`.
+    """
     from ide_lib.dock import undock_session_if_docked
     from ide_lib.fleet import refresh_fleet_topbar
 
@@ -1527,7 +1549,9 @@ def _close_and_unlink_nvim_sockets(
 
 
 def quit_ide(target_args: list[str] | str, force_quit: bool, is_kill: bool) -> int:
-    """Safely terminate one or more IDE sessions, guarding against unsaved Neovim buffers unless forced."""
+    """Safely terminate one or more IDE sessions, guarding against unsaved
+    Neovim buffers unless forced.
+    """
     import signal
 
     from ide_lib.dock import close_switcher_session, undock_session_if_docked
@@ -1669,7 +1693,9 @@ def quit_ide(target_args: list[str] | str, force_quit: bool, is_kill: bool) -> i
 
 
 def cd_ide_workspace(raw_target: str, target_arg: str) -> int:
-    """Synchronize `@ide_workdir` and `#{session_path}` across Editor and Shell without respawning AI."""
+    """Synchronize `@ide_workdir` and `#{session_path}` across Editor and Shell
+    without respawning AI.
+    """
     sess = resolve_target_session(target_arg)
     if not session_exists(sess):
         print(f"Error: {missing_session_msg(sess)}", file=sys.stderr)
@@ -1729,7 +1755,9 @@ def cd_ide_workspace(raw_target: str, target_arg: str) -> int:
 
 
 def refresh_ide_sessions(target_arg: str, ide_self: str) -> int:
-    """Reload tmux config/theme and heal Editor CWDs + themes over RPC without touching Shell panes."""
+    """Reload tmux config/theme and heal Editor CWDs + themes over RPC without
+    touching Shell panes.
+    """
     from ide_lib.fleet import list_ide_sessions_with_server_status, refresh_fleet_topbar
 
     raw_sessions, server_up = list_ide_sessions_with_server_status()
@@ -1807,7 +1835,9 @@ def launch_or_attach_workspace(
     ai_cli_from_flag: bool,
     detach_mode: bool,
 ) -> int:
-    """Create a new 2-pane or 3-pane IDE workspace session or re-attach to an existing one."""
+    """Create a new 2-pane or 3-pane IDE workspace session or re-attach to an
+    existing one.
+    """
     import shutil
 
     from ide_lib.dock import undock_session_if_docked

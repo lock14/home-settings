@@ -22,7 +22,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Configures authentic 24-bit TrueColor profile for macOS Terminal.app.
+Configure the 24-bit TrueColor profile for macOS Terminal.app.
 
 Options:
   --theme <name>  Color theme to apply (default: solarized-dark)

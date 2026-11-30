@@ -41,13 +41,13 @@ workspaces:
 | :--- | :--- | :--- |
 | `Alt+h/j/k/l` | Universal | Move focus across Neovim splits and Tmux panes |
 | `Ctrl+h/j/k/l` | Neovim normal | Move focus across internal Neovim splits (`Ctrl+j/k` move through Telescope results) |
-| `Alt+a` or `Space a` | Universal and Neovim normal | Focus or restore AI Agent pane; press again to bounce back |
-| `Alt+e` | Universal | Focus or restore Editor pane; press again to bounce back |
-| `Alt+t` or `Space t` | Universal and Neovim normal | Focus or restore Shell pane; press again to bounce back |
+| `Alt+a` or `Space a` | Universal and Neovim normal | Focus or restore AI Agent pane, or press again to bounce back |
+| `Alt+e` | Universal | Focus or restore Editor pane, or press again to bounce back |
+| `Alt+t` or `Space t` | Universal and Neovim normal | Focus or restore Shell pane, or press again to bounce back |
 | `Alt+w`, `Space s`, `Prefix + w`, or `Prefix + s` | Universal | Open two-pane workspace switcher (`ide switch` or `ide -s`) with session list and live AI preview (`Ctrl+a/e/t` select pane, `Ctrl+x` quits, `Ctrl+r` or `F5` reloads, `F1` help) |
 | `Alt+n` or `Space n` | Universal and Neovim normal | Open New Workspace prompt card (`ide new`, with `Tab` agent cycle, `Alt+2` layout toggle, and `Alt+o` flip to existing directories) |
 | `Alt+o` or `Space o` | Universal and Neovim normal | Open existing-directory picker (`ide dir`, with active-session badges, previews, and `Alt+n` flip to New Workspace) |
-| `Alt+l`, `Alt+h`, or `Alt+a` | `ide switch` (`Alt+w`) | Dock and focus the live AI Agent pane (`Alt+l` or click), undock back to the session list (`Alt+h`), or toggle between them (`Alt+a`; `Alt+e` and `Alt+t` jump to Editor or Shell) |
+| `Alt+l`, `Alt+h`, or `Alt+a` | `ide switch` (`Alt+w`) | Dock and focus the live AI Agent pane (`Alt+l` or click), undock back to the session list (`Alt+h`), or toggle between them (`Alt+a`). `Alt+e` and `Alt+t` jump to Editor or Shell |
 | `Ctrl+y`, `Ctrl+o`, or `Alt+r` | `ide switch` (`Alt+w`) | Acknowledge highlighted or `Tab`-selected sessions (`Ctrl+y`), open cached pull or merge request URL (`Ctrl+o`), or switch and restart the session AI Agent CLI (`Alt+r`) |
 | `Alt+Shift+W`, `Prefix + W`, or `Prefix + S` | Universal | Jump to the oldest `ATTN` blocker first, then the oldest unacknowledged `DONE` session (`ide next`) |
 | `Alt+g` (`alt+g`) | AI Agent (`agy` and `claude`) | Jump to the next waiting subagent in `agy` or toggle extended thinking in `claude`, freeing `Alt+t` for the IDE Shell pane |
@@ -66,10 +66,10 @@ workspaces:
 | `Prefix + \|` or `Prefix + -` | Tmux | Split active pane horizontally (`\|`) or vertically (`-`) in the current directory |
 | `Prefix + b` | Tmux | Toggle top Tmux status bar visibility |
 | `Prefix + r` | Tmux | Refresh active IDE sessions (`ide refresh`) or reload `~/.tmux.conf` |
-| `Alt+?`, `Space ?`, or `Prefix + ?` | Universal | Open interactive keybinding cheatsheet popup (`ide keys`; `F1` inside `ide -s` or cheatsheet) |
-| `Click status bar` | Tmux mouse | Left-click session or fleet badge for workspace switcher, attention badge for next waiting AI, pane badges to focus, or `Help`; right-click for workspace menu |
+| `Alt+?`, `Space ?`, or `Prefix + ?` | Universal | Open interactive keybinding cheatsheet popup (`ide keys`, or `F1` inside `ide -s` and the cheatsheet) |
+| `Click status bar` | Tmux mouse | Left-click session or fleet badge for workspace switcher, attention badge for next waiting AI, pane badges to focus, or `Help`. Right-click for workspace menu |
 | `Alt+c` or `Alt+v` | Universal | Copy selection to clipboard and clear highlight (`Escape` clears) or paste from clipboard |
-| `Ctrl+Click` or `Alt+Click` | Shell, AI, and Editor | Open terminal paths, compiler errors, or URLs; follow Markdown links, images, `#anchors`, or code definitions in Neovim |
+| `Ctrl+Click` or `Alt+Click` | Shell, AI, and Editor | Open terminal paths, compiler errors, or URLs. In Neovim, follow Markdown links, images, `#anchors`, or code definitions |
 | `gx` | Neovim normal | Open link or image target under cursor (`#anchor`, path, or URL), falling back to go-to-definition |
 | `gd`, `gr`, or `K` | Neovim code | Go to definition (`gd`), find references (`gr`), or show hover documentation (`K`) |
 | `gd` or `Enter` | Neovim Markdown | Follow Markdown link or image under cursor, falling back to definition (`gd`) or newline (`Enter`) |
@@ -86,7 +86,7 @@ workspaces:
 | `H` or `L` | Neovim normal | Cycle previous or next buffer |
 | `Home` | Neovim and Vim (`n/v/i`) | Smart-home: jump to first non-blank character on the line, or toggle to column 1 if already there |
 | `:q`, `:wq`, `:qa`, or `:wqa` | Neovim command | Close Neovim window, buffer, or editor normally |
-| `:Q [name...]` or `:Q! [name...]` | Neovim command | Quit current or named IDE workspace sessions (`:Quit`; `!` forces quit) |
+| `:Q [name...]` or `:Q! [name...]` | Neovim command | Quit current or named IDE workspace sessions (`:Quit`, or `!` to force quit) |
 | `quit [name...]`, `qide [name...]`, or `ide quit [-f] [name...]` | Shell | Safely quit current or named IDE workspace sessions (`-f` or `--force` discards unsaved buffers) |
 | `idek [name...]` | Shell | Force-close current or named IDE workspace sessions without checking unsaved buffers (`ide quit --force`) |
 | `ide -n` or `ide new [name]` | Shell | Create a new workspace under `${IDE_WORKSPACE_PARENT:-$HOME}` (or via `ide_create_workspace`) and launch IDE (opens prompt card without `<name>`) |
@@ -98,13 +98,14 @@ workspaces:
 | `ide open [-p \| --preview] <file>[:line] [name]` | Shell | Open or preview a file at an optional line number in the session's Main Editor pane |
 | `ide send (--stdin \| --ref <path> \| --text <str>) [--no-focus \| --switch] [name]` | Shell | Stage stdin, `@file#L1-L2` reference, or text into the AI Agent prompt (`--switch` focuses target AI pane) |
 | `ide state <state> [-m <str>] [name]` | Shell | Record AI lifecycle state (`running`, `approval`, `quota`, `done`, or `idle`) for an IDE session |
-| `ide ack [name...]` | Shell | Acknowledge AI attention across one or more IDE sessions (`DONE` transitions to `IDLE`; `approval` mutes alerts) |
+| `ide ack [name...]` | Shell | Acknowledge AI attention across one or more IDE sessions (`DONE` transitions to `IDLE` and `approval` mutes alerts) |
 | `ide pr [name]` | Shell | Open cached pull or merge request URL for an IDE session |
 | `ide --agent <cli>` | Shell | Select AI CLI agent (`agy`, `claude`, or `codex`, overriding `$IDE_AI_CLI`) |
 | `ide monitor` | Shell | Launch system monitor with `btop`, `htop`, and `top` fallback |
 | `icd [dir\|--reset]` | Shell | Synchronize working directory across Editor and Shell panes |
 | `v [+line] <file>` | Shell | Open file in the IDE Editor pane at optional line number (`-R`, `-O`, `-p`, and other `-*` flags run locally) |
-| `IDE_AI_CLI`, `IDE_NOTIFY`, `IDE_NERD_FONTS`, `IDE_BROWSER`, `IDE_WORKSPACE_PARENT`, `IDE_WORKSPACE_DIRS`, `IDE_CREATE_TIMEOUT`, `IDE_LINK_RULES` | Environment | Configure default AI agent CLI, desktop banner policy (`0`, `1` or `unfocused`, `always`), Nerd Font output (`0` omits icons), browser executable, default parent for `ide new`, colon-separated workspace roots, creation timeout (`120s`), or custom hooks script |
+| `IDE_AI_CLI`, `IDE_NOTIFY`, `IDE_NERD_FONTS`, `IDE_BROWSER` | Environment | Configure default AI CLI (`agy`, `claude`, `codex`), desktop banner policy (`0`, `1` or `unfocused`, `always`), Nerd Font output (`0` omits icons), and browser executable |
+| `IDE_WORKSPACE_PARENT`, `IDE_WORKSPACE_DIRS`, `IDE_CREATE_TIMEOUT`, `IDE_LINK_RULES` | Environment | Configure parent directory for `ide new`, colon-separated workspace roots, `ide_create_workspace` timeout (`120s`), and custom workspace or link hooks script |
 
 ## Terminal and monitor keybindings
 

@@ -11,7 +11,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import TextIO
 
-# Printable tab-framed field separator that survives tmux <= 3.4 utf8_stravis C0 octal escaping
+# Printable tab-framed separator surviving tmux <= 3.4 utf8_stravis C0 escaping
 # as well as literal tab characters inside workspace directory paths.
 _TMUX_SEP = "\t__IDE_SEP__\t"
 TMUX_SEP = _TMUX_SEP
@@ -219,7 +219,8 @@ def is_socket_path(path: str | os.PathLike[str]) -> bool:
 
 
 def is_live_socket(path: str | os.PathLike[str]) -> bool:
-    """Return True when `path` is a Unix domain socket with an active listener."""
+    """Return True when `path` is a Unix domain socket with an active listener.
+    """
     if not is_socket_path(path):
         return False
     import errno
@@ -242,7 +243,9 @@ def is_live_socket(path: str | os.PathLike[str]) -> bool:
 
 
 def safe_getcwd() -> str:
-    """Return a live working directory path, healing stale or unlinked descriptors."""
+    """Return a live working directory path, healing stale or unlinked
+    descriptors.
+    """
     pwd = os.environ.get("PWD") or ""
     try:
         cwd = os.getcwd()
@@ -290,13 +293,16 @@ def shorten_home(path: str) -> str:
 
 
 def sanitize_http_url(raw_url: str) -> str:
-    """Return `raw_url` stripped if it is a safe `http(s)://` URL, otherwise empty."""
+    """Return `raw_url` stripped if it is a safe HTTP or HTTPS URL, else empty.
+    """
     cand = raw_url.strip()
     return cand if (cand and _SAFE_HTTP_URL_RE.match(cand)) else ""
 
 
 def sanitize_agent_msg(raw: str, max_chars: int = 160) -> str:
-    """Strip ANSI/control sequences from `raw`, collapse whitespace, and cap length."""
+    """Strip ANSI/control sequences from `raw`, collapse whitespace, and cap
+    length.
+    """
     if not raw:
         return ""
     stripped = _CTL_WS_RE.sub(" ", _ANSI_ESC_RE.sub("", raw))
@@ -307,7 +313,9 @@ def sanitize_agent_msg(raw: str, max_chars: int = 160) -> str:
 
 
 def char_cell_width(ch: str) -> int:
-    """Return terminal column width of a single character (Nerd Font PUA = 1 cell)."""
+    """Return terminal column width of a single character (Nerd Font PUA = 1
+    cell).
+    """
     cp = ord(ch)
     if 0x20 <= cp < 0x7F:
         return 1
@@ -323,7 +331,9 @@ def char_cell_width(ch: str) -> int:
 
 
 def visible_width(text: str) -> int:
-    """Return terminal column width of `text` after stripping SGR escape sequences."""
+    """Return terminal column width of `text` after stripping SGR escape
+    sequences.
+    """
     clean = _SGR_RE.sub("", text)
     return sum(char_cell_width(ch) for ch in clean)
 
@@ -352,12 +362,16 @@ def trunc_visible(text: str, max_w: int, suffix: str = "…") -> str:
 
 
 def is_switcher_session_name(sess: str) -> bool:
-    """Return True when `sess` names an ephemeral 2-pane `ide switch` switcher session (`ai-sw-*`)."""
+    """Return True when `sess` names an ephemeral 2-pane `ide switch` switcher
+    session (`ai-sw-*`).
+    """
     return bool(sess) and sess.startswith(_SWITCHER_SESS_PREFIX)
 
 
 def use_nerd_fonts() -> bool:
-    """Return False when `IDE_NERD_FONTS=0|off|false|no|ascii`, `IDE_ASCII=1`, or `TERM=dumb`."""
+    """Return False when `IDE_NERD_FONTS=0|off|false|no|ascii`, `IDE_ASCII=1`,
+    or `TERM=dumb`.
+    """
     nf = (os.environ.get("IDE_NERD_FONTS") or "").strip().lower()
     if nf in ("0", "false", "off", "no", "ascii"):
         return False
@@ -376,7 +390,9 @@ def write_switcher_result(
     agent: str = "",
     layout: str = "",
 ) -> None:
-    """Atomically record the user's switcher selection (`switch`, `launch`, or `none`) to `res_path`."""
+    """Atomically record the user's switcher selection (`switch`, `launch`, or
+    `none`) to `res_path`.
+    """
     if not res_path:
         return
     import json
@@ -403,7 +419,9 @@ def write_switcher_result(
 
 
 def read_switcher_result(res_path: str) -> tuple[str, str, str] | None:
-    """Read `(action, target, pressed)` from `res_path`, returning `None` if absent or invalid."""
+    """Read `(action, target, pressed)` from `res_path`, returning `None` if
+    absent or invalid.
+    """
     if not res_path or not os.path.isfile(res_path):
         return None
     import json
@@ -478,7 +496,9 @@ def _find_mise_installed_bin(mise_root: str, pkg_name: str, tool_name: str) -> s
 
 
 def which_executable(cmd: str) -> str | None:
-    """Locate executable `cmd` on `PATH` using pure `os` syscalls without importing `shutil`."""
+    """Locate executable `cmd` on `PATH` using pure `os` syscalls without
+    importing `shutil`.
+    """
     if not cmd:
         return None
     if os.sep in cmd or (os.altsep and os.altsep in cmd):
@@ -505,7 +525,9 @@ def resolve_mise_tool_bin(
     install_dir_name: str = "",
     env_override: str = "",
 ) -> str | None:
-    """Resolve `tool_name` on `PATH`, bypassing `mise/shims` overhead when installed under `mise/installs`."""
+    """Resolve `tool_name` on `PATH`, bypassing `mise/shims` overhead when
+    installed under `mise/installs`.
+    """
     if env_override:
         raw_ovr = (os.environ.get(env_override) or "").strip()
         if raw_ovr:

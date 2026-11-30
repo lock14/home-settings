@@ -1,4 +1,6 @@
-"""Palette schema, color contrast math, holiday calendar, and dynamic theme discovery."""
+"""Palette schema, color contrast math, holiday calendar, and dynamic theme
+discovery.
+"""
 
 from __future__ import annotations
 
@@ -43,7 +45,7 @@ ALL_COLOR_KEYS = CORE_COLOR_KEYS + [
 ]
 
 # Canonical 16-entry terminal ANSI palette mapping (indices 0 through 15).
-# Index 8 is pinned to BASE01, index 9 (ANSI 91) to ORANGE, and index 13 (ANSI 95) to VIOLET.
+# Pins index 8 to BASE01, index 9 (ANSI 91) to ORANGE, and index 13 to VIOLET.
 ANSI_ROLE_ORDER = (
     "BASE02",
     "RED",
@@ -138,14 +140,18 @@ def _default_repo_dir() -> Path:
 
 
 def _ascii_ghostty_name(label: str) -> str:
-    """Normalize a display label into an ASCII-safe cross-platform Ghostty theme filename."""
+    """Normalize a display label into an ASCII-safe cross-platform Ghostty theme
+    filename.
+    """
     decomposed = unicodedata.normalize("NFKD", label).encode("ascii", "ignore").decode("ascii")
     cleaned = re.sub(r"['\".]+", "", decomposed)
     return re.sub(r"\s+", " ", cleaned).strip() or "Custom Theme"
 
 
 def theme_sort_key(theme: dict[str, str]) -> tuple[int, int, int, str]:
-    """Return canonical sort key: built-in classic, built-in holiday, then custom user themes."""
+    """Return canonical sort key: built-in classic, built-in holiday, then
+    custom user themes.
+    """
     src_rank = 0 if theme.get("SOURCE") == "builtin" else 1
     cat = theme.get("THEME_CATEGORY", "classic" if src_rank == 0 else "user")
     cat_rank = 0 if cat == "classic" else (1 if cat == "holiday" else 2)
@@ -157,12 +163,14 @@ def theme_sort_key(theme: dict[str, str]) -> tuple[int, int, int, str]:
 
 
 def ordered_theme_slugs(themes: dict[str, dict[str, str]]) -> list[str]:
-    """Return theme slugs sorted by canonical category, order, and identifier."""
+    """Return theme slugs sorted by canonical category, order, and identifier.
+    """
     return [slug for slug, _ in sorted(themes.items(), key=lambda kv: theme_sort_key(kv[1]))]
 
 
 def get_holiday_meta(theme: dict[str, str]) -> dict[str, str] | None:
-    """Return holiday icon, badge, and banner metadata when defined on a theme."""
+    """Return holiday icon, badge, and banner metadata when defined on a theme.
+    """
     icon = theme.get("HOLIDAY_ICON", "").strip()
     if not icon:
         return None
@@ -194,7 +202,8 @@ def compute_easter_date(year: int) -> datetime.date:
 
 
 def compute_thanksgiving_date(year: int) -> datetime.date:
-    """Return US Thanksgiving (fourth Thursday of November) for the given year."""
+    """Return US Thanksgiving (fourth Thursday of November) for the given year.
+    """
     import datetime
 
     nov1 = datetime.date(year, 11, 1)
@@ -203,7 +212,9 @@ def compute_thanksgiving_date(year: int) -> datetime.date:
 
 
 def compute_nth_weekday_date(year: int, month: int, nth: int, weekday: int) -> datetime.date:
-    """Return the nth (1..5 or -1 for last) weekday (0=Mon..6=Sun) in a given month."""
+    """Return the nth (1..5 or -1 for last) weekday (0=Mon..6=Sun) in a given
+    month.
+    """
     import calendar
     import datetime
 
@@ -221,7 +232,9 @@ def compute_nth_weekday_date(year: int, month: int, nth: int, weekday: int) -> d
 
 
 def resolve_holiday_rule_date(rule: str, year: int) -> datetime.date:
-    """Evaluate a HOLIDAY_DATE rule ('MM-DD', 'easter', 'thanksgiving', or 'nth-weekday:MM:N:DOW')."""
+    """Evaluate a HOLIDAY_DATE rule ('MM-DD', 'easter', 'thanksgiving', or
+    'nth-weekday:MM:N:DOW').
+    """
     import calendar
     import datetime
 
@@ -255,7 +268,9 @@ def get_holiday_schedule_for_year(
     themes: dict[str, dict[str, str]] | None = None,
     repo_dir: Path | None = None,
 ) -> list[tuple[datetime.date, str]]:
-    """Return the chronological holiday theme schedule discovered from theme definitions."""
+    """Return the chronological holiday theme schedule discovered from theme
+    definitions.
+    """
     active_themes = themes if themes is not None else discover_themes(repo_dir or _default_repo_dir())
     schedule: list[tuple[datetime.date, str]] = []
     for slug in ordered_theme_slugs(active_themes):
@@ -295,13 +310,17 @@ def hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
 
 
 def rgb_semicolon(hex_str: str) -> str:
-    """Format a #RRGGBB hex string as semicolon-delimited SGR TrueColor channels."""
+    """Format a #RRGGBB hex string as semicolon-delimited SGR TrueColor
+    channels.
+    """
     r, g, b = hex_to_rgb(hex_str)
     return f"{r};{g};{b}"
 
 
 def blend_hex(fg_hex: str, bg_hex: str, alpha: float = 0.20) -> str:
-    """Alpha-blend foreground hex onto background hex and return uppercase #RRGGBB."""
+    """Alpha-blend foreground hex onto background hex and return uppercase
+    #RRGGBB.
+    """
     fr, fg, fb = hex_to_rgb(fg_hex)
     br, bg_g, bb = hex_to_rgb(bg_hex)
     r = int(round(fr * alpha + br * (1.0 - alpha)))
@@ -328,7 +347,9 @@ def contrast_ratio(hex_a: str, hex_b: str) -> float:
 
 
 def rgb_distance(hex_a: str, hex_b: str) -> float:
-    """Compute redmean-weighted perceptual RGB distance between two #RRGGBB colors."""
+    """Compute redmean-weighted perceptual RGB distance between two #RRGGBB
+    colors.
+    """
     r1, g1, b1 = hex_to_rgb(hex_a)
     r2, g2, b2 = hex_to_rgb(hex_b)
     rm = (r1 + r2) / 2.0
@@ -363,7 +384,8 @@ def get_xdg_config_home() -> Path:
 
 
 def get_user_themes_dirs() -> list[Path]:
-    """Return ordered user custom theme search directories without duplicates."""
+    """Return ordered user custom theme search directories without duplicates.
+    """
     dirs: list[Path] = []
     override = os.environ.get("HOME_SETTINGS_USER_THEMES_DIR", "").strip()
     if override:
@@ -382,7 +404,9 @@ def get_user_themes_dirs() -> list[Path]:
 
 
 def slug_to_label(slug: str) -> str:
-    """Convert a kebab-case or snake_case theme slug into a Title Case display label."""
+    """Convert a kebab-case or snake_case theme slug into a Title Case display
+    label.
+    """
     return " ".join(part.capitalize() for part in re.split(r"[-_]+", slug) if part)
 
 
@@ -425,7 +449,9 @@ def _build_normalized_theme(
     default_slug: str,
     source: str,
 ) -> dict[str, str]:
-    """Validate and materialize a complete 23-color theme dictionary from raw KV pairs."""
+    """Validate and materialize a complete 23-color theme dictionary from raw KV
+    pairs.
+    """
     mode = raw.get("THEME_MODE", "dark").strip().lower()
     if mode not in ("dark", "light"):
         raise ValueError(f"{origin_label}: invalid THEME_MODE '{mode}' (expected 'dark' or 'light')")
@@ -520,7 +546,9 @@ def parse_theme_file(
 
 
 def discover_builtin_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
-    """Discover and sort all built-in repository themes directly from colors/themes/*.theme."""
+    """Discover and sort all built-in repository themes directly from
+    colors/themes/*.theme.
+    """
     raw_builtin: dict[str, dict[str, str]] = {}
     managed_dir = repo_dir / "colors" / "themes"
     if managed_dir.is_dir():
@@ -533,7 +561,9 @@ def discover_builtin_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
 
 
 def discover_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
-    """Discover all built-in repository themes and user-defined custom themes in canonical order."""
+    """Discover all built-in repository themes and user-defined custom themes in
+    canonical order.
+    """
     themes = discover_builtin_themes(repo_dir)
     for udir in get_user_themes_dirs():
         if not udir.is_dir():
@@ -548,7 +578,9 @@ def discover_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
 
 
 def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
-    """Resolve a single theme by slug for standalone terminal profile provisioners."""
+    """Resolve a single theme by slug for standalone terminal profile
+    provisioners.
+    """
     cleaned = raw_name.strip()
     slug = (cleaned or "solarized-dark").lower().replace("_", "-")
     if not SLUG_RE.match(slug):
@@ -622,7 +654,8 @@ def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
 
 
 def get_current_theme_slug(themes: dict[str, dict[str, str]]) -> str:
-    """Determine the active theme slug from XDG state or environment fallback."""
+    """Determine the active theme slug from XDG state or environment fallback.
+    """
     state_file = get_xdg_config_home() / "home-settings" / "theme"
     if state_file.is_file():
         try:

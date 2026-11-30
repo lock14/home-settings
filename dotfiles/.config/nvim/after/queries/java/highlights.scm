@@ -72,27 +72,27 @@
 ; Record declaration keyword is @keyword.type (Solarized Green #859900)
 (record_declaration "record" @keyword.type)
 
-; Java 21 Record Pattern type identifier in switch cases: case OrderRecord(...) -> @type (Base0 #839496)
+; Java 21 Record Pattern type identifier in switch cases: case OrderRecord(...) maps to @type (Base0 #839496)
 (record_pattern
   (identifier) @type)
 
-; Java 21 Pattern Matching guard keyword: when -> @keyword.conditional (Solarized Yellow #b58900)
+; Java 21 Pattern Matching guard keyword: when maps to @keyword.conditional (Solarized Yellow #b58900)
 (guard "when" @keyword.conditional)
 
-; Annotation type declaration keyword: @interface -> @attribute (Solarized Violet #6C71C4)
+; Annotation type declaration keyword: @interface maps to @attribute (Solarized Violet #6C71C4)
 (annotation_type_declaration "@interface" @attribute)
 
-; Disambiguate switch default branch: case null, default -> ... -> @keyword.conditional
+; Disambiguate switch default branch (`case null, default`) as @keyword.conditional
 (switch_label "default" @keyword.conditional)
 (switch_label
   (identifier) @keyword.conditional
   (#eq? @keyword.conditional "default"))
 
-; Annotation type element declaration name: String value() default ""; -> @function.method (Blue #268BD2)
+; Annotation type element declaration name (`String value() default "";`) maps to @function.method (Blue #268BD2)
 (annotation_type_element_declaration
   name: (identifier) @function.method)
 
-; Java 22+ unnamed variables and patterns (_) -> calm Base0 Grey (@variable #839496)
+; Java 22+ unnamed variables and patterns (_) map to calm Base0 Grey (@variable #839496)
 ((underscore_pattern) @variable
   (#set! "priority" 105))
 

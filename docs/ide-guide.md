@@ -16,7 +16,7 @@ Run `ide` inside any folder, or pass a path, active session name, or custom proj
   `ide -n [name]` (`ide new`) to create a new project folder, or `ide -o [query]` (`ide dir`) to pick an existing one.
 - **Use the top status bar**: Click the left session badge to switch workspaces, left-click `AI`, `Editor`, or `Shell`
   to focus or unzoom a pane, or right-click for the workspace menu. When unfocused, the `AI` badge tints Orange while
-  waiting for approval, Green on completion, Yellow on quota limits, and Cyan while running; outer window titles prepend
+  waiting for approval, Green on completion, Yellow on quota limits, and Cyan while running. Outer window titles prepend
   `[!] <summary>` whenever a workspace needs attention.
 
 Adjust panes at any time without losing running processes or custom dimensions:
@@ -27,11 +27,11 @@ Adjust panes at any time without losing running processes or custom dimensions:
   vertically with `Prefix + |` or `Prefix + -`, and toggle full-window zoom with `Alt+z`. Drag pane borders with your
   mouse or press `Alt+Shift+Left/Down/Up/Right` (`Prefix + H/J/K/L`) to resize.
 - **Monitor, refresh, and hide chrome**: Open the floating system monitor (`btop`, `htop`, or `top`) with
-  `Alt+Shift+M` or `Prefix + m`, reload workspace themes and settings with `Prefix + r` (`ide refresh`), or toggle the
+  `Alt+Shift+M` or `Prefix + m`. Reload workspace themes and settings with `Prefix + r` (`ide refresh`), or toggle the
   top status bar with `Prefix + b`.
 - **Quit safely**: Standard editor commands (`:q`, `:wq`, `:qa`, `:wqa`) close only editor windows and buffers. Quit an
-  entire workspace safely with `Alt+q`, `Space q`, `:Q`, `:Quit`, `quit`, `qide`, or `ide quit` (which checks for
-  unsaved files first), or force-close immediately with `Alt+Shift+Q`, `:Q!`, `idek`, or `ide quit --force`.
+  entire workspace safely after checking for unsaved files with `Alt+q`, `Space q`, `:Q`, `:Quit`, `quit`, `qide`, or
+  `ide quit`. Force-close immediately with `Alt+Shift+Q`, `:Q!`, `idek`, or `ide quit --force`.
 
 ## Switch across multiple projects
 
@@ -41,7 +41,7 @@ one popup:
 - **Open the project switcher**: Press `Alt+w`, `Space s`, `Prefix + w`, or `Prefix + s` (or run `ide -s` or
   `ide switch`). Sessions sort automatically by urgency: `ATTN` approval blockers first, then unacknowledged `DONE`
   completions, `WORKING` and `QUOTA`, `IDLE`, and bare `SHELL`.
-- **Preview and interact live**: On terminals 90 columns or wider, the left pane lists sessions and metadata while the
+- **Preview and interact live**: On terminals 90 columns or wider, the left pane lists sessions and metadata, while the
   right pane streams a live preview of the highlighted AI terminal (stacking vertically on smaller `80×24` screens).
   Press `Alt+l`, `Alt+a`, or click the right pane to type directly into that AI session, then press `Alt+h` or `Alt+a`
   to return to the list.
@@ -91,7 +91,7 @@ direct AI context shortcuts:
     (or copy over SSH). Click file paths, compiler errors (`file:line:col`), or Markdown links to open the file and line
     in the editor.
   - Inside the editor, `Ctrl+Click`, `Alt+Click`, `gx`, and Markdown `gd` or `Enter` follow links, images, and heading
-    anchors. Return in one step with `Mouse4`, `Mouse5`, `Ctrl+O`, or `Ctrl+I`.
+    anchors. Jump back or forward in one step with `Mouse4`, `Mouse5`, `Ctrl+O`, or `Ctrl+I`.
   - Highlighting text with the mouse copies automatically locally and over SSH. Press `Alt+c` to copy and clear
     (`Escape` clears), and press `Alt+v` to paste.
 
@@ -102,9 +102,9 @@ Shortcuts follow three predictable modifier groups so apps and workspace control
 - **App-local shortcuts** (`Ctrl`): Standard shell shortcuts (clear screen, cut line, backspace) and AI CLI shortcuts
   pass through untouched. Inside Neovim, `Ctrl+h/j/k/l` navigate editor splits and `Ctrl+j/k` move through search
   results.
-- **Workspace navigation** (`Alt`): `Alt+h/j/k/l` move across splits and panes from any mode, `Alt+a` (or normal
-  `Space a`), `Alt+e`, and `Alt+t` (or normal `Space t`) jump to panes and bounce back, and `Alt+?`, `Space ?`, or
-  `Prefix + ?` open the interactive cheatsheet. `Alt+s`, `Alt+m`, and `Alt+Arrow` stay free for AI CLIs and shells,
+- **Workspace navigation** (`Alt`): `Alt+h/j/k/l` move across splits and panes from any mode, while `Alt+a` (or normal
+  `Space a`), `Alt+e`, and `Alt+t` (or normal `Space t`) jump to panes and bounce back. Press `Alt+?`, `Space ?`, or
+  `Prefix + ?` to open the interactive cheatsheet. `Alt+s`, `Alt+m`, and `Alt+Arrow` stay free for AI CLIs and shells,
   while `Alt+g` (`alt+g`) jumps to waiting subagents in `agy` or toggles extended thinking in `claude`.
 - **Editor commands** (`Space`): All file explorer, search, refactoring, Markdown, and AI context shortcuts live under
   the `Space` leader key inside Neovim.

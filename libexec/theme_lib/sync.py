@@ -1,4 +1,6 @@
-"""Deterministic repository asset and standalone target synchronizer for colors/themes/*.theme."""
+"""Deterministic repository asset and standalone target synchronizer for
+colors/themes/*.theme.
+"""
 
 from __future__ import annotations
 
@@ -291,7 +293,9 @@ def _build_color_arch_catalog_block(classic_slugs: list[str], holiday_slugs: lis
 
 
 def sync_managed_repo_assets(repo_dir: Path, check_only: bool = False) -> list[str]:
-    """Synchronize or verify all derived repository theme files and standalone fallback blocks."""
+    """Synchronize or verify all derived repository theme files and standalone
+    fallback blocks.
+    """
     drift: list[str] = []
     themes = discover_builtin_themes(repo_dir)
     slugs = ordered_theme_slugs(themes)

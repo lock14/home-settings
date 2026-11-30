@@ -13,14 +13,14 @@
       name: (identifier) @function.method)))
   (#set! priority 110))
 
-; Special dunder attributes (e.g. func.__name__, cls.__doc__, obj.__class__)
+; Special dunder attributes (such as func.__name__, cls.__doc__, obj.__class__)
 ; are Solarized Magenta (@constant.builtin #d33682)
 ((attribute
   attribute: (identifier) @constant.builtin)
   (#lua-match? @constant.builtin "^__[a-zA-Z0-9_]+__$")
   (#set! priority 120))
 
-; Built-in exceptions (ValueError, KeyError, etc.) remain @type in calm Base0 (#839496)
+; Built-in exceptions (ValueError, KeyError, and more) remain @type in calm Base0 (#839496)
 ((identifier) @type
   (#any-of? @type
     "BaseException" "Exception" "ArithmeticError" "BufferError" "LookupError" "AssertionError"

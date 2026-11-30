@@ -1,4 +1,6 @@
-"""Workspace file lookup, OSC 8 / wrapped URL link router, and AI prompt context dispatch."""
+"""Workspace file lookup, OSC 8 / wrapped URL link router, and AI prompt context
+dispatch.
+"""
 
 from __future__ import annotations
 
@@ -147,7 +149,9 @@ def _git_ls_files_unique_match(git_root: str, cand: str) -> str:
 
 
 def resolve_private_link(link_word: str, link_cwd: str, target_arg: str = "") -> str:
-    """Resolve `link_word` through untracked `ide_resolve_link` hook if configured."""
+    """Resolve `link_word` through untracked `ide_resolve_link` hook if
+    configured.
+    """
     sess = ""
     if not os.environ.get("IDE_WORKDIR") or not os.environ.get("IDE_INITIAL_ROOT") or (link_cwd and not os.path.isdir(link_cwd)):
         sess = resolve_target_session(target_arg) if (os.environ.get("TMUX") or target_arg) else ""
@@ -163,7 +167,9 @@ def resolve_private_link(link_word: str, link_cwd: str, target_arg: str = "") ->
 
 
 def parse_file_target(raw: str, cwd: str = "") -> tuple[str, str]:
-    """Extract `(filepath, line_str)` from `file://`, `#L<N>`, or `:line[:col]` targets."""
+    """Extract `(filepath, line_str)` from `file://`, `#L<N>`, or `:line[:col]`
+    targets.
+    """
     import urllib.parse
 
     def _exists(p: str) -> bool:
@@ -219,7 +225,9 @@ def parse_file_target(raw: str, cwd: str = "") -> tuple[str, str]:
 
 
 def strip_token_wrappers(s: str) -> str:
-    """Strip surrounding punctuation and balanced brackets around clicked terminal words."""
+    """Strip surrounding punctuation and balanced brackets around clicked
+    terminal words.
+    """
     s = s.lstrip("([{\"<'`")
     while s:
         if s.startswith("//") and s.endswith(("/...", "/..")):
@@ -258,7 +266,9 @@ def _direct_workspace_path(
 
 
 def resolve_workspace_file(cand: str, cwd: str, target_arg: str) -> str:
-    """Locate `cand` across `cwd`, `@ide_workdir`, `@ide_initial_root`, Git index, or bounded `os.scandir`."""
+    """Locate `cand` across `cwd`, `@ide_workdir`, `@ide_initial_root`, Git
+    index, or bounded `os.scandir`.
+    """
     if not cand:
         return ""
     if cand.startswith("~/"):
@@ -392,7 +402,9 @@ def resolve_workspace_file(cand: str, cwd: str, target_arg: str) -> str:
 
 
 def open_in_editor(filepath: str, focus: bool, target_arg: str, line: str = "") -> int:
-    """Open or preview `filepath` (at optional `line`) in the session's Main Neovim Editor via RPC."""
+    """Open or preview `filepath` (at optional `line`) in the session's Main
+    Neovim Editor via RPC.
+    """
     from ide_lib.dock import close_switcher_session, pane_in_switcher_session, undock_switcher_session
     from ide_lib.layout import toggle_main_pane, unpark_role_pane
 
@@ -512,7 +524,9 @@ def open_in_editor(filepath: str, focus: bool, target_arg: str, line: str = "") 
 
 
 def open_file_or_dir_target(fpath: str, line: str, target_arg: str) -> bool:
-    """Open `fpath` in Editor if it is a file or dive into it if it is a directory."""
+    """Open `fpath` in Editor if it is a file or dive into it if it is a
+    directory.
+    """
     if os.path.isfile(fpath):
         open_in_editor(fpath, True, target_arg, line)
         return True
@@ -537,7 +551,9 @@ def open_file_or_dir_target(fpath: str, line: str, target_arg: str) -> bool:
 
 
 def resolve_and_open_target(raw_target: str, cwd: str, target_arg: str, fallback_line: str = "") -> bool:
-    """Parse `raw_target`, resolve across workspace roots, and open in Editor or dive."""
+    """Parse `raw_target`, resolve across workspace roots, and open in Editor or
+    dive.
+    """
     parse_path, parse_line = parse_file_target(raw_target, cwd)
     if not parse_line and fallback_line:
         parse_line = fallback_line
@@ -643,7 +659,9 @@ def _resolve_capture_pane_targets(target_arg: str = "") -> list[list[str]]:
 
 
 def unsplit_wrapped_url(word: str, target_arg: str = "") -> str:
-    """Stitch soft-wrapped or indented multi-line URLs back together across visible session panes."""
+    """Stitch soft-wrapped or indented multi-line URLs back together across
+    visible session panes.
+    """
     if not word:
         return word
     pane_targets = _resolve_capture_pane_targets(target_arg)
@@ -708,7 +726,9 @@ def _extract_word_target(raw_word: str, cwd: str = "") -> tuple[str, str]:
 
 
 def recover_split_osc8_href(word: str, target_arg: str = "") -> str:
-    """Recover OSC 8 hyperlink href when only the first character or `<branch>@<N>` suffix was wrapped."""
+    """Recover OSC 8 hyperlink href when only the first character or
+    `<branch>@<N>` suffix was wrapped.
+    """
     clean_word = strip_token_wrappers(word.strip())
     if not clean_word:
         return ""
@@ -872,7 +892,9 @@ def _normalize_clicked_word(word: str) -> str:
 
 
 def open_ide_link(href: str, word: str, cwd: str, target_arg: str) -> int:
-    """Route `Ctrl+Click` or `Alt+Click` OSC 8 / plain-text token into Neovim or the browser."""
+    """Route `Ctrl+Click` or `Alt+Click` OSC 8 / plain-text token into Neovim or
+    the browser.
+    """
     if is_switcher_session_name(target_arg):
         dp_chk = tmux_out("show-options", "-qv", "-t", f"={target_arg}:", "@ide_sw_docked_pane").strip()
         if not dp_chk:
@@ -1055,7 +1077,9 @@ def send_to_ai(
     switch_session: bool,
     target_arg: str,
 ) -> int:
-    """Stage context into the target AI Agent prompt via dedicated `_ide_send_<pid>` buffer without Enter."""
+    """Stage context into the target AI Agent prompt via dedicated
+    `_ide_send_<pid>` buffer without Enter.
+    """
     from ide_lib.dock import switch_or_attach_session
     from ide_lib.fleet import ack_ai_session
     from ide_lib.layout import toggle_main_pane, unpark_role_pane

@@ -1,13 +1,16 @@
 ---
 name: mono-tui-design
-description: Design and build terminal user interfaces for home-settings (`bin/ide`, `libexec/ide_lib/`, `dotfiles/.tmux.conf`, and `libexec/theme_lib/`) following the Monospace Design TUI (`mono-tui v0.2.5`) specification and project rules. Use when adding, modifying, or styling IDE views, popups, layouts, status bars, themes, or keybindings.
+description: >-
+  Designs and builds terminal user interfaces for `home-settings` (`bin/ide`, `libexec/ide_lib/`, `dotfiles/.tmux.conf`,
+  and `libexec/theme_lib/`) following the Monospace Design TUI (`mono-tui v0.2.5`) specification and project rules. Use
+  when adding, modifying, or styling IDE views, popups, layouts, status bars, themes, or keybindings.
 ---
 
 # Monospace TUI design skill
 
-Use this skill when designing, implementing, or refactoring terminal UI views, `tmux` chrome, `fzf` pickers, popups,
-or keyboard interactions. It covers `bin/ide`, `libexec/ide_lib/`, `libexec/theme_lib/generators.py`,
-`dotfiles/.tmux.conf`, and `dotfiles/.config/nvim/lua/solarized/ide.lua`.
+Use this skill when designing or refactoring terminal UI views, `tmux` chrome, `fzf` pickers, popups, and keyboard
+interactions. It covers `bin/ide`, `libexec/ide_lib/`, `libexec/theme_lib/generators.py`, `dotfiles/.tmux.conf`, and
+`dotfiles/.config/nvim/lua/solarized/ide.lua`.
 
 ## Reference reading order
 

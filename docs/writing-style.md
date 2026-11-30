@@ -28,6 +28,16 @@ Separate documentation by reader intent rather than mixing tutorials, lookup tab
   - **Tier 4 (toolchains, plugins, and integrations)**: Concrete tool configurations, LSP servers, syntax parsers, and
     terminal profile integrations.
 
+Apply progressive disclosure across the multi-document layout:
+
+- **Onboarding** (`README.md`): Stay under 300 lines and 25 rows per table, omitting directory trees and maintainer
+  sections.
+- **Task guides** (`docs/ide-guide.md` and `docs/customization.md`): Explain daily workflows in plain English.
+- **Unified lookup** (`docs/reference.md`): Consolidate all searchable multi-column tables without duplicating them in
+  `README.md`.
+- **Internals** (`CONTRIBUTING.md` and `docs/*-architecture.md`): Host repository layout, verification targets, and deep
+  subsystem mechanics.
+
 ## Principle II: dual representation rule (prose and lookup tables)
 
 Interactive keybindings, CLI flags, environment variables, and shell shortcuts must never appear exclusively inside
@@ -65,9 +75,13 @@ Every paragraph should deliver verified technical signal with minimal reading fr
 - **Convert embedded lists to bullets**: Extract inline inventories of three or more multi-word items into a vertical
   bulleted list introduced by a short lead-in sentence. State the category in the lead sentence and place specific
   items strictly in the bullets.
-- **User readability versus internal specification**: Keep `README.md` focused on what features do and how to use them
-  in scannable prose. Keep long internal variable lists (`@ide_*`, `#{...}`), Tree-sitter S-expressions, URL route
-  templates, and repetitive RGB hex codes inside `AGENTS.md` and `docs/*.md`.
+- **Atomic list items (one item per leaf bullet)**: Keep every leaf bullet focused on one discrete item within a single
+  prose paragraph (under 85 words in documentation and 42 words in pull requests). Group related items under a category
+  stem (`- **Group**:`) with indented sub-bullets, capping depth at two levels in pull requests and three in docs.
+- **User readability versus internal specification (relocate, never drop)**: Keep `README.md` and user How-to guides
+  focused on what features do and how to use them in plain English. Relocate internal variables (`@ide_*` and `#{...}`),
+  Tree-sitter S-expressions, RPC protocols, and RGB hex tables into `CONTRIBUTING.md`, `AGENTS.md`, or
+  `docs/*-architecture.md` to preserve full engineering context.
 - **Zero aspirational documentation**: Document only behavior verified against the current codebase and test suite.
 
 ## Principle V: typography and formatting restraint
@@ -75,12 +89,11 @@ Every paragraph should deliver verified technical signal with minimal reading fr
 Apply uniform formatting restraint across every Markdown document:
 
 - **One format per span**: Never combine bold, italics, code font, or hyperlinks on the same text. Clickable code
-  references such as `` [`setup.sh`](../setup.sh) `` are valid; never stack bold or italics on code or links, and
-  never bold first-column table cells.
+  references such as `` [`setup.sh`](../setup.sh) `` are valid, but never bold or italicize code spans or links. Never
+  bold first-column table cells.
 - **Strict role separation**:
-  - **Code font**: Use backticks strictly for literal code, commands, flags (`--2pane`), paths (`init.lua`),
-    configuration keys, `snake_case` identifiers, and shortcuts (`Alt+h`, `Space e`). Keep sentence punctuation outside
-    backticks.
+  - **Code font**: Use backticks strictly for literal code, commands, flags (`--2pane`), and paths (`init.lua`). Also
+    backtick `snake_case` identifiers and keyboard shortcuts (`Alt+h`, `Space e`), keeping sentence punctuation outside.
   - **Bold**: Use `**...**` only for UI labels and run-in headings at the start of list items followed by a colon (`:`).
     Never follow a run-in heading with a dash, and never bold mid-sentence emphasis or whole clauses.
   - **Italics**: Use `*...*` or `_..._` only when defining a term on first use or citing standalone work titles.
@@ -90,8 +103,9 @@ Apply uniform formatting restraint across every Markdown document:
 - **Zero yellow and zero artificial bold in headings**: Never use yellow in Markdown headings and never apply bold font
   styles across entire headings (`bold = false`).
 - **No decorative symbols, Latin abbreviations, or math arrows in prose**: Omit decorative emojis, GitHub shortcodes,
-  LaTeX or ASCII arrows, and inequality signs (`>`) as prose connectors; write plain verbs ("maps to", "takes
-  precedence over"). Replace Latin abbreviations with plain English ("such as", "that is", "and more", and "versus").
+  and LaTeX or ASCII arrows. Avoid inequality signs (`>`) as prose connectors and write plain verbs ("maps to" or "takes
+  precedence over") instead. Replace Latin abbreviations with plain English ("such as", "meaning", "and more", and
+  "versus").
 - **No horizontal section dividers**: Never place `---` thematic breaks between sections. Rely on Markdown headings for
   structural hierarchy.
 - **Clean punctuation**:
@@ -106,9 +120,9 @@ Apply uniform formatting restraint across every Markdown document:
     with parallel grammatical structure.
   - Avoid italic parenthetical asides (`*(Note: ...)*`). State important details as normal sentences and reserve
     callout blocks (`> [!IMPORTANT]`) for destructive hazards or critical prerequisites.
-  - Wrap tracked repository Markdown files and fenced code blocks at 120 columns, and wrap Git commit bodies at 72
-    columns. Leave prose paragraphs and list items unwrapped in web pull request and issue descriptions so web
-    renderers reflow cleanly.
+  - Wrap tracked Markdown files and fenced code blocks at 120 columns, source-code doc and implementation comments at
+    80 columns, and Git commit bodies at 72 columns. Leave prose paragraphs and list items unwrapped in web pull request
+    and issue descriptions so web renderers reflow cleanly.
   - Tag every opening fenced code block with a language identifier and ensure embedded `json` and `yaml` blocks parse.
 
 ## Principle VI: surface-specific standards
@@ -116,19 +130,21 @@ Apply uniform formatting restraint across every Markdown document:
 Each repository text surface serves a distinct audience and structural contract:
 
 - **READMEs**: Open with a two-to-three sentence summary stating what the software does and which platforms it targets,
-  followed by a minimal quick-start block, task guides, and reference tables. Keep maintainer internals and AI agent
-  instructions out of `README.md`.
+  followed by a minimal quick-start block, guided workflows, a documentation map, and troubleshooting. Keep maintainer
+  internals and AI agent instructions out of `README.md`.
 - **Agent rules and skills**: Keep `AGENTS.md` at the repository root under 150 lines and 24,000 bytes. Scoped rules in
-  `.agents/rules/*.md` require YAML frontmatter (`trigger`, `description`, and quoted `globs` when `*` appears) and
-  stay under 24,000 bytes.
+  `.agents/rules/*.md` require YAML frontmatter (`trigger`, `description`, and quoted `globs` when `*` appears) under
+  24,000 bytes. Contributor skills in `.agents/skills/<name>/SKILL.md` stay under 500 lines with `kebab-case` `name`
+  matching the directory, third-person "what and when" `description`, zero skill `README.md` files, and 1-level-deep
+  `references/` links.
 - **Pull request descriptions**: Use a standalone imperative title (72 characters or fewer, no trailing period). Follow
-  the Inverted Pyramid inside `## Summary` and `## Verification` (with plain-text checkboxes), opening with one or two
-  short sentences explaining why the prior code was insufficient before listing subsystem changes in bullets.
+  the Inverted Pyramid inside `## Summary` and `## Verification` (with plain-text checkboxes). Open `## Summary` with
+  one or two short sentences explaining why the prior code was insufficient, then list atomic subsystem changes below.
 - **Issues**: Include OS and runtime environment, numbered reproduction steps, expected behavior, and actual terminal
   output for bug reports. State the workflow problem before proposing CLI schemas for feature requests.
 - **Code and review comments**: Document exported functions and modules in complete sentences stating their contract
-  and error behavior. Explain non-obvious constraints ("why") in implementation comments, and critique code on
-  engineering principles in reviews (`Nit:` for non-blocking polish).
+  and error behavior, wrapped at 80 columns. Explain non-obvious constraints ("why") in implementation comments, and
+  critique code on engineering principles in reviews (`Nit:` for non-blocking polish).
 - **Commit messages (Chris Beams' 7 rules)**: Write an imperative capitalized subject targeting 50 characters (hard cap
   72) with no trailing period. Separate it by a blank line from a 72-column wrapped body explaining what problem
   existed and why the change resolves it.

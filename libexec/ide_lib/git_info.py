@@ -1,4 +1,6 @@
-"""Zero-fork `.git` layout discovery, `.git/config` PR/MR badge resolver, and VCS status."""
+"""Zero-fork `.git` layout discovery, `.git/config` PR/MR badge resolver, and
+VCS status.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +20,9 @@ _RE_PULL_MERGE_REF = re.compile(
 
 
 def locate_git_dirs(workdir: str) -> tuple[str, str, str]:
-    """Walk upward within the same filesystem device to locate `(worktree_root, gitdir, commondir)`."""
+    """Walk upward within the same filesystem device to locate
+    `(worktree_root, gitdir, commondir)`.
+    """
     if not workdir:
         return ("", "", "")
     cur = os.path.abspath(workdir)
@@ -83,7 +87,9 @@ def locate_git_dirs(workdir: str) -> tuple[str, str, str]:
 
 
 def build_forge_pr_url(raw_url: str, pr_num: str, forge_hint: str = "") -> str:
-    """Construct a pull or merge request URL across GitHub, GitLab, Bitbucket, and Gitea/Forgejo/Codeberg."""
+    """Construct a pull or merge request URL across GitHub, GitLab, Bitbucket,
+    and Gitea/Forgejo/Codeberg.
+    """
     if not raw_url or not pr_num.isdigit() or int(pr_num) <= 0:
         return ""
     scheme = "https"
@@ -310,7 +316,9 @@ def resolve_git_pr_badge(
     commondir: str,
     worktree_root: str = "",
 ) -> tuple[str, str]:
-    """Resolve `(pr_number, pr_url)` from `.git/config` (Tier 0) or `git-pr-prompt/*.state` (Tier 0.5)."""
+    """Resolve `(pr_number, pr_url)` from `.git/config` (Tier 0) or
+    `git-pr-prompt/*.state` (Tier 0.5).
+    """
     if not branch or branch in ("-", "HEAD", "(detached)") or branch.startswith("@") or not gitdir:
         return ("", "")
 
@@ -576,7 +584,9 @@ def resolve_git_pr_badge(
 
 
 def mark_git_pr_cache_stale(workdir: str) -> bool:
-    """Mark `git-pr-prompt/*.state` timestamps stale (`0`) and clear `.lock` for `workdir`'s repo."""
+    """Mark `git-pr-prompt/*.state` timestamps stale (`0`) and clear `.lock` for
+    `workdir`'s repo.
+    """
     if not workdir or not os.path.isdir(workdir):
         return False
     _, _, commondir = locate_git_dirs(workdir)
@@ -667,7 +677,9 @@ def call_vcs_summary_hook(workdir: str) -> tuple[str, bool, str, str] | None:
 
 
 def git_summary(workdir: str) -> tuple[str, bool, str, str, str]:
-    """Return `(branch_badge, is_dirty, detail, pr_url, worktree_root)` using custom VCS hook or single-fork Git status."""
+    """Return `(branch_badge, is_dirty, detail, pr_url, worktree_root)` using
+    custom VCS hook or single-fork Git status.
+    """
     if not workdir or not os.path.isdir(workdir):
         return ("-", False, "not a repository", "", "")
     custom_vcs = call_vcs_summary_hook(workdir)

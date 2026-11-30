@@ -1,17 +1,17 @@
 ;; extends
 
-;; Reset any root variable expression (e.g. aws_s3_bucket in aws_s3_bucket.lake.arn)
+;; Reset any root variable expression (such as aws_s3_bucket in aws_s3_bucket.lake.arn)
 ;; to @variable (calm Base0 Grey #839496), fixing the upstream HCL query leak
 (variable_expr
   (identifier) @variable)
 
-;; Map reserved Terraform scope accessors (var, local, terraform, data, module, self, etc.)
+;; Map reserved Terraform scope accessors (var, local, terraform, data, module, self, and more)
 ;; to @keyword (Solarized Green #859900) matching their block declaration counterparts
 ((variable_expr
    (identifier) @keyword)
  (#any-of? @keyword "data" "var" "local" "module" "output" "path" "terraform" "count" "each" "self"))
 
-;; Map primitive types (string, number, bool, etc.) to @type.builtin (Solarized Base1 #93A1A1)
+;; Map primitive types (string, number, bool, and more) to @type.builtin (Solarized Base1 #93A1A1)
 ((variable_expr
    (identifier) @type.builtin)
  (#any-of? @type.builtin "bool" "string" "number" "object" "tuple" "list" "map" "set" "any"))
@@ -43,7 +43,7 @@
   (identifier) @function.call
   (#set! "priority" 105))
 
-;; Top-level Terraform 1.5+ / 1.8+ declarative refactoring & assertion blocks -> @keyword (Solarized Green #859900)
+;; Top-level Terraform 1.5+ and 1.8+ declarative refactoring and assertion blocks map to @keyword (Solarized Green #859900)
 ((block
    (identifier) @keyword)
  (#any-of? @keyword "check" "import" "moved" "removed"))

@@ -21,7 +21,9 @@ def ide_rules_path() -> str:
 
 
 def ide_rules_with_fn(fn_name: str) -> str:
-    """Return the rules file path if readable and mentioning `fn_name`, else empty."""
+    """Return the rules file path if readable and mentioning `fn_name`, else
+    empty.
+    """
     rules = ide_rules_path()
     try:
         with open(rules, "r", encoding="utf-8") as fh:
@@ -60,7 +62,9 @@ def call_ide_hook(fn_name: str, *args: str, timeout: float = 1.0) -> str:
 
 
 def scandir_child_dirs(parent: str, cache: dict[str, set[str]]) -> set[str]:
-    """List immediate subdirectory names of `parent` once via `os.scandir`, caching results."""
+    """List immediate subdirectory names of `parent` once via `os.scandir`,
+    caching results.
+    """
     if parent in cache:
         return cache[parent]
     live: set[str] = set()
@@ -82,7 +86,9 @@ def collect_configured_workspace_roots(
     parent_cache: dict[str, set[str]] | None = None,
     include_hook: bool = True,
 ) -> tuple[list[str], set[str], dict[str, set[str]]]:
-    """Collect live external workspace directories from `ide_workspace_dirs` and `$IDE_WORKSPACE_DIRS`."""
+    """Collect live external workspace directories from `ide_workspace_dirs` and
+    `$IDE_WORKSPACE_DIRS`.
+    """
     cache = parent_cache if parent_cache is not None else {}
     raw_candidates: list[str] = []
     if include_hook:
@@ -116,7 +122,9 @@ def collect_configured_workspace_roots(
 
 
 def resolve_workspace_target(raw_target: str) -> str:
-    """Resolve workspace shorthand or mount root via `ide_resolve_workspace` or configured roots."""
+    """Resolve workspace shorthand or mount root via `ide_resolve_workspace` or
+    configured roots.
+    """
     if not raw_target or raw_target in (".", "..") or raw_target.startswith(("./", "../")):
         return ""
     hook_resolved = call_ide_hook("ide_resolve_workspace", raw_target, timeout=1.0)
@@ -158,7 +166,9 @@ def resolve_custom_session_name(target_dir: str) -> str:
 
 
 def sanitize_session_name(raw: str) -> str:
-    """Derive a clean tmux session name from `ide_session_name` or directory basename."""
+    """Derive a clean tmux session name from `ide_session_name` or directory
+    basename.
+    """
     custom = resolve_custom_session_name(raw)
     if custom:
         return sanitize_name_token(custom)
@@ -175,7 +185,9 @@ def default_workspace_parent() -> str:
 
 
 def has_create_workspace_hook() -> bool:
-    """Return True when `links.sh` declares an `ide_create_workspace` shell function."""
+    """Return True when `links.sh` declares an `ide_create_workspace` shell
+    function.
+    """
     rules = ide_rules_path()
     try:
         with open(rules, "r", encoding="utf-8") as fh:
@@ -203,7 +215,9 @@ def create_workspace_directory(
     timeout: float | None = None,
     interactive_tty: bool | None = None,
 ) -> tuple[str, str]:
-    """Create a workspace directory via `ide_create_workspace` hook or `mkdir` under `$IDE_WORKSPACE_PARENT`."""
+    """Create a workspace directory via `ide_create_workspace` hook or `mkdir`
+    under `$IDE_WORKSPACE_PARENT`.
+    """
     clean = raw_name.strip()
     if not clean or clean in (".", "..", "/", "~"):
         return ("", "Invalid workspace name.")

@@ -6488,6 +6488,7 @@ try:
         )
     os.chmod(unzoom_fzf_bin, 0o755)
     uz_left = tmux_out("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "ai-sw-uz-1", "-n", "sessions", "-x", "110", "-y", "34", "sleep 60").strip()
+    tmux("resize-window", "-t", "=ai-sw-uz-1:", "-x", "110", "-y", "34", check=True)
     tmux("split-window", "-h", "-d", "-t", uz_left, "-l", "63", "sleep 60", check=True)
     run_cmd(
         [ide_bin, "switch"],

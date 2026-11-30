@@ -1,4 +1,6 @@
-"""Deterministic AI lifecycle state machine, notifications, and urgency-tier fleet classifier."""
+"""Deterministic AI lifecycle state machine, notifications, and urgency-tier
+fleet classifier.
+"""
 
 from __future__ import annotations
 
@@ -42,7 +44,9 @@ _HOOK_NOTIF_TYPE_RE = re.compile(r'"(?:notification_type|type)"\s*:\s*"([^"\\]+)
 
 
 def map_raw_ai_state_badge(raw_state: str, raw_attn: str) -> str:
-    """Map raw `@ide_ai_state` and `@ide_ai_attn` values to the canonical fleet badge."""
+    """Map raw `@ide_ai_state` and `@ide_ai_attn` values to the canonical fleet
+    badge.
+    """
     st = raw_state.strip().lower()
     attn = raw_attn.strip()
     if st == "approval" or (attn == "1" and st != "done"):
@@ -75,7 +79,9 @@ def build_ai_state_option_cmds(
     state_ts: str = "",
     msg: str = "",
 ) -> list[str]:
-    """Build chained tmux `set-option` arguments for the 5 `@ide_ai_*` lifecycle options."""
+    """Build chained tmux `set-option` arguments for the 5 `@ide_ai_*` lifecycle
+    options.
+    """
     target = f"={sess}:"
     return [
         "set-option", "-q", "-t", target, "@ide_ai_state", state,
@@ -130,7 +136,9 @@ _PANE_FMT_FIELDS = (
 
 
 def parse_ide_session_cols(cols: list[str]) -> dict[str, str] | None:
-    """Parse 19 `_SESSION_FMT_FIELDS` columns into an IDE session dict, or `None` if non-IDE."""
+    """Parse 19 `_SESSION_FMT_FIELDS` columns into an IDE session dict, or
+    `None` if non-IDE.
+    """
     padded = (cols + [""] * 19)[:19]
     (
         sess_name,
@@ -179,7 +187,9 @@ def parse_ide_session_cols(cols: list[str]) -> dict[str, str] | None:
 
 
 def list_ide_sessions_with_server_status() -> tuple[list[dict[str, str]], bool]:
-    """Query tmux `list-sessions` once and return `(ide_session_dicts, server_is_up)`."""
+    """Query tmux `list-sessions` once and return
+    `(ide_session_dicts, server_is_up)`.
+    """
     res = run_tmux("list-sessions", "-F", TMUX_SEP.join(_SESSION_FMT_FIELDS))
     if res.returncode != 0:
         return ([], False)
@@ -194,7 +204,9 @@ def list_ide_sessions_with_server_status() -> tuple[list[dict[str, str]], bool]:
 
 
 def query_fleet_snapshot() -> tuple[list[dict[str, str]], list[list[str]], bool]:
-    """Query `list-sessions` and `list-panes -a` in a single tmux IPC round-trip."""
+    """Query `list-sessions` and `list-panes -a` in a single tmux IPC
+    round-trip.
+    """
     res = run_tmux(
         "list-sessions",
         "-F",
@@ -241,7 +253,9 @@ def _parse_attn_ts(raw_ts: str, fallback: float) -> float:
 
 
 def format_elapsed_age(state_ts: float, now: float | None = None) -> str:
-    """Format elapsed duration since `state_ts` as a compact `Xs`, `Xm`, `Xh`, or `Xd` token."""
+    """Format elapsed duration since `state_ts` as a compact `Xs`, `Xm`, `Xh`,
+    or `Xd` token.
+    """
     if state_ts <= 0:
         return ""
     cur = time.time() if now is None else now
@@ -256,7 +270,9 @@ def format_elapsed_age(state_ts: float, now: float | None = None) -> str:
 
 
 def format_attn_summary(fleet: list[dict[str, object]]) -> str:
-    """Format `@ide_attn_summary` (`<oldest>` or `<oldest> +<N>`) prioritizing `ATTN` ahead of `DONE`."""
+    """Format `@ide_attn_summary` (`<oldest>` or `<oldest> +<N>`) prioritizing
+    `ATTN` ahead of `DONE`.
+    """
     attn_items = sorted(
         (
             (0 if str(e["state"]) == "ATTN" else 1, float(e["attn_ts"]), str(e["sess"]))
@@ -281,7 +297,9 @@ def classify_ide_fleet(
     focused_sessions: set[str] | None = None,
     precomputed_git: dict[str, tuple[str, bool, str, str, str]] | None = None,
 ) -> list[dict[str, object]]:
-    """Classify and sort all active IDE sessions across the 5-tier urgency hierarchy."""
+    """Classify and sort all active IDE sessions across the 5-tier urgency
+    hierarchy.
+    """
     if raw_sessions is None:
         raw_sessions, snap_panes, _ = query_fleet_snapshot()
         if panes_rows is None:
@@ -641,7 +659,9 @@ def classify_ide_fleet(
 
 
 def populate_fleet_git(fleet: list[dict[str, object]]) -> None:
-    """Populate `git_*`, `worktree_root`, and `worktree_peers` in place across `fleet` in parallel."""
+    """Populate `git_*`, `worktree_root`, and `worktree_peers` in place across
+    `fleet` in parallel.
+    """
     if not fleet:
         return
     from ide_lib.git_info import git_summary
@@ -683,7 +703,9 @@ def populate_fleet_git(fleet: list[dict[str, object]]) -> None:
 
 
 def refresh_fleet_topbar(notify_switchers: bool = False) -> int:
-    """Recompute and publish `@ide_fleet_count`, `@ide_fleet_active`, and `@ide_attn_summary`."""
+    """Recompute and publish `@ide_fleet_count`, `@ide_fleet_active`, and
+    `@ide_attn_summary`.
+    """
     sw_fzf_candidates: list[str] = []
     sw_label_targets: list[tuple[str, str, str]] = []
     if notify_switchers:
@@ -779,7 +801,9 @@ def refresh_fleet_topbar(notify_switchers: bool = False) -> int:
 
 
 def inspect_session_ai_view(sess: str, need_focus: bool = True) -> dict[str, object]:
-    """Snapshot AI visibility, focus, and `@ide_ai_*` state for `sess` in a single tmux query."""
+    """Snapshot AI visibility, focus, and `@ide_ai_*` state for `sess` in a
+    single tmux query.
+    """
     empty_view: dict[str, object] = {
         "exists": False,
         "is_ide": False,
@@ -1234,7 +1258,9 @@ def set_agent_state(
     message: str = "",
     json_args: list[str] | None = None,
 ) -> int:
-    """Transition deterministic AI lifecycle state (`running`, `approval`, `quota`, `done`, `idle`)."""
+    """Transition deterministic AI lifecycle state (`running`, `approval`,
+    `quota`, `done`, `idle`).
+    """
     stdin_raw = _drain_hook_stdin()
     state = raw_state.strip().lower()
     if state not in ("running", "approval", "quota", "done", "idle"):
@@ -1341,7 +1367,9 @@ def ack_ai_session(
     refresh_always: bool = True,
     entering_ai: bool = False,
 ) -> int:
-    """Acknowledge AI attention on one or more sessions (`done` -> `idle`, `approval` muted)."""
+    """Acknowledge AI attention on one or more sessions (`done` -> `idle`,
+    `approval` muted).
+    """
     raw_list = [targets] if isinstance(targets, str) else list(targets)
     cleaned_targets = [t for t in raw_list if t]
     resolved_sessions: list[str] = []
@@ -1432,7 +1460,9 @@ def ack_ai_session(
 
 
 def open_session_pr(target_arg: str) -> int:
-    """Open the cached or `.git/config` PR/MR URL for `target_arg` in browser or OSC 52."""
+    """Open the cached or `.git/config` PR/MR URL for `target_arg` in browser or
+    OSC 52.
+    """
     if target_arg:
         sess = resolve_target_session(target_arg)
     elif os.environ.get("TMUX"):

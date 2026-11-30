@@ -4,7 +4,7 @@
 ; Solarized Dark TrueColor Overrides for GNU Make (Exact 1:1 Parity with Bat)
 ; =============================================================================
 
-; 1. Special Built-in Targets (.PHONY, .DELETE_ON_ERROR, .ONESHELL, .SILENT, etc.)
+; 1. Special Built-in Targets (.PHONY, .DELETE_ON_ERROR, .ONESHELL, .SILENT, and more)
 ; Highlighted in Solarized Green (@keyword #859900)
 (rule
   (targets

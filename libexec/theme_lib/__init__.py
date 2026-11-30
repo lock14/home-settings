@@ -1,4 +1,6 @@
-"""Unified multi-theme palette, config generation, sync, and live-reload package."""
+"""Unified multi-theme palette, config generation, sync, and live-reload
+package.
+"""
 
 from __future__ import annotations
 
