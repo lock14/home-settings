@@ -111,8 +111,8 @@ Each guide below focuses on one stage of working with `home-settings`:
   (`./setup.sh --uninstall`) to remove managed symlinks, fonts, and binaries.
 - **Colors look washed out or flat over SSH**: Confirm your local terminal advertises TrueColor (`COLORTERM=truecolor`)
   and forwards it over SSH, or switch to a supported terminal such as Ghostty.
-- **Terminal shortcuts feel unfamiliar in a workspace**: `Ctrl` shortcuts stay inside whichever app is focused, while
-  `Alt` shortcuts control `ide` panes and workspaces so nothing hijacks normal shell typing.
+- **Terminal shortcuts feel unfamiliar in a workspace**: `Ctrl` shortcuts stay inside the focused app, while `Alt`
+  shortcuts control `ide` panes and workspaces so nothing hijacks normal shell typing.
 
 ## Contributing and architecture
 

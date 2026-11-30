@@ -62,7 +62,7 @@ done < <(list_managed_top_dotfiles "$DOTFILES_DIR")
 # 2. Discover and link directory-based dotfiles (.dir-colors)
 link_glob_files "$DOTFILES_DIR/.dir-colors" '*' "$HOME/.dir-colors"
 
-# 3. Discover and link .config subtrees (including nvim, shell, ghostty, btop, etc.)
+# 3. Discover and link .config subtrees (nvim, shell, ghostty, btop, and more)
 if [ -d "$DOTFILES_DIR/.config" ]; then
     [ "$DRY_RUN" = true ] || mkdir -p "$XDG_CONFIG"
     for item in "$DOTFILES_DIR/.config"/*; do

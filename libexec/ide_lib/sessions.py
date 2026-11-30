@@ -1,4 +1,6 @@
-"""Tabular and JSON fleet listings, FIFO attention jump, workspace launcher, and `switch` entrypoint."""
+"""Tabular and JSON fleet listings, FIFO attention jump, workspace launcher, and
+`switch` entrypoint.
+"""
 
 from __future__ import annotations
 
@@ -130,7 +132,9 @@ def _notify_tmux_or_stdout(msg: str, client_name: str = "", sess: str = "") -> N
 
 
 def next_attention(target_arg: str) -> int:
-    """Jump to the oldest IDE session awaiting AI attention (`ATTN` ahead of `DONE` in FIFO order)."""
+    """Jump to the oldest IDE session awaiting AI attention (`ATTN` ahead of
+    `DONE` in FIFO order).
+    """
     sw_sess = caller_switcher_session(target_arg)
     sw_client = ""
     sw_res_file = ""
@@ -177,7 +181,9 @@ def next_attention(target_arg: str) -> int:
 
 
 def list_ide_fleet(plain: bool = False, json_output: bool = False) -> int:
-    """Print active IDE sessions in urgency order (plain names, JSON array, or aligned status table)."""
+    """Print active IDE sessions in urgency order (plain names, JSON array, or
+    aligned status table).
+    """
     cur_sess = current_ide_session()
     if plain:
         fleet_plain = classify_ide_fleet(include_git=False, cur_sess=cur_sess)
@@ -334,7 +340,9 @@ def build_sessions_lines(cur_sess: str = "") -> list[str]:
 
 
 def _collect_launcher_dirs() -> list[str]:
-    """Collect candidate workspace directories ranked by `zoxide` frecency, hooks, and `$HOME`."""
+    """Collect candidate workspace directories ranked by `zoxide` frecency,
+    hooks, and `$HOME`.
+    """
     dirs: list[str] = []
     seen: set[str] = set()
     parent_cache: dict[str, set[str]] = {}
@@ -460,7 +468,9 @@ def _format_new_picker_footer(
     allow_flip_new: bool = True,
     sep: str = " · ",
 ) -> str:
-    """Pack bottom `--border-label` hints for `Open IDE >` within `cols`, honoring `allow_flip_new`."""
+    """Pack bottom `--border-label` hints for `Open IDE >` within `cols`,
+    honoring `allow_flip_new`.
+    """
     return format_dir_picker_footer(
         cols,
         back_to_sessions=back_to_sessions,
@@ -479,7 +489,9 @@ def _pick_workspace_directory(
     cur_sess: str = "",
     allow_flip_new: bool = False,
 ) -> str:
-    """Run `fzf` existing-directory picker using unit-separator (`\\x1f`) framing."""
+    r"""Run `fzf` existing-directory picker using unit-separator (`\x1f`)
+    framing.
+    """
     dirs = _collect_launcher_dirs()
     if not dirs and not allow_flip_new:
         return ""
@@ -620,7 +632,9 @@ def _enter_switcher_new_mode(
     title: str = "New Workspace",
     hint: str = "(Alt+o: open · Esc: back)",
 ) -> None:
-    """Undock `sw_sess` and zoom its left pane into full-width modal mode with contextual hint."""
+    """Undock `sw_sess` and zoom its left pane into full-width modal mode with
+    contextual hint.
+    """
     undock_switcher_session(sw_sess)
     run_tmux(
         "set-option", "-q", "-t", f"={sw_sess}:", "@ide_sw_mode", "new",
@@ -654,7 +668,9 @@ def _run_launcher_modal_flow(
     initial_query: str = "",
     sw_sess: str = "",
 ) -> tuple[str, str, str, str] | None:
-    """Coordinate interactive `New Workspace` (`Alt+n`) and `Open Directory` (`Alt+o`) mode flipping."""
+    """Coordinate interactive `New Workspace` (`Alt+n`) and `Open Directory`
+    (`Alt+o`) mode flipping.
+    """
     from ide_lib.launcher import run_create_workspace_dialog
 
     mode = start_mode
@@ -731,7 +747,9 @@ def run_new_workspace_command(
     had_env_ai_cli: bool = False,
     detach_only: bool = False,
 ) -> int:
-    """Create a new workspace (`ide new [NAME]` or `Alt+n`) via hook or `mkdir` and launch IDE."""
+    """Create a new workspace (`ide new [NAME]` or `Alt+n`) via hook or `mkdir`
+    and launch IDE.
+    """
     origin_sess, cur_sess = _resolve_popup_origin_session()
     eff_origin = origin_sess or cur_sess
 
@@ -816,7 +834,9 @@ def run_open_dir_picker(
     had_env_ai_cli: bool = False,
     detach_only: bool = False,
 ) -> int:
-    """Open interactive `fzf` existing-directory picker (`ide dir [QUERY]` or `Alt+o`)."""
+    """Open interactive `fzf` existing-directory picker (`ide dir [QUERY]` or
+    `Alt+o`).
+    """
     origin_sess, cur_sess = _resolve_popup_origin_session()
     eff_origin = origin_sess or cur_sess
     fzf_bin = resolve_mise_tool_bin("fzf", env_override="IDE_FZF_BIN")
@@ -891,7 +911,9 @@ run_new_workspace_picker = run_open_dir_picker
 
 
 def run_agent_command(cli_arg: str, sess_arg: str, ide_self: str) -> int:
-    """Switch or restart an IDE session's AI Agent CLI (`ide agent [<CLI>|restart] [SESSION]`)."""
+    """Switch or restart an IDE session's AI Agent CLI
+    (`ide agent [<CLI>|restart] [SESSION]`).
+    """
     from ide_lib.launcher import run_agent_picker_dialog
     from ide_lib.layout import switch_or_restart_session_agent
 
@@ -941,7 +963,9 @@ def run_sessions_picker(
     ai_cli_from_flag: bool = False,
     detach_only: bool = False,
 ) -> int:
-    """Open interactive `fzf` multi-session workspace switcher (`ide -s` or `ide switch`)."""
+    """Open interactive `fzf` multi-session workspace switcher (`ide -s` or
+    `ide switch`).
+    """
     forward_ai = had_env_ai_cli or ai_cli_from_flag
     fzf_bin = resolve_mise_tool_bin("fzf", env_override="IDE_FZF_BIN")
     sw_sess = os.environ.get("IDE_SWITCHER_SESSION", "").strip()

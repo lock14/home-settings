@@ -1,4 +1,6 @@
-"""Mise-aware Neovim RPC helpers, stale-CWD self-healing, and Editor/AI launch commands."""
+"""Mise-aware Neovim RPC helpers, stale-CWD self-healing, and Editor/AI launch
+commands.
+"""
 
 from __future__ import annotations
 
@@ -196,7 +198,9 @@ def _nvim_socket_rpc(
     params: list[str],
     timeout: float = 5.0,
 ) -> tuple[str, object]:
-    """Invoke `method(params)` directly over `AF_UNIX` MsgPack-RPC without spawning `nvim`."""
+    """Invoke `method(params)` directly over `AF_UNIX` MsgPack-RPC without
+    spawning `nvim`.
+    """
     nparams = len(params)
     param_hdr = bytes([0x90 | nparams]) if nparams <= 15 else struct.pack(">BH", 0xDC, nparams)
     req = (
@@ -248,7 +252,9 @@ def _is_mise_shim_path(bin_path: str) -> bool:
 
 
 def resolve_nvim_bin() -> str | None:
-    """Resolve direct Neovim binary path, bypassing Mise shim overhead when installed under `mise`."""
+    """Resolve direct Neovim binary path, bypassing Mise shim overhead when
+    installed under `mise`.
+    """
     cand = resolve_mise_tool_bin("nvim", install_dir_name="neovim")
     if cand and not _is_mise_shim_path(cand):
         return cand
@@ -280,7 +286,9 @@ def resolve_nvim_bin() -> str | None:
 
 
 def resolve_ai_cmd(cli: str) -> str | None:
-    """Resolve shell-quoted AI CLI command string, falling back across `agy`, `claude`, `codex`."""
+    """Resolve shell-quoted AI CLI command string, falling back across `agy`,
+    `claude`, `codex`.
+    """
     if cli == "claude":
         found = which_executable("claude")
         if found:
@@ -317,7 +325,9 @@ def _nvim_rpc_env() -> dict[str, str]:
 
 
 def nvim_remote_expr(sock: str, expr: str) -> str:
-    """Evaluate `expr` on a live Neovim server socket via `AF_UNIX` MsgPack-RPC (with CLI fallback)."""
+    """Evaluate `expr` on a live Neovim server socket via `AF_UNIX` MsgPack-RPC
+    (with CLI fallback).
+    """
     nvim_bin = resolve_nvim_bin()
     if not sock or not is_socket_path(sock) or not nvim_bin:
         return ""
@@ -342,7 +352,9 @@ def nvim_remote_expr(sock: str, expr: str) -> str:
 
 
 def nvim_remote_send(sock: str, keys: str) -> bool:
-    """Send `keys` to a live Neovim server socket via `AF_UNIX` MsgPack-RPC (with CLI fallback)."""
+    """Send `keys` to a live Neovim server socket via `AF_UNIX` MsgPack-RPC
+    (with CLI fallback).
+    """
     nvim_bin = resolve_nvim_bin()
     if not sock or not is_socket_path(sock) or not nvim_bin:
         return False
@@ -396,7 +408,9 @@ def _nvim_recover_cwd_ex(fallback_dir: str = "") -> str:
 
 
 def nvim_recover_and_checktime(sock: str, fallback_dir: str = "", extra_ex: str = "") -> None:
-    """Heal any stale Neovim server working directory over RPC and trigger `checktime`."""
+    """Heal any stale Neovim server working directory over RPC and trigger
+    `checktime`.
+    """
     steps = [_nvim_recover_cwd_ex(fallback_dir), '"silent! checktime"']
     if extra_ex:
         steps.append(f'"{extra_ex}"')
@@ -407,7 +421,9 @@ _REFRESH_IMAGES_EXPR = 'luaeval("(_G.refresh_home_settings_images and _G.refresh
 
 
 def refresh_session_editor_on_ai_done(sess: str, workdir: str = "", sock: str = "") -> bool:
-    """Refresh Editor buffers and explorer state over fast RPC when an AI turn completes (`done`)."""
+    """Refresh Editor buffers and explorer state over fast RPC when an AI turn
+    completes (`done`).
+    """
     if os.environ.get("IDE_SKIP_CHECKTIME") == "1":
         return False
     eff_sock = sock or (get_ide_var(sess, "@ide_socket", "NVIM_IDE_SOCKET") if sess else "")
@@ -423,7 +439,9 @@ def refresh_session_editor_on_ai_done(sess: str, workdir: str = "", sock: str = 
 
 
 def refresh_target_session_images(target_arg: str = "") -> int:
-    """Trigger capability-gated `refresh_home_settings_images()` on `target_arg`'s Editor socket."""
+    """Trigger capability-gated `refresh_home_settings_images()` on
+    `target_arg`'s Editor socket.
+    """
     sess = resolve_target_session(target_arg)
     if not sess or not session_exists(sess):
         return 0
@@ -440,7 +458,9 @@ def refresh_target_session_images(target_arg: str = "") -> int:
 
 
 def nvim_remote_file(sock: str, filepath: str, line: str = "", fallback_dir: str = "") -> None:
-    """Open `filepath` (at optional `line`) in Neovim over RPC, recording a single `m'` jump mark."""
+    """Open `filepath` (at optional `line`) in Neovim over RPC, recording a
+    single `m'` jump mark.
+    """
     escaped = filepath.replace("'", "''")
     fb_dir = fallback_dir
     if not fb_dir and filepath.startswith("/"):
@@ -467,7 +487,9 @@ def nvim_remote_file(sock: str, filepath: str, line: str = "", fallback_dir: str
 
 
 def nvim_modified_buf_count(sock: str) -> int:
-    """Return the number of non-empty modified file buffers open in the Neovim server at `sock`."""
+    """Return the number of non-empty modified file buffers open in the Neovim
+    server at `sock`.
+    """
     if not sock or not is_socket_path(sock) or not resolve_nvim_bin():
         return 0
     mod_expr = (
@@ -480,7 +502,9 @@ def nvim_modified_buf_count(sock: str) -> int:
 
 
 def send_editor_launch_keys(pane_id: str, sock: str, initial_file: str = "") -> None:
-    """Send leading-space `nvim --listen <sock>` (or `vim` fallback) launch command to `pane_id`."""
+    """Send leading-space `nvim --listen <sock>` (or `vim` fallback) launch
+    command to `pane_id`.
+    """
     nvim_bin = resolve_nvim_bin()
     if nvim_bin:
         if sock:
@@ -509,7 +533,9 @@ def send_editor_launch_keys(pane_id: str, sock: str, initial_file: str = "") -> 
 
 
 def bind_nvim_server_socket(cand_sock: str, target_sock: str, sess: str = "") -> bool:
-    """Bind `target_sock` onto the running Neovim server at `cand_sock` via `serverstart()`."""
+    """Bind `target_sock` onto the running Neovim server at `cand_sock` via
+    `serverstart()`.
+    """
     if not cand_sock or not target_sock or not resolve_nvim_bin():
         return False
     if is_live_socket(target_sock):
@@ -560,7 +586,9 @@ def heal_editor_nvim_socket(
     sess: str = "",
     pane_pid_hint: str = "",
 ) -> bool:
-    """Ensure `@ide_socket` (`sock`) is bound if Neovim is already running inside `editor_pane`."""
+    """Ensure `@ide_socket` (`sock`) is bound if Neovim is already running
+    inside `editor_pane`.
+    """
     if not sock:
         return False
     if is_live_socket(sock):
@@ -583,7 +611,9 @@ def heal_editor_nvim_socket(
 
 
 def ensure_session_editor_socket(sess: str, sock: str = "", editor_pane: str = "") -> str:
-    """Return `sess`'s `@ide_socket`, self-healing it over RPC if Editor Neovim is running."""
+    """Return `sess`'s `@ide_socket`, self-healing it over RPC if Editor Neovim
+    is running.
+    """
     if not sess:
         return sock
     if not sock:
@@ -600,7 +630,9 @@ def ensure_session_editor_socket(sess: str, sock: str = "", editor_pane: str = "
 
 
 def heal_target_session_socket(target_arg: str = "") -> int:
-    """Heal `@ide_socket` for `target_arg` (or the caller's IDE session) without changing focus."""
+    """Heal `@ide_socket` for `target_arg` (or the caller's IDE session) without
+    changing focus.
+    """
     sess = resolve_target_session(target_arg)
     if not sess or not session_exists(sess):
         return 1
@@ -609,7 +641,9 @@ def heal_target_session_socket(target_arg: str = "") -> int:
 
 
 def wait_for_editor_socket(sess: str, sock: str = "", timeout_s: float = 3.0) -> str:
-    """Return `sess`'s live `@ide_socket`, awaiting freshly launched `nvim --listen` when starting up."""
+    """Return `sess`'s live `@ide_socket`, awaiting freshly launched
+    `nvim --listen` when starting up.
+    """
     if sock and is_live_socket(sock):
         return sock
     if not sess or not resolve_nvim_bin():
@@ -639,7 +673,9 @@ def ensure_editor_nvim_running(
     sess: str = "",
     pane_pid_hint: str = "",
 ) -> bool:
-    """Heal `@ide_socket` on a running Editor Neovim, or relaunch if exited back to a shell."""
+    """Heal `@ide_socket` on a running Editor Neovim, or relaunch if exited back
+    to a shell.
+    """
     if not editor_pane or not sock:
         return False
     if is_live_socket(sock):

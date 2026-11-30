@@ -6,14 +6,14 @@
 ; Map import keyword to @keyword.import (Solarized Violet #6c71c4)
 "import" @keyword.import
 
-; Module declarations (e.g. package main) are Solarized Violet (@module #6c71c4)
+; Module declarations (such as package main) are Solarized Violet (@module #6c71c4)
 (package_clause
   (package_identifier) @module)
 
 ; Blank identifier _ is a sentinel / anonymous identifier (Solarized Magenta #d33682)
 (blank_identifier) @constant.builtin
 
-; Package qualifiers in qualified types (e.g. context.Context, time.Duration, sync.RWMutex)
+; Package qualifiers in qualified types (such as context.Context, time.Duration, sync.RWMutex)
 ; remain calm in neutral Base0 grey (@variable) matching function body qualifiers (fmt.Sprintf).
 (qualified_type
   package: (package_identifier) @variable)

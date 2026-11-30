@@ -1,4 +1,6 @@
-"""Live ANSI session preview renderer, `fzf` wrap-width model, and `--follow` streamer."""
+"""Live ANSI session preview renderer, `fzf` wrap-width model, and `--follow`
+streamer.
+"""
 
 from __future__ import annotations
 
@@ -120,7 +122,9 @@ _format_fleet_sessions_lines = format_fleet_sessions_lines
 
 
 class _PreviewCache:
-    """Mutable VCS and dirty-buffer state cached across fast streaming preview ticks."""
+    """Mutable VCS and dirty-buffer state cached across fast streaming preview
+    ticks.
+    """
 
     def __init__(self) -> None:
         self.workdir: str = ""
@@ -136,7 +140,9 @@ class _PreviewCache:
 
 
 def _expanded_cell_widths(text: str, tabstop: int = 8) -> list[int]:
-    """Expand tabs and strip ANSI escapes, returning per-glyph display cell widths."""
+    """Expand tabs and strip ANSI escapes, returning per-glyph display cell
+    widths.
+    """
     clean = _ANSI_ESC_RE.sub("", text)
     if not clean:
         return []
@@ -181,12 +187,16 @@ def _expanded_cell_widths(text: str, tabstop: int = 8) -> list[int]:
 
 
 def _ansi_visible_width(text: str, tabstop: int = 8) -> int:
-    """Return terminal display column width after stripping ANSI escapes and expanding tabs."""
+    """Return terminal display column width after stripping ANSI escapes and
+    expanding tabs.
+    """
     return sum(_expanded_cell_widths(text, tabstop=tabstop))
 
 
 def _resolve_fzf_wrap_config() -> tuple[int, int]:
-    """Resolve `(wrap_sign_width, tabstop)` from `FZF_DEFAULT_OPTS_FILE` and `FZF_DEFAULT_OPTS`."""
+    """Resolve `(wrap_sign_width, tabstop)` from `FZF_DEFAULT_OPTS_FILE` and
+    `FZF_DEFAULT_OPTS`.
+    """
     wrap_sign = "↳ "
     preview_wrap_sign: str | None = None
     tabstop = 8
@@ -249,7 +259,9 @@ def _wrapped_preview_rows(
     wrap_sign_w: int | None = None,
     tabstop: int | None = None,
 ) -> int:
-    """Return visual row count of `text` inside a wrapped `fzf` preview box of width `cols`."""
+    """Return visual row count of `text` inside a wrapped `fzf` preview box of
+    width `cols`.
+    """
     if cols <= 0:
         return 1
     if wrap_sign_w is None or tabstop is None:
@@ -279,7 +291,9 @@ def _wrapped_preview_rows(
 
 
 def _carry_sgr_prefix(lines: list[str]) -> str:
-    """Return active SGR sequence remaining open at the end of `lines` (`''` when reset)."""
+    """Return active SGR sequence remaining open at the end of `lines` (`''`
+    when reset).
+    """
     fg = ""
     bg = ""
     ul_c = ""
@@ -405,7 +419,9 @@ def _select_preview_tail(
     preview_cols: int,
     wrap_sign_w_override: int | None = None,
 ) -> list[str]:
-    """Select the bottommost non-blank viewport lines fitting inside `preview_lines`."""
+    """Select the bottommost non-blank viewport lines fitting inside
+    `preview_lines`.
+    """
     cap_lines = list(raw_lines)
     while cap_lines and not _ANSI_ESC_RE.sub("", cap_lines[-1]).strip():
         cap_lines.pop()
@@ -441,7 +457,8 @@ def _select_preview_tail(
 
 
 def _resolve_preview_interval(override: float | None = None) -> float:
-    """Resolve streaming refresh interval in seconds, clamped to `[0.02, 5.0]`."""
+    """Resolve streaming refresh interval in seconds, clamped to `[0.02, 5.0]`.
+    """
     raw_val: float | None = override
     if raw_val is None:
         env_s = os.environ.get("IDE_PREVIEW_INTERVAL", "").strip()
@@ -501,7 +518,9 @@ def _build_session_preview_frame(
     vcs_interval: float = 1.6,
     header_only: bool = False,
 ) -> tuple[str, bool]:
-    """Render a single ANSI preview frame `(frame_text, should_terminate)` for `sess`."""
+    """Render a single ANSI preview frame `(frame_text, should_terminate)` for
+    `sess`.
+    """
     raw_sessions, pane_rows, server_up = query_fleet_snapshot()
     if not server_up:
         return ("Session is no longer active.", True)
@@ -641,7 +660,9 @@ def _build_session_preview_frame(
 
 
 def _silence_broken_stdout() -> None:
-    """Redirect broken stdout descriptor to `/dev/null` so interpreter shutdown stays silent."""
+    """Redirect broken stdout descriptor to `/dev/null` so interpreter shutdown
+    stays silent.
+    """
     try:
         devnull_fd = os.open(os.devnull, os.O_WRONLY)
         try:
@@ -653,7 +674,9 @@ def _silence_broken_stdout() -> None:
 
 
 def _write_stdout_frame(payload: str, out_fd: int | None) -> None:
-    """Write `payload` atomically to `out_fd` when available, falling back to `sys.stdout`."""
+    """Write `payload` atomically to `out_fd` when available, falling back to
+    `sys.stdout`.
+    """
     if out_fd is None:
         sys.stdout.write(payload)
         sys.stdout.flush()
@@ -670,7 +693,9 @@ def _write_stdout_frame(payload: str, out_fd: int | None) -> None:
 
 
 class PipeHangupWatcher:
-    """Cross-platform (`kqueue` on BSD/macOS, `poll` on Linux/POSIX) write-end hangup detector."""
+    """Cross-platform (`kqueue` on BSD/macOS, `poll` on Linux/POSIX) write-end
+    hangup detector.
+    """
 
     __slots__ = ("_kq", "_poller", "_sel", "closed")
 
@@ -764,7 +789,9 @@ class PipeHangupWatcher:
         return False
 
     def wait_closed(self, timeout_s: float) -> bool:
-        """Wait up to `timeout_s` seconds, returning True immediately if the read end closes."""
+        """Wait up to `timeout_s` seconds, returning True immediately if the
+        read end closes.
+        """
         if self.closed:
             return True
         if timeout_s <= 0:
@@ -817,7 +844,9 @@ def write_slot_tty_viewport(
     esc: dict[str, str],
     last_payload: str = "",
 ) -> str:
-    """Capture `preview_pane` and write a deduplicated ANSI frame directly into `slot_tty`."""
+    """Capture `preview_pane` and write a deduplicated ANSI frame directly into
+    `slot_tty`.
+    """
     if not slot_tty or slot_w <= 0 or slot_h <= 0:
         return last_payload
     c_rst = esc["RESET"]
@@ -864,7 +893,9 @@ def sync_switcher_slot_preview(
     esc: dict[str, str] | None = None,
     last_slot_payload: str = "",
 ) -> tuple[bool, str]:
-    """Sync `@ide_sw_selected_sess` / `@ide_sw_label` and stream read-only ANSI viewport to `slot_pane` when undocked."""
+    """Sync `@ide_sw_selected_sess` / `@ide_sw_label` and stream read-only ANSI
+    viewport to `slot_pane` when undocked.
+    """
     if not sw_sess or not is_switcher_session_name(sw_sess):
         return (False, last_slot_payload)
     snap = run_tmux(
@@ -1047,7 +1078,9 @@ def render_session_preview(
     interval: float | None = None,
     max_frames: int = 0,
 ) -> int:
-    """Render ANSI metadata and viewport preview for `target_arg` (one-shot or streaming `--follow`)."""
+    """Render ANSI metadata and viewport preview for `target_arg` (one-shot or
+    streaming `--follow`).
+    """
     sw_sess = os.environ.get("IDE_SWITCHER_SESSION", "").strip()
     seeded_path = os.environ.pop("IDE_PREVIEW_SEEDED", "").strip()
     while_working_only = os.environ.pop("IDE_PREVIEW_WHILE_WORKING", "").strip() == "1"

@@ -1,4 +1,6 @@
-"""Terminal emulator profile writers for GNOME Terminal (dconf) and macOS Terminal.app."""
+"""Terminal emulator profile writers for GNOME Terminal (dconf) and macOS
+Terminal.app.
+"""
 
 from __future__ import annotations
 
@@ -33,7 +35,8 @@ MACOS_ANSI_PLIST_KEYS: tuple[str, ...] = (
 
 
 def gvariant_quote(text: str) -> str:
-    """Encode an arbitrary Unicode string as a GVariant double-quoted literal."""
+    """Encode an arbitrary Unicode string as a GVariant double-quoted literal.
+    """
     out = ['"']
     for ch in text:
         cp = ord(ch)
@@ -63,7 +66,9 @@ def merge_gnome_profile_list(
     factory_uuid: str,
     profile_uuid: str,
 ) -> str:
-    """Remove obsolete profile UUIDs and ensure profile_uuid is present in dconf list."""
+    """Remove obsolete profile UUIDs and ensure profile_uuid is present in dconf
+    list.
+    """
     try:
         parsed = ast.literal_eval(raw_list.strip()) if raw_list.strip() else []
         parsed_list = parsed if isinstance(parsed, list) else []
@@ -145,7 +150,9 @@ def apply_macos_terminal_plist(
     plist_path: Path,
     template_path: Path,
 ) -> None:
-    """Write 22 sRGB NSColor entries into com.apple.Terminal.plist preserving existing profiles."""
+    """Write 22 sRGB NSColor entries into com.apple.Terminal.plist preserving
+    existing profiles.
+    """
     with open(template_path, "rb") as fh:
         theme_dict = plistlib.load(fh)
 

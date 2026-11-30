@@ -3,8 +3,8 @@
 ;; Map NULL to built-in constant (Solarized Magenta #D33682) matching nil/None/nullptr
 (keyword_null) @constant.builtin
 
-;; Map table alias qualifiers in field expressions (e.g. a.account_id, s.aggregate_spend)
-;; to @variable (Base0 Grey #839496) following Principle 5 (Declarations vs. Qualifiers)
+;; Map table alias qualifiers in field expressions (such as a.account_id and s.aggregate_spend)
+;; to @variable (Base0 Grey #839496) following Principle 5 (Declarations versus Qualifiers)
 (field
   (object_reference
     name: (identifier) @variable))

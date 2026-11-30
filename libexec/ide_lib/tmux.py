@@ -1,4 +1,6 @@
-"""Tmux IPC, exact session/pane targeting, SSH/display sync, browser opener, and clipboard."""
+"""Tmux IPC, exact session/pane targeting, SSH/display sync, browser opener, and
+clipboard.
+"""
 
 from __future__ import annotations
 
@@ -80,13 +82,16 @@ def _is_popup_session_name(sess_name: str) -> bool:
 
 
 def set_allow_tmux_env_fallback(enabled: bool) -> None:
-    """Allow SSH and display discovery to inspect tmux environment without `$TMUX`."""
+    """Allow SSH and display discovery to inspect tmux environment without
+    `$TMUX`.
+    """
     global _ALLOW_TMUX_ENV_FALLBACK
     _ALLOW_TMUX_ENV_FALLBACK = enabled
 
 
 def run_tmux(*args: str, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
-    """Invoke `tmux` with stdin closed (or `input_bytes`) and stderr suppressed."""
+    """Invoke `tmux` with stdin closed (or `input_bytes`) and stderr suppressed.
+    """
     if input_bytes is not None:
         return subprocess.run(
             ["tmux", *args],
@@ -117,21 +122,25 @@ def session_exists(sess: str) -> bool:
 
 
 def missing_session_msg(sess: str) -> str:
-    """Format a user-facing diagnostic for a missing or unspecified IDE session."""
+    """Format a user-facing diagnostic for a missing or unspecified IDE session.
+    """
     if sess:
         return f"No active IDE session named '{sess}'."
     return "Not inside an ide session (pass a session name, such as 'ide quit <session>')."
 
 
 def is_ide_session_meta(sess_name: str, ide_sess: str, ide_sock: str, ide_win: str) -> bool:
-    """Return True when tmux session metadata marks a managed IDE workspace (never `ai-*`/`agy-*` popups)."""
+    """Return True when tmux session metadata marks a managed IDE workspace
+    (never `ai-*`/`agy-*` popups).
+    """
     if not sess_name or _is_popup_session_name(sess_name):
         return False
     return bool(ide_sess or ide_sock or ide_win or sess_name.startswith("ide-"))
 
 
 def check_is_ide_session(sess: str) -> bool:
-    """Query tmux to confirm `sess` is a live `ide`-managed workspace session."""
+    """Query tmux to confirm `sess` is a live `ide`-managed workspace session.
+    """
     if not sess or _is_popup_session_name(sess):
         return False
     info = tmux_out(
@@ -148,7 +157,9 @@ def check_is_ide_session(sess: str) -> bool:
 
 
 def resolve_switcher_context(sw_sess: str) -> tuple[str, str, str]:
-    """Return `(active_sess, outer_client, result_file)` for switcher session `sw_sess`."""
+    """Return `(active_sess, outer_client, result_file)` for switcher session
+    `sw_sess`.
+    """
     if not is_switcher_session_name(sw_sess):
         return ("", "", "")
     raw = tmux_out(
@@ -165,7 +176,9 @@ def resolve_switcher_context(sw_sess: str) -> tuple[str, str, str]:
 
 
 def current_ide_session() -> str:
-    """Resolve the caller's exact IDE session via `$TMUX_PANE` or `$TMUX` server PID & session ID."""
+    """Resolve the caller's exact IDE session via `$TMUX_PANE` or `$TMUX` server
+    PID & session ID.
+    """
     tmux_env = os.environ.get("TMUX", "")
     if not tmux_env:
         return ""
@@ -210,7 +223,9 @@ def current_ide_session() -> str:
 
 
 def resolve_target_session(arg: str = "") -> str:
-    """Resolve an explicit session/directory token or infer the caller's session without guessing."""
+    """Resolve an explicit session/directory token or infer the caller's session
+    without guessing.
+    """
     if arg.startswith("#{") and arg.endswith("}"):
         arg = ""
     if arg:
@@ -231,7 +246,9 @@ def resolve_target_session(arg: str = "") -> str:
 
 
 def get_ide_var(sess: str, opt_name: str, env_name: str) -> str:
-    """Read an IDE workspace setting from `@ide_*` user option with session environment fallback."""
+    """Read an IDE workspace setting from `@ide_*` user option with session
+    environment fallback.
+    """
     val = tmux_out("show-options", "-qv", "-t", f"={sess}:", opt_name)
     if not val:
         env_line = tmux_out("show-environment", "-t", f"={sess}", env_name)
@@ -242,7 +259,9 @@ def get_ide_var(sess: str, opt_name: str, env_name: str) -> str:
 
 
 def set_ide_var(sess: str, opt_name: str, env_name: str, val: str) -> None:
-    """Atomically persist an IDE workspace setting to both `@ide_*` option and session environment."""
+    """Atomically persist an IDE workspace setting to both `@ide_*` option and
+    session environment.
+    """
     run_tmux(
         "set-option", "-q", "-t", f"={sess}:", opt_name, val,
         ";",
@@ -251,7 +270,9 @@ def set_ide_var(sess: str, opt_name: str, env_name: str, val: str) -> None:
 
 
 def set_ide_vars(sess: str, pairs: list[tuple[str, str, str]]) -> None:
-    """Batch-set multiple `(opt_name, env_name, val)` pairs in a single tmux invocation."""
+    """Batch-set multiple `(opt_name, env_name, val)` pairs in a single tmux
+    invocation.
+    """
     if not pairs:
         return
     cmd: list[str] = []
@@ -273,7 +294,9 @@ def normalize_pane_cwd(
     workdir_hint: str = "",
     init_root_hint: str = "",
 ) -> str:
-    """Resolve `raw_cwd` or remap a detached FUSE/network mount path onto live workspace anchors."""
+    """Resolve `raw_cwd` or remap a detached FUSE/network mount path onto live
+    workspace anchors.
+    """
     if raw_cwd and os.path.isdir(raw_cwd):
         return raw_cwd
     if not sess and (os.environ.get("TMUX") or target_arg):
@@ -321,7 +344,9 @@ def pane_in_win(pane: str, win: str) -> bool:
 
 
 def pane_is_parked(pane: str, win: str) -> bool:
-    """Return True if `pane` is alive in a hidden `_ide_park_*` window outside `win` (never `ai-sw-*`)."""
+    """Return True if `pane` is alive in a hidden `_ide_park_*` window outside
+    `win` (never `ai-sw-*`).
+    """
     if not pane or not win:
         return False
     info = tmux_out(
@@ -340,7 +365,9 @@ def pane_is_parked(pane: str, win: str) -> bool:
 
 
 def resolve_main_win(sess: str, editor_pane: str = "", ai_pane: str = "", term_pane: str = "") -> str:
-    """Locate and record the primary `ide` window ID for `sess`, skipping `_ide_park_*` windows."""
+    """Locate and record the primary `ide` window ID for `sess`, skipping
+    `_ide_park_*` windows.
+    """
     main_win = get_ide_var(sess, "@ide_main_win", "IDE_MAIN_WIN")
     if window_exists(main_win):
         info0 = tmux_out(
@@ -385,7 +412,9 @@ def resolve_main_win(sess: str, editor_pane: str = "", ai_pane: str = "", term_p
 
 
 def resolve_role_pane(sess: str, role: str, opt_name: str, env_name: str) -> str:
-    """Resolve the pane ID for `role` (`ai`, `editor`, `term`), healing stale option references."""
+    """Resolve the pane ID for `role` (`ai`, `editor`, `term`), healing stale
+    option references.
+    """
     pane = get_ide_var(sess, opt_name, env_name)
     if not pane_exists(pane):
         pane = ""
@@ -426,7 +455,9 @@ def most_recent_client(target: str) -> str:
 
 
 def resolve_active_client(origin_sess: str = "") -> str:
-    """Determine the target tmux client name via `$IDE_CLIENT`, `origin_sess`, or `$TMUX`."""
+    """Determine the target tmux client name via `$IDE_CLIENT`, `origin_sess`,
+    or `$TMUX`.
+    """
     ide_client = os.environ.get("IDE_CLIENT", "").strip()
     if ide_client and not ide_client.startswith("#{"):
         return ide_client
@@ -448,7 +479,9 @@ def resolve_active_client(origin_sess: str = "") -> str:
 
 
 def session_has_focused_client(sess: str) -> bool:
-    """Return True if at least one OS-focused terminal client is attached to `sess`."""
+    """Return True if at least one OS-focused terminal client is attached to
+    `sess`.
+    """
     if not sess:
         return False
     out = tmux_out("list-clients", "-t", f"={sess}", "-F", "#{client_flags}")
@@ -467,7 +500,9 @@ def session_has_focused_client(sess: str) -> bool:
 
 
 def notify_session_editor_images(sess: str) -> None:
-    """Trigger capability-gated `refresh_home_settings_images` on `sess`'s Neovim Editor asynchronously."""
+    """Trigger capability-gated `refresh_home_settings_images` on `sess`'s
+    Neovim Editor asynchronously.
+    """
     raw_sock = get_ide_var(sess, "@ide_socket", "NVIM_IDE_SOCKET")
     sock = raw_sock or (f"{os.environ.get('XDG_RUNTIME_DIR') or '/tmp'}/nvim-ide-{sess}.sock" if sess else "")
     nvim_bin = resolve_mise_tool_bin("nvim", install_dir_name="neovim")
@@ -623,7 +658,9 @@ def is_ssh_session(target_arg: str = "") -> bool:
 
 
 def discover_display_env(target_arg: str = "", ignore_tmux_env: bool = False) -> None:
-    """Populate `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, and `DBUS_SESSION_BUS_ADDRESS` on local desktops (never over SSH)."""
+    """Populate `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, and
+    `DBUS_SESSION_BUS_ADDRESS` on local desktops (never over SSH).
+    """
     if any(os.environ.get(v) for v in ("SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT")):
         return
     if not ignore_tmux_env and is_ssh_session(target_arg):
@@ -669,7 +706,8 @@ def discover_display_env(target_arg: str = "", ignore_tmux_env: bool = False) ->
 
 
 def open_browser_url(url: str, target_arg: str = "") -> bool:
-    """Open a sanitized `http(s)://` URL in local browser or copy via OSC 52 over SSH."""
+    """Open a sanitized HTTP or HTTPS URL locally or copy via OSC 52 over SSH.
+    """
     import shlex
 
     url = sanitize_http_url(url)
@@ -723,7 +761,9 @@ def open_browser_url(url: str, target_arg: str = "") -> bool:
 
 
 def copy_to_system_clipboard(target_arg: str = "") -> None:
-    """Broadcast `stdin` bytes to tmux OSC 52 buffer and local X11/Wayland/macOS clipboards."""
+    """Broadcast `stdin` bytes to tmux OSC 52 buffer and local X11/Wayland/macOS
+    clipboards.
+    """
     import tempfile
 
     data = sys.stdin.buffer.read()
@@ -780,7 +820,9 @@ def copy_to_system_clipboard(target_arg: str = "") -> None:
 
 
 def paste_from_system_clipboard(target_pane: str) -> None:
-    """Paste from system clipboard (local desktop) or tmux buffer (SSH) into `target_pane`."""
+    """Paste from system clipboard (local desktop) or tmux buffer (SSH) into
+    `target_pane`.
+    """
     raw_target = target_pane or os.environ.get("TMUX_PANE", "")
     if not target_pane:
         target_pane = raw_target
@@ -880,7 +922,9 @@ TMUX_THEME_V2_HEADER = "# tmux-theme-v2"
 
 
 def tmux_conf_disk_version(path: str = "") -> str:
-    """Return `ino:mtime_ns:size` fingerprint for `~/.tmux.conf` (following symlinks), or `""` if absent."""
+    """Return `ino:mtime_ns:size` fingerprint for `~/.tmux.conf` (following
+    symlinks), or `""` if absent.
+    """
     target = path or os.path.expanduser("~/.tmux.conf")
     try:
         st = os.stat(target)
@@ -890,7 +934,9 @@ def tmux_conf_disk_version(path: str = "") -> str:
 
 
 def is_v2_tmux_theme_conf(path: str) -> bool:
-    """Return True iff `path` is a readable file starting with `# tmux-theme-v2`."""
+    """Return True iff `path` is a readable file starting with
+    `# tmux-theme-v2`.
+    """
     try:
         with open(path, "r", encoding="utf-8") as fh:
             return fh.readline().rstrip("\r\n") == TMUX_THEME_V2_HEADER
@@ -933,7 +979,9 @@ def ensure_server_tmux_conf(
     regen_theme: bool = False,
     ide_self: str = "",
 ) -> None:
-    """Ensure the active Tmux server has sourced the current `~/.tmux.conf` and v2 `tmux-theme.conf`."""
+    """Ensure the active Tmux server has sourced the current `~/.tmux.conf` and
+    v2 `tmux-theme.conf`.
+    """
     tmux_conf = os.path.expanduser("~/.tmux.conf")
     disk_ver = tmux_conf_disk_version(tmux_conf)
 

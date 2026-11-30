@@ -7,7 +7,7 @@
 ;; - Tag Delimiters (<, >, </, />, <?, ?>): calm Base0 Grey (@tag.delimiter)
 ;; - Attribute Names: calm Base0 Grey (@tag.attribute)
 ;; - Attribute String Values: Solarized Cyan (@string)
-;; - Builtin Entity References (&amp;, etc.): Solarized Magenta (@constant.builtin)
+;; - Builtin Entity References (&amp; and more): Solarized Magenta (@constant.builtin)
 ;; - CDATA Section Delimiters (<![CDATA[ and ]]>): Solarized Violet (@module)
 ;; - CDATA Payload: calm Base0 Grey (@markup.raw.block)
 ;; - Comments: Base01 Dim (@comment)

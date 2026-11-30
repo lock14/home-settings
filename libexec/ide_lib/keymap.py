@@ -1,4 +1,6 @@
-"""Canonical Python TUI keybinding registry, width-fitted footers, and top-bar hitbox specs."""
+"""Canonical Python TUI keybinding registry, width-fitted footers, and top-bar
+hitbox specs.
+"""
 
 from __future__ import annotations
 
@@ -91,7 +93,9 @@ _SPECIAL_KEY_DISPLAY: dict[str, str] = {
 
 
 def is_ascii_ui(env: Mapping[str, str] | None = None) -> bool:
-    """Return True on monochrome (`TERM=dumb`) or ASCII (`TERM=linux`, `IDE_ASCII=1`) terminals."""
+    """Return True on monochrome (`TERM=dumb`) or ASCII (`TERM=linux`,
+    `IDE_ASCII=1`) terminals.
+    """
     src = os.environ if env is None else env
     term_lc = (src.get("TERM") or "").strip().lower()
     asc_lc = (src.get("IDE_ASCII") or "").strip().lower()
@@ -99,7 +103,9 @@ def is_ascii_ui(env: Mapping[str, str] | None = None) -> bool:
 
 
 def ui_hint_sep(env: Mapping[str, str] | None = None) -> str:
-    """Return `' | '` on monochrome (`TERM=dumb`) or ASCII (`TERM=linux`, `IDE_ASCII=1`) terminals, else `' · '`."""
+    """Return `' | '` on monochrome (`TERM=dumb`) or ASCII (`TERM=linux`,
+    `IDE_ASCII=1`) terminals, else `' · '`.
+    """
     return " | " if is_ascii_ui(env) else " · "
 
 
@@ -108,7 +114,9 @@ def _trunc_sfx(sep: str) -> str:
 
 
 def fzf_key_to_display_chord(fzf_key: str, *, compact: bool = False) -> str:
-    """Convert a canonical `fzf` key token (`alt-o`, `ctrl-y`, `f1`) to display notation (`Alt+o` or `M-o`)."""
+    """Convert a canonical `fzf` key token (`alt-o`, `ctrl-y`, `f1`) to display
+    notation (`Alt+o` or `M-o`).
+    """
     raw = fzf_key.strip().lower()
     if raw in _SPECIAL_KEY_DISPLAY:
         return _SPECIAL_KEY_DISPLAY[raw]
@@ -124,13 +132,17 @@ def fzf_key_to_display_chord(fzf_key: str, *, compact: bool = False) -> str:
 
 
 def pane_jump_mode_for_key(pressed: str) -> str | None:
-    """Map a session-switcher pane-jump key (`ctrl-a/e/t` or `alt-a/e/t`) to its `toggle_main_pane` mode."""
+    """Map a session-switcher pane-jump key (`ctrl-a/e/t` or `alt-a/e/t`) to its
+    `toggle_main_pane` mode.
+    """
     return PANE_JUMP_MODE_BY_KEY.get(pressed)
 
 
 @dataclass(frozen=True)
 class KeyAction:
-    """Single source of truth for a Python TUI shortcut's labels, priority, and `fzf` bindings."""
+    """Single source of truth for a Python TUI shortcut's labels, priority, and
+    `fzf` bindings.
+    """
 
     action_id: str
     full_label: str
@@ -292,12 +304,16 @@ NO_MATCH_LAUNCHER_EXPECT_KEYS: frozenset[str] = frozenset(
 
 
 def build_action_fzf_binds(action_id: str, rhs: str) -> list[str]:
-    """Build `--bind=<key>:<rhs>` flags for every `fzf_keys` chord registered on `action_id`."""
+    """Build `--bind=<key>:<rhs>` flags for every `fzf_keys` chord registered on
+    `action_id`.
+    """
     return [f"--bind={k}:{rhs}" for k in ACTION_BY_ID[action_id].fzf_keys]
 
 
 def sessions_expect_spec(in_two_pane: bool) -> str:
-    """Return comma-separated `fzf --expect=...` key list for 1-pane or 2-pane session switcher."""
+    """Return comma-separated `fzf --expect=...` key list for 1-pane or 2-pane
+    session switcher.
+    """
     keys: list[str] = []
     for act in SWITCHER_SESSION_ACTIONS:
         seq = act.fzf_expect_2p if in_two_pane else act.fzf_expect_1p
@@ -312,7 +328,9 @@ def format_sessions_footer_label(
     in_two_pane: bool = False,
     sep: str = " · ",
 ) -> str:
-    """Pack separator-joined key hints within `pane_w` using uniform modifier notation per width tier."""
+    """Pack separator-joined key hints within `pane_w` using uniform modifier
+    notation per width tier.
+    """
     if 0 < pane_w < 5:
         return ""
     eff_w = pane_w if pane_w > 0 else 120
@@ -341,7 +359,10 @@ def format_sessions_footer_label(
 
 
 def switcher_pane_border_hints(sep: str = " · ") -> tuple[str, str, str, str, str]:
-    """Return `(sessions_active, sessions_inactive, live_full, live_short, preview_full)` top-border hints."""
+    """Return
+    `(sessions_active, sessions_inactive, live_full, live_short, preview_full)`
+    top-border hints.
+    """
     ai_ch = fzf_key_to_display_chord(SWITCHER_FOCUS_AI_KEY)
     list_ch = fzf_key_to_display_chord(SWITCHER_FOCUS_LIST_KEY)
     close_ch = fzf_key_to_display_chord(SWITCHER_ABORT_KEY)
@@ -361,7 +382,9 @@ def switcher_submodal_hint(
     back_to_sessions: bool = True,
     sep: str = " · ",
 ) -> str:
-    """Return context-accurate top-border hint for zoomed `ai-sw-*` sub-modals (`new`, `dir`, `agent`)."""
+    """Return context-accurate top-border hint for zoomed `ai-sw-*` sub-modals
+    (`new`, `dir`, `agent`).
+    """
     esc = "Esc: back" if back_to_sessions else "Esc: cancel"
     if mode == "new" and allow_flip:
         open_ch = fzf_key_to_display_chord(CREATE_WS_FLIP_OPEN_KEY)
@@ -378,7 +401,9 @@ def format_dir_picker_footer(
     allow_flip_new: bool = True,
     sep: str = " · ",
 ) -> str:
-    """Pack bottom `--border-label` hints for `Open IDE >` within `cols`, honoring `allow_flip_new`."""
+    """Pack bottom `--border-label` hints for `Open IDE >` within `cols`,
+    honoring `allow_flip_new`.
+    """
     if 0 < cols < 5:
         return ""
     full_esc = "Esc: back to sessions" if back_to_sessions else "Esc: cancel"
@@ -420,14 +445,18 @@ def create_workspace_footer_hints(*, allow_flip_open: bool, back_label: str) -> 
 
 
 def agent_picker_footer_hints(*, back_label: str, num_options: int = 3) -> list[str]:
-    """Return ordered bottom-border hints for `AI Agent` (`Alt+r` / `ide agent`)."""
+    """Return ordered bottom-border hints for `AI Agent` (`Alt+r` /
+    `ide agent`).
+    """
     esc_short = "back" if back_label.startswith("back") else back_label
     num_part = f"1-{num_options}" if num_options > 1 else "1"
     return [f"Enter/{num_part}: apply", "j/k/Tab: select", f"Esc: {esc_short}"]
 
 
 def format_card_footer(hints: list[str], inner_w: int, sep: str = " · ") -> str:
-    """Pack dialog card footer hints within `inner_w`, keeping primary confirm and `Esc` visible."""
+    """Pack dialog card footer hints within `inner_w`, keeping primary confirm
+    and `Esc` visible.
+    """
     if not hints or (0 < inner_w < 4):
         return ""
     if inner_w <= 0:
@@ -461,7 +490,9 @@ def topbar_tab_suffix_widths(
     ed_parked: bool,
     term_parked: bool,
 ) -> tuple[int, int, int, int]:
-    """Return `(ai_sfx, ed_sfx, term_sfx, zoom_w)` matching `dotfiles/.tmux.conf` `@ide_tab_*` formatting."""
+    """Return `(ai_sfx, ed_sfx, term_sfx, zoom_w)` matching
+    `dotfiles/.tmux.conf` `@ide_tab_*` formatting.
+    """
     ai_focus, _, ai_badge = TOPBAR_ROLE_SPECS["ai"]
     ed_focus, _, ed_badge = TOPBAR_ROLE_SPECS["editor"]
     tm_focus, _, tm_badge = TOPBAR_ROLE_SPECS["term"]

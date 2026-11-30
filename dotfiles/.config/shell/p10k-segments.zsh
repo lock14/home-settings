@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Powerlevel10k Monorepo Subtree Project Dominance & Segment Hook Installer
+# Powerlevel10k monorepo subtree project dominance and segment hook installer.
 # Sourced by dotfiles/.p10k.zsh after p10k-vcs.zsh.
 
-  # Nearest-root project dominance & subtree scoping for right-prompt toolchain segments.
-  # Prevents repo-root package.json files (e.g. ~/workspace/package.json) or $HOME files from
-  # bleeding into nested non-Node subdirectories (e.g. ~/workspace/terraform/prod-cluster).
+  # Nearest-root project dominance and subtree scoping for right-prompt segments.
+  # Prevents repo-root package.json files (such as ~/workspace/package.json) or $HOME
+  # files from bleeding into nested non-Node directories (such as terraform/ subtrees).
   function _p9k_solarized_project_active() {
     emulate -L zsh -o extended_glob
     local tool=''
@@ -88,7 +88,7 @@
           break
         fi
       done
-      # Or if an immediate child directory of $PWD contains Node/JS/TS files (e.g. support-site/assets/site.js)
+      # Or if an immediate child directory of $PWD contains Node, JS, or TS files (such as support-site/assets/site.js)
       if (( ! js_subtree_ok )); then
         m=( "${dirs[1]}"/*/(${~node_pat})(#qN-.Y1) )
         (( $#m > 0 )) && js_subtree_ok=1

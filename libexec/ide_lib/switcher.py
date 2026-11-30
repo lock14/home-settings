@@ -1,4 +1,6 @@
-"""Interactive 2-pane `ai-sw-*` workspace switcher popup session and `fzf` integration."""
+"""Interactive 2-pane `ai-sw-*` workspace switcher popup session and `fzf`
+integration.
+"""
 
 from __future__ import annotations
 
@@ -102,7 +104,9 @@ _FZF_RESIZE_CAP_CACHE: dict[str, bool] = {}
 
 
 def build_popup_env(client_name: str, forward_ai_cli: bool = False) -> list[str]:
-    """Build shell-quoted `KEY=VAL` environment assignments for `tmux display-popup`."""
+    """Build shell-quoted `KEY=VAL` environment assignments for
+    `tmux display-popup`.
+    """
     popup_env = ["IDE_IN_POPUP=1", f"IDE_CLIENT={shlex.quote(client_name)}"]
     fwd_vars = (*_POPUP_FORWARD_ENV_VARS, "IDE_AI_CLI") if forward_ai_cli else _POPUP_FORWARD_ENV_VARS
     for fwd_var in fwd_vars:
@@ -120,7 +124,9 @@ def maybe_reenter_in_tmux_popup(
     inner_args: list[str],
     client_name_hint: str | None = None,
 ) -> int | None:
-    """Re-invoke `inner_args` inside a `tmux display-popup` when running interactively inside `tmux`."""
+    """Re-invoke `inner_args` inside a `tmux display-popup` when running
+    interactively inside `tmux`.
+    """
     if not os.environ.get("TMUX") or os.environ.get("IDE_IN_POPUP") == "1" or os.environ.get("IDE_NO_POPUP") == "1":
         return None
     if client_name_hint is not None:
@@ -157,7 +163,9 @@ def launch_picked_workspace(
     detach_only: bool = False,
     sock_path: str = "",
 ) -> int:
-    """Spawn or update the IDE workspace for `chosen_dir` and switch/attach unless `detach_only`."""
+    """Spawn or update the IDE workspace for `chosen_dir` and switch/attach
+    unless `detach_only`.
+    """
     resolved_dir = resolve_workspace_target(chosen_dir) or os.path.abspath(chosen_dir)
     target_sess = sanitize_session_name(resolved_dir)
     launch_cmd = [ide_self, "--detach"]
@@ -188,7 +196,9 @@ def launch_picked_workspace(
 
 
 def fzf_supports_resize_bind(fzf_bin: str, version_text: str | None = None) -> bool:
-    """Return True when `fzf` is `>= 0.46.0` (supporting `--bind=resize:refresh-preview` and `zero:`)."""
+    """Return True when `fzf` is `>= 0.46.0` (supporting
+    `--bind=resize:refresh-preview` and `zero:`).
+    """
     cache_file = ""
     cache_key = ""
     if version_text is None:
@@ -255,7 +265,9 @@ _fzf_supports_resize_bind = fzf_supports_resize_bind
 
 
 def handle_switcher_op(op: str, sw_sess: str) -> int:
-    """Handle event-driven switcher pane hooks (`focus`, `focus-ai`, `zero`, and `cleanup`)."""
+    """Handle event-driven switcher pane hooks (`focus`, `focus-ai`, `zero`, and
+    `cleanup`).
+    """
     if not is_switcher_session_name(sw_sess):
         return 0
     norm_op = op.strip().lower()
@@ -435,7 +447,9 @@ def build_sessions_fzf_args(
     seed_file: str = "",
     sw_tmp_dir: str = "",
 ) -> list[str]:
-    """Construct `fzf` argument vector for single-pane or 2-pane `ai-sw-*` session switching."""
+    """Construct `fzf` argument vector for single-pane or 2-pane `ai-sw-*`
+    session switching.
+    """
     self_q = shlex.quote(ide_self)
     reload_cmd = f"{self_q} _internal sessions-lines" + (f" {shlex.quote(cur_sess)}" if cur_sess else "")
     quit_rhs = f"execute-silent({self_q} quit {{+1}})+reload({reload_cmd})"
@@ -551,7 +565,9 @@ _SESSION_EXPECT_KEYS = ALL_SESSION_EXPECT_KEYS
 
 
 def parse_fzf_session_output(returncode: int, raw_out: str) -> tuple[str, str] | None:
-    """Parse `(pressed, selected_line)` from `fzf --expect=...` stdout, or `None` on cancel/abort."""
+    """Parse `(pressed, selected_line)` from `fzf --expect=...` stdout, or
+    `None` on cancel/abort.
+    """
     out_lines = raw_out.splitlines() if raw_out else []
     first_key = out_lines[0].strip() if out_lines else ""
     if (
@@ -577,7 +593,9 @@ _parse_fzf_session_output = parse_fzf_session_output
 
 
 class OuterSwitcherSnapshot:
-    """Single-round-trip tmux client, session, and pane topology snapshot for `Alt+w`."""
+    """Single-round-trip tmux client, session, and pane topology snapshot for
+    `Alt+w`.
+    """
 
     __slots__ = (
         "server_up",
@@ -624,12 +642,16 @@ class OuterSwitcherSnapshot:
 
 
 def _tmux_dquote(s: str) -> str:
-    """Wrap `s` in tmux double quotes, escaping `\\`, `\"`, and `$` for `cmd-parse`."""
+    r"""Wrap `s` in tmux double quotes, escaping `\`, `"`, and `$` for
+    `cmd-parse`.
+    """
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
 
 
 def query_outer_switcher_snapshot(target_arg: str) -> OuterSwitcherSnapshot:
-    """Collect client, session, and pane topology for `Alt+w` in a single tmux IPC round-trip."""
+    """Collect client, session, and pane topology for `Alt+w` in a single tmux
+    IPC round-trip.
+    """
     snap = OuterSwitcherSnapshot()
     res = run_tmux(
         "list-clients",
@@ -871,7 +893,9 @@ def run_interactive_switcher_session(
     ai_cli: str = "",
     ai_cli_from_flag: bool = False,
 ) -> int | None:
-    """Spawn a 2-pane switcher (`fzf` list on left, live interactive AI pane on right) and attach."""
+    """Spawn a 2-pane switcher (`fzf` list on left, live interactive AI pane on
+    right) and attach.
+    """
     import errno
     import json
     import tempfile

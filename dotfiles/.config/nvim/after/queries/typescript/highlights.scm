@@ -1,6 +1,6 @@
 ;; extends
 
-; Standard library types and constructors (Date, Object, Math, Promise, Error, etc.)
+; Standard library types and constructors (Date, Object, Math, Promise, Error, and more)
 ; remain @type in calm Base0 Grey (#839496) under Pillars I & II, matching JavaScript and bat.
 ((identifier) @type
   (#any-of? @type

@@ -62,13 +62,15 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 <!-- markdownlint-disable-next-line MD013 -->
 - **Original**: Applications MUST NOT use double-line borders for Level 0–2 elements. Applications MUST NOT use single-line borders for Level 3–4 elements.
-- **Project rule**: Both main `ide` workspace splits (`AI`, `Editor`, `Shell`) and two-pane `ai-sw-*` switcher splits
-  keep `pane-border-style`, `pane-active-border-style`, and Neovim `WinSeparator` unified in calm single-line `BASE01`
-  so box-drawing lines never form two-tone border seams (`AGENTS.md` Pillar I). Active focus uses top-bar `▸` role pills
-  in workspaces and left-aligned `▸` plus `[LIVE]` versus `[PREVIEW]` border badges inside `ai-sw-*`. Level 3 and
-  Level 4 `tmux` popups (`popup-border-lines rounded`) and `fzf` frames (`--border=rounded` with `BASE01` borders and
-  `CYAN` spinner while `WORKING` previews stream, masked to `BASE03` under `NO_MOTION=1` or `REDUCE_MOTION=1` per
-  `§10.3`) use rounded borders (`╭╮╰╯`) rather than double-line `═║╔╗╚╝` characters.
+- **Project rule**:
+  - **Workspace and switcher splits**: Main `ide` splits (`AI`, `Editor`, `Shell`) and two-pane `ai-sw-*` switcher
+    splits unify `pane-border-style`, `pane-active-border-style`, and Neovim `WinSeparator` in calm single-line `BASE01`
+    so box-drawing lines never form two-tone border seams (`AGENTS.md` Pillar I). Active focus uses top-bar `▸` role
+    pills in workspaces and left-aligned `▸` plus `[LIVE]` versus `[PREVIEW]` border badges inside `ai-sw-*`.
+  - **Overlay modals and pickers**: Level 3 and Level 4 `tmux` popups (`popup-border-lines rounded`) and `fzf` frames
+    (`--border=rounded` in `BASE01`) use rounded corners (`╭╮╰╯`) rather than double-line `═║╔╗╚╝` characters. Active
+    `WORKING` previews show a `CYAN` `fzf` spinner that masks to `BASE03` under `NO_MOTION=1` or `REDUCE_MOTION=1`
+    (`§10.3`).
 - **Reason**: Eliminates high-chroma border distraction and `tmux` shared-border color splits while maintaining
   unmistakable `Focused Surface` label differentiation (`§5.5` and `§9.6`).
 
@@ -109,14 +111,17 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 <!-- markdownlint-disable-next-line MD013 -->
 - **Original**: Format: `F1 Help  F5 Refresh  / Filter  q Quit` — key name followed by action label, separated by 2+ spaces. (CUA §1 function key area, Norton Commander F-key bar)
-- **Project rule**: Persistent bottom rows in `ide` workspaces belong exclusively to inner apps (Powerlevel10k shell
-  prompt and Neovim statusline). Workspace-level `PREFIX`, `COPY`, fleet, and `Help (Alt+?)` hints live in the 1-row top
-  `tmux` status shelf (`dotfiles/.tmux.conf` and `libexec/theme_lib/generators.py`). The shelf scales across
-  `client_width >= 120` (full key hints), `105` (secondary SSH and subdir badges), and `95` (`80×24` compact role tabs
-  and `[A]`, `[E]`, `[T]` parked badges). Inside `fzf` pickers and inline shell drawers (`libexec/ide_lib/keymap.py`,
-  `libexec/theme_lib/preview.py`, `bash-theme-cli.sh`, and `bash-history-drawer.sh`), bottom border labels join action
-  hints with `" · "` (`U+00B7`, degrading to `" | "` on monochrome or ASCII terminals) fitted to pane width so narrow
-  splits never clip words.
+- **Project rule**:
+  - **Bottom app statuslines**: Persistent bottom rows in `ide` workspaces belong exclusively to inner apps
+    (Powerlevel10k shell prompt and Neovim statusline).
+  - **Top workspace status shelf**: Workspace-level `PREFIX`, `COPY`, fleet, and `Help (Alt+?)` hints live in the 1-row
+    top `tmux` status shelf (`dotfiles/.tmux.conf` and `libexec/theme_lib/generators.py`). The shelf scales across
+    `client_width >= 120` (full key hints), `105` (secondary SSH and subdir badges), and `95` (`80×24` compact role tabs
+    and `[A]`, `[E]`, `[T]` parked badges).
+  - **Width-fitted picker footers**: Inside `fzf` pickers and inline shell drawers (`libexec/ide_lib/keymap.py`,
+    `libexec/theme_lib/preview.py`, `bash-theme-cli.sh`, and `bash-history-drawer.sh`), bottom border labels join action
+    hints with `" · "` (`U+00B7`, degrading to `" | "` on monochrome or ASCII terminals) fitted to pane width so narrow
+    splits never clip words.
 - **Reason**: Preserves zero-clutter bottom statuslines for shells and Neovim while keeping top-bar chrome and `fzf`
   command bars self-teaching and truncation-safe across all terminal widths.
 
@@ -124,14 +129,17 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 <!-- markdownlint-disable-next-line MD013 -->
 - **Original**: All single-letter key bindings MUST be case-insensitive — `r` and `R` trigger the same action, `d` and `D` trigger the same action, etc. Applications MUST bind both cases but MUST display only the lowercase form in the footer key strip.
-- **Project rule**: Inside `ide` workspaces, unmodified printable keys and `Ctrl+h/j/k/l` belong strictly to the active
-  foreground app (`Layer 1`). `Alt`-modified chords (`Alt+h/j/k/l`, `Alt+a/e/t`, `Alt+w`, `Alt+q`, `Alt+?`) govern
-  workspace navigation (`Layer 2`) across normal panes and `tmux` `copy-mode-vi` while preserving `scroll_position`.
-  `Shift`-distinct chords (`Alt+Shift+H/J/K/L`, `Alt+Shift+A/E/T`, `Alt+Shift+W`, `Alt+Shift+M`, `Alt+Shift+Arrow`, and
-  `Alt+Shift+Q`) handle pane swap, park, attention jump, monitor, resize, and force-quit. Inside `ide -s` (`§11.5`),
-  printable keys filter `fzf` and `Tab` toggles multi-select (`--multi`) for batch `Ctrl+y` ack and `Ctrl+x` quit.
-  `Alt+l` and `Alt+h` switch focus between the list and docked AI pane, `F5` and `Ctrl+r` reload the fleet, and `F1`
-  or `Alt+?` opens `ide keys` (closing on `q`, `Q`, `Esc`, `?`, `Alt+?`, `F1`, `Space`, or `Enter`).
+- **Project rule**:
+  - **Foreground app keys** (`Layer 1`): Inside `ide` workspaces, unmodified printable keys and `Ctrl+h/j/k/l` belong
+    strictly to the active foreground app.
+  - **Spatial workspace chords** (`Layer 2`): `Alt`-modified chords (`Alt+h/j/k/l`, `Alt+a/e/t`, `Alt+w`, `Alt+q`, and
+    `Alt+?`) govern workspace navigation across normal panes and `tmux` `copy-mode-vi` while preserving
+    `scroll_position`. `Shift`-distinct chords (`Alt+Shift+H/J/K/L`, `Alt+Shift+A/E/T`, `Alt+Shift+W`, `Alt+Shift+M`,
+    `Alt+Shift+Arrow`, and `Alt+Shift+Q`) swap, park, jump to attention, monitor, resize, or force-quit.
+  - **Workspace switcher bindings** (`§11.5`): Inside `ide -s`, printable keys filter `fzf` and `Tab` toggles
+    multi-select (`--multi`) for batch `Ctrl+y` ack and `Ctrl+x` quit. `Alt+l` and `Alt+h` switch focus between the list
+    and docked AI pane, `F5` and `Ctrl+r` reload the fleet, and `F1` or `Alt+?` opens `ide keys` (closing on `q`, `Q`,
+    `Esc`, `?`, `Alt+?`, `F1`, `Space`, or `Enter`).
 - **Reason**: Prevents root-table `tmux` bindings from hijacking shell Readline, Neovim, or AI CLI keys while
   supporting multi-session batch triage in `fzf`.
 
@@ -157,8 +165,8 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
   - **256-color**: `COLORTERM=256color` or `TERM` values such as `screen-256color` and `rxvt-unicode-256color`.
   - **16-color ANSI**: Legacy terminals without 256-color or TrueColor support.
   - **Monochrome and no-color** (`NO_COLOR`): `TERM=dumb` SGR attributes or empty escape strings under `NO_COLOR`.
-- **Reason**: Keeps `ide` visually unified with Neovim, `bat`, `delta`, `btop`, and Powerlevel10k while remaining clean
-  and operable on restricted SSH, serial, or `NO_COLOR` terminals.
+- **Reason**: Keeps `ide` unified with Neovim, `bat`, `delta`, `btop`, and Powerlevel10k across TrueColor workstations.
+  It also stays clean and operable on restricted SSH, serial, and `NO_COLOR` terminals.
 
 ### [OVERRIDE] §R1.7 single-character horizontal ellipsis for truncation
 
@@ -189,22 +197,24 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 - **Project rule**: On provisioned `home-settings` workstations (`MesloLGS Nerd Font Mono`), `tmux` and `bin/ide` use
   monotone Nerd Font PUA icons (``, `󰚩`, ``, ``, `󰂚`). Classic daily driver themes never emit fixed-bitmap color
-  emojis. When `IDE_NERD_FONTS=0`, `IDE_ASCII=1`, or `TERM=dumb` applies (`use_nerd_fonts()` in
-  `libexec/ide_lib/constants.py` and `bin/ide`), every `bin/ide` surface omits PUA codepoints (`ide list`, `ide -s`,
-  `ide _internal session-preview`, and `ide keys`). Each surface falls back to ASCII and standard Unicode markers
-  (`▸`, `*`, `!`, `…`).
+  emojis. Under `IDE_NERD_FONTS=0`, `IDE_ASCII=1`, or `TERM=dumb`, `use_nerd_fonts()` (`libexec/ide_lib/constants.py`
+  and `bin/ide`) omits PUA codepoints across `ide list`, `ide -s`, `ide _internal session-preview`, and `ide keys`. Each
+  surface falls back to ASCII and standard Unicode markers (`▸`, `*`, `!`, `…`).
 - **Reason**: Preserves crisp monotone iconography on configured workstations while guaranteeing zero tofu (`□`) when
   inspecting sessions from unprovisioned remote or fallback terminals.
 
 ### [P2] ANSI-safe East Asian and tab-aware cell width math and responsive popup clamping
 
-- **Project rule**: Column alignment, truncation, preview fitting, and footer packing in `libexec/ide_lib/` and
-  `libexec/theme_lib/preview.py` must use width-safe helpers (`visible_width`, `_expanded_cell_widths`, and
-  `visible_len`). Every helper must account for ANSI escapes, tabs, combining marks, and 2-cell CJK glyphs, and end
-  styled lines with `\033[0m`. Fit interactive TTY tables and previews (`ide list`, `theme --list`, and rectangular
-  `theme --preview` cards) to the active viewport while leaving piped output untruncated. Clamp popups (`ide keys` at
-  `108×34` with `<= 104×30` inner body, degrading to `<= 76×22` on `80×24`; `ide -s` and `bin/theme` stacked below `90`
-  columns) so compact terminals never wrap borders or clip controls (`§1.5`).
+- **Project rule**:
+  - **Cell-width helpers**: Column alignment, truncation, preview fitting, and footer packing in `libexec/ide_lib/` and
+    `libexec/theme_lib/preview.py` use width-safe helpers (`visible_width`, `_expanded_cell_widths`, and `visible_len`).
+    Every helper accounts for ANSI escapes, tabs, combining marks, and 2-cell CJK glyphs, ending styled lines with
+    `\033[0m`.
+  - **Viewport fitting**: Interactive TTY tables and previews (`ide list`, `theme --list`, and rectangular
+    `theme --preview` cards) fit to the active viewport while piped output stays untruncated.
+  - **Popup clamping**: `ide keys` clamps to `108×34` (`<= 104×30` inner body) and degrades to `<= 76×22` on `80×24`
+    viewports (`§1.5`). `ide -s` and `bin/theme` stack vertically below `90` columns so compact terminals never wrap
+    borders or clip controls.
 - **Reason**: Prevents right-edge wrap corruption, CJK and tab bottom-line clipping in `fzf` previews, and modal or
   table overflow on compact terminals and `50%` split panes.
 

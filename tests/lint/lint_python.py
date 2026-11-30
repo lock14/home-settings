@@ -1,4 +1,6 @@
-"""Validate standalone Python packages and shell-embedded Python heredocs for Python 3.9+ compatibility."""
+"""Validate standalone Python packages and shell-embedded Python heredocs for
+Python 3.9+ compatibility.
+"""
 
 from __future__ import annotations
 

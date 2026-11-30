@@ -1,4 +1,6 @@
-"""Process-tree inspection (`/proc` and `ps`) and Editor pane Neovim socket discovery."""
+"""Process-tree inspection (`/proc` and `ps`) and Editor pane Neovim socket
+discovery.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +18,9 @@ _BARE_SHELL_CMD_RE = re.compile(
 
 
 def pids_with_children(pids: set[int], *, force_ps: bool = False) -> set[int]:
-    """Return the subset of `pids` that currently own at least one live child process."""
+    """Return the subset of `pids` that currently own at least one live child
+    process.
+    """
     if not pids:
         return set()
     found: set[int] = set()
@@ -85,13 +89,17 @@ def pids_with_children(pids: set[int], *, force_ps: bool = False) -> set[int]:
 
 
 def is_bare_shell_cmd(cmd: str) -> bool:
-    """Return True if `cmd` names an interactive shell rather than a direct foreground binary."""
+    """Return True if `cmd` names an interactive shell rather than a direct
+    foreground binary.
+    """
     s = os.path.basename(cmd.strip())
     return not s or bool(_BARE_SHELL_CMD_RE.match(s))
 
 
 def pane_has_child_procs(pane_pid: str, pane_cmd: str = "") -> bool:
-    """Return True if an AI pane is running a foreground CLI (either via `exec` or child process)."""
+    """Return True if an AI pane is running a foreground CLI (either via `exec`
+    or child process).
+    """
     p = pane_pid.strip()
     if not p.isdigit():
         return False
@@ -251,7 +259,9 @@ def _pane_tree_snapshot(
 
 
 def pane_tree_pids(pane_pid: str, max_pids: int = 64) -> list[int]:
-    """Return `[root_pid, ...]` in breadth-first descendant order for `pane_pid`."""
+    """Return `[root_pid, ...]` in breadth-first descendant order for
+    `pane_pid`.
+    """
     return _pane_tree_snapshot(pane_pid, max_pids=max_pids)[0]
 
 
@@ -354,7 +364,9 @@ def _is_nvim_comm_name(comm: str) -> bool:
 
 
 def discover_pane_nvim_sockets(pane_pid: str, sock_hint: str = "", *, force_ps: bool = False) -> list[str]:
-    """Discover live ephemeral Neovim sockets belonging to processes inside `pane_pid`'s tree."""
+    """Discover live ephemeral Neovim sockets belonging to processes inside
+    `pane_pid`'s tree.
+    """
     raw_pids, parent_by_pid, state_by_pid, comm_by_pid = _pane_tree_snapshot(pane_pid, force_ps=force_ps)
     if not raw_pids:
         return []

@@ -1,6 +1,6 @@
 ;; extends
 
-; ATX Heading Delimiters (#, ##, ###, ...) -> Solarized Base01
+; ATX Heading Delimiters (#, ##, ###, ...) map to Solarized Base01
 [
   (atx_h1_marker)
   (atx_h2_marker)
@@ -10,13 +10,13 @@
   (atx_h6_marker)
 ] @markup.heading.delimiter
 
-; Blockquote Markers (>, >>, ...) -> Solarized Base01
+; Blockquote Markers (>, >>, ...) map to Solarized Base01
 [
   (block_quote_marker)
   (block_continuation)
 ] @markup.quote.marker
 
-; Thematic Break (---) -> Solarized Base01
+; Thematic Break (---) maps to Solarized Base01
 (thematic_break) @markup.table.delimiter
 
 ; Table Delimiters, Delimiter Cells (| and :---:), and Table Header Cells (Base1)
@@ -34,7 +34,7 @@
 
 (pipe_table_delimiter_cell) @markup.table.delimiter
 
-; Fenced Code Block Delimiters (```, ~~~) and Language Annotations -> Solarized Base01
+; Fenced Code Block Delimiters (```, ~~~) and Language Annotations map to Solarized Base01
 (fenced_code_block
   (fenced_code_block_delimiter) @markup.raw.delimiter)
 

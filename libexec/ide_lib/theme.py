@@ -1,4 +1,6 @@
-"""Active `home-settings` theme palette loader and `fzf` TrueColor environment builder."""
+"""Active `home-settings` theme palette loader and `fzf` TrueColor environment
+builder.
+"""
 
 from __future__ import annotations
 
@@ -63,7 +65,9 @@ _TRUECOLOR_TERMS = (
 
 
 def detect_color_tier() -> str:
-    """Detect terminal color capability (`nocolor`, `mono`, `truecolor`, `256color`, or `16color`)."""
+    """Detect terminal color capability (`nocolor`, `mono`, `truecolor`,
+    `256color`, or `16color`).
+    """
     if os.environ.get("NO_COLOR"):
         return "nocolor"
     term = (os.environ.get("TERM") or "").strip().lower()
@@ -114,7 +118,8 @@ def _rgb_to_ansi256(r: int, g: int, b: int) -> int:
 
 
 def hex_to_fg(hex_code: str, tier: str = "truecolor", role_key: str = "") -> str:
-    """Convert `#RRGGBB` into an SGR foreground sequence calibrated to `tier`."""
+    """Convert `#RRGGBB` into an SGR foreground sequence calibrated to `tier`.
+    """
     if tier == "nocolor":
         return ""
     if tier == "mono":
@@ -134,7 +139,9 @@ def hex_to_fg(hex_code: str, tier: str = "truecolor", role_key: str = "") -> str
 
 
 def load_active_palette() -> tuple[dict[str, str], dict[str, str]]:
-    """Load `(hex_map, ansi_fg_map)` from `active-theme.theme` degraded to active terminal capability."""
+    """Load `(hex_map, ansi_fg_map)` from `active-theme.theme` degraded to
+    active terminal capability.
+    """
     global _PALETTE_CACHE
     tier = detect_color_tier()
     xdg_cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
@@ -164,7 +171,9 @@ def load_active_palette() -> tuple[dict[str, str], dict[str, str]]:
 
 
 def state_color(state: str, esc: dict[str, str]) -> str:
-    """Map an AI fleet urgency state label to its semantic palette escape sequence."""
+    """Map an AI fleet urgency state label to its semantic palette escape
+    sequence.
+    """
     if state == "ATTN":
         return esc["ORANGE"]
     if state == "QUOTA":
@@ -179,7 +188,9 @@ def state_color(state: str, esc: dict[str, str]) -> str:
 
 
 def build_fzf_env(hex_map: dict[str, str]) -> dict[str, str]:
-    """Return environment dictionary with `FZF_DEFAULT_OPTS` synchronized to the active theme and color tier."""
+    """Return environment dictionary with `FZF_DEFAULT_OPTS` synchronized to the
+    active theme and color tier.
+    """
     env = os.environ.copy()
     tier = detect_color_tier()
     if tier == "nocolor":

@@ -1,4 +1,6 @@
-"""Validate Markdown typography, cross-file links, CLI flag sync, and keybinding tables."""
+"""Validate Markdown typography, cross-file links, CLI flag sync, and keybinding
+tables.
+"""
 
 from __future__ import annotations
 
@@ -538,7 +540,7 @@ def main(argv: list[str] | None = None) -> int:
                                 f'{where}: broken anchor link "{target}"'
                             )
 
-    # Check CLI help/error strings in setup.sh, tests/{run,lint}.sh, bin/*, and libexec/**/*.py
+    # Check CLI help and error strings in setup.sh, tests, bin, and libexec
     cli_paths = [
         os.path.join(root_dir, "setup.sh"),
         os.path.join(root_dir, "tests", "run.sh"),
@@ -567,7 +569,7 @@ def main(argv: list[str] | None = None) -> int:
                         f'{where}: contains forbidden Latin abbreviation "{m.group(0)}" at line {idx}'
                     )
 
-    # Check sample.md hygiene (tests/fixtures/sample-code/sample.md or legacy sample-code/sample.md)
+    # Check sample.md hygiene in tests/fixtures/sample-code/ or sample-code/
     for sample_md_path in (
         os.path.join(root_dir, "tests", "fixtures", "sample-code", "sample.md"),
         os.path.join(root_dir, "sample-code", "sample.md"),
@@ -618,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
                     f'{where}: contains prose slash " / " at line {idx}'
                 )
 
-    # Code-to-documentation synchronization checks across README.md, CONTRIBUTING.md, and docs/
+    # Code-to-documentation parity checks across README, CONTRIBUTING, and docs/
     readme_text = loaded_docs.get("README.md", "")
     if readme_text:
         readme_where = os.path.join(root_dir, "README.md").replace("\\", "/")
@@ -641,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
             t for t in (readme_text, loaded_docs.get(ref_rel, "")) if t
         )
 
-        # 6a. Makefile .PHONY targets vs CONTRIBUTING.md / README.md
+        # 6a. Makefile .PHONY targets versus CONTRIBUTING.md and README.md
         makefile_path = os.path.join(root_dir, "Makefile")
         if os.path.isfile(makefile_path):
             with open(makefile_path, encoding="utf-8") as mfh:
@@ -653,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
                                     f'{makefile_where}: missing Makefile target "make {target}"'
                                 )
 
-        # 6b. setup.sh usage() long options vs README.md / docs/reference.md
+        # 6b. setup.sh usage() long options versus README.md and docs/reference.md
         setup_path = os.path.join(root_dir, "setup.sh")
         if os.path.isfile(setup_path):
             with open(setup_path, encoding="utf-8") as sfh:
@@ -670,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
                             f'{ref_where}: missing setup.sh option "{opt}"'
                         )
 
-        # 6c. .mise.toml tools vs Developer toolchains table
+        # 6c. .mise.toml tools versus Developer toolchains table
         mise_path = os.path.join(root_dir, ".mise.toml")
         if os.path.isfile(mise_path):
             with open(mise_path, encoding="utf-8") as mfh:
@@ -687,7 +689,7 @@ def main(argv: list[str] | None = None) -> int:
                                 f'{ref_where}: missing .mise.toml tool "{tool_key}" in Developer toolchains table'
                             )
 
-        # 6d. bin/* (and libexec/*_lib/*.py) options vs script usage() and Standalone utilities table
+        # 6d. bin/* and libexec/*_lib/*.py options versus usage() and table
         for short_script in ("gen-passwd", "repeat-until-success", "sum"):
             sp = os.path.join(root_dir, "bin", short_script)
             if os.path.isfile(sp):
@@ -788,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
                                     f'{lp_where}: option "{flag}" missing from usage()'
                                 )
 
-        # 6e. Keybindings dual representation in README.md (prose and reference tables)
+        # 6e. Keybindings dual representation in user prose and reference tables
         keybind_sources = [
             (
                 os.path.join("dotfiles", ".config", "nvim", "init.lua"),
@@ -1027,7 +1029,7 @@ def main(argv: list[str] | None = None) -> int:
                     f'{table_where}: keybinding "Prefix + b" must document "set-option status" top bar toggle'
                 )
 
-    # Verify .agents/rules/monospace-tui.md [OVERRIDE] / [WAIVE] verbatim Original freshness against mono-tui references
+    # Verify monospace-tui.md [OVERRIDE] and [WAIVE] verbatim Original freshness
     tui_overrides_path = os.path.join(root_dir, ".agents", "rules", "monospace-tui.md")
     if os.path.isfile(tui_overrides_path):
         tui_where = tui_overrides_path.replace("\\", "/")

@@ -3,9 +3,9 @@
 -- Developer Workstation Orchestrator (Linux, macOS, Windows)
 -- =============================================================
 
--- Resolve init.lua's physical config directory and ensure it is on runtimepath BEFORE requiring
--- `solarized.*` modules so `-u $REPO/dotfiles/.config/nvim/init.lua` works even when XDG_CONFIG_HOME
--- has not been symlinked yet (e.g., fresh headless test sandboxes or standalone invocations).
+-- Resolve init.lua's physical config directory and add it to runtimepath BEFORE
+-- requiring `solarized.*` modules so `-u $REPO/dotfiles/.config/nvim/init.lua`
+-- works before XDG_CONFIG_HOME is symlinked (such as headless test sandboxes).
 local uv = vim.uv or vim.loop
 local init_source = debug.getinfo(1, "S").source
 local init_path = (init_source and init_source:sub(1, 1) == "@")
