@@ -4,6 +4,7 @@ fleet classifier.
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import select
@@ -11,6 +12,11 @@ import shutil
 import subprocess
 import sys
 import time
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover
+    fcntl = None  # type: ignore[assignment]
 
 from ide_lib.constants import (
     TMUX_SEP,
@@ -41,6 +47,21 @@ from ide_lib.tmux import (
 )
 
 _HOOK_NOTIF_TYPE_RE = re.compile(r'"(?:notification_type|type)"\s*:\s*"([^"\\]+)"')
+_HOOK_CONV_ID_RE = re.compile(r'"(?:conversationId|conversation_id)"\s*:\s*"([^"\\]+)"')
+_HOOK_PARENT_CONV_RE = re.compile(r'"(?:parentConversationId|parent_conversation_id)"\s*:\s*"([^"\\]+)"')
+_HOOK_ROOT_CONV_RE = re.compile(r'"(?:rootConversationId|root_conversation_id)"\s*:\s*"([^"\\]+)"')
+_HOOK_BATTLE_MODE_RE = re.compile(r'"(?:isBattleMode|is_battle_mode)"\s*:\s*true\b')
+_HOOK_FULLY_IDLE_FALSE_RE = re.compile(r'"fullyIdle"\s*:\s*false\b')
+_HOOK_FULLY_IDLE_TRUE_RE = re.compile(r'"fullyIdle"\s*:\s*true\b')
+_HOOK_TERM_REASON_RE = re.compile(r'"terminationReason"\s*:\s*"([^"\\]+)"')
+_HOOK_ERROR_FIELD_RE = re.compile(r'"error"\s*:\s*"((?:[^"\\]|\\.)*)"')
+_HOOK_DATA_PATH_RE = re.compile(r'"(?:transcriptPath|artifactDirectoryPath)"\s*:\s*"((?:[^"\\]|\\.)+)"')
+_QUOTA_ERROR_RE = re.compile(
+    r"RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|Too\s+Many\s+Requests"
+    r"|(?:HTTP(?:/\d(?:\.\d)?)?|code|status|error)\s*[:=\"']*\s*429\b"
+    r"|\b429\b(?=.*(?:quota|rate[\s_-]*limit|capacity|exhausted|resets?\s+in|reset\s+after))",
+    re.IGNORECASE,
+)
 
 
 def map_raw_ai_state_badge(raw_state: str, raw_attn: str) -> str:
@@ -964,7 +985,11 @@ def inspect_session_ai_view(sess: str, need_focus: bool = True) -> dict[str, obj
     }
 
 
-def _drain_hook_stdin(max_keep_bytes: int = 1048576, max_drain_bytes: int = 16777216) -> str:
+def _drain_hook_stdin(
+    max_keep_bytes: int = 1048576,
+    max_drain_bytes: int = 16777216,
+    tail_keep_bytes: int = 65536,
+) -> str:
     try:
         if sys.stdin is None or sys.stdin.isatty():
             return ""
@@ -972,6 +997,7 @@ def _drain_hook_stdin(max_keep_bytes: int = 1048576, max_drain_bytes: int = 1677
     except (OSError, ValueError, AttributeError):
         return ""
     chunks: list[bytes] = []
+    tail_buf = bytearray()
     kept = 0
     drained = 0
     started_json = False
@@ -1001,13 +1027,52 @@ def _drain_hook_stdin(max_keep_bytes: int = 1048576, max_drain_bytes: int = 1677
             take = data[: max_keep_bytes - kept]
             chunks.append(take)
             kept += len(take)
+            rem = data[len(take):]
+            if rem and tail_keep_bytes > 0:
+                tail_buf.extend(rem[-tail_keep_bytes:])
+                if len(tail_buf) > tail_keep_bytes:
+                    del tail_buf[: len(tail_buf) - tail_keep_bytes]
+        elif tail_keep_bytes > 0:
+            tail_buf.extend(data[-tail_keep_bytes:])
+            if len(tail_buf) > tail_keep_bytes:
+                del tail_buf[: len(tail_buf) - tail_keep_bytes]
         timeout = 0.05 if (started_json and not ended_json) else 0.005
-    return b"".join(chunks).decode("utf-8", errors="replace") if chunks else ""
+    if not chunks:
+        return ""
+    head_str = b"".join(chunks).decode("utf-8", errors="replace")
+    if tail_buf:
+        return head_str + "\n" + bytes(tail_buf).decode("utf-8", errors="replace")
+    return head_str
 
 
-def _parse_hook_metadata(stdin_raw: str, json_args: list[str]) -> tuple[str, str]:
+def _extract_app_data_dir_from_path(raw_path: str, conv_id: str) -> str:
+    s = raw_path.strip()
+    if not s:
+        return ""
+    norm = s.replace("\\", "/")
+    if conv_id:
+        marker = f"/brain/{conv_id}"
+        idx = norm.find(marker)
+        if idx > 0 and (idx + len(marker) == len(norm) or norm[idx + len(marker)] == "/"):
+            return norm[:idx]
+    idx_b = norm.find("/brain/")
+    if idx_b > 0:
+        return norm[:idx_b]
+    return ""
+
+
+def _parse_hook_event(stdin_raw: str, json_args: list[str]) -> dict[str, object]:
+    has_payload = False
     notif_type = ""
     msg = ""
+    conv_id = ""
+    parent_conv_id = ""
+    root_conv_id = ""
+    is_battle = False
+    fully_idle: bool | None = None
+    term_reason = ""
+    err_text = ""
+    app_data_dir = ""
     candidates: list[str] = list(json_args)
     if stdin_raw.strip():
         candidates.append(stdin_raw.strip())
@@ -1015,6 +1080,7 @@ def _parse_hook_metadata(stdin_raw: str, json_args: list[str]) -> tuple[str, str
         s = raw.strip()
         if not s.startswith("{"):
             continue
+        has_payload = True
         obj = None
         if s.endswith("}"):
             import json
@@ -1026,14 +1092,44 @@ def _parse_hook_metadata(stdin_raw: str, json_args: list[str]) -> tuple[str, str
             except ValueError:
                 obj = None
         if obj is not None:
+            if not conv_id:
+                cid = obj.get("conversationId") or obj.get("conversation_id") or ""
+                if isinstance(cid, str) and cid.strip():
+                    conv_id = cid.strip()
+            if not parent_conv_id:
+                pid = obj.get("parentConversationId") or obj.get("parent_conversation_id") or ""
+                if isinstance(pid, str) and pid.strip():
+                    parent_conv_id = pid.strip()
+            if not root_conv_id:
+                rid = obj.get("rootConversationId") or obj.get("root_conversation_id") or ""
+                if isinstance(rid, str) and rid.strip():
+                    root_conv_id = rid.strip()
+            if obj.get("isBattleMode") is True or obj.get("is_battle_mode") is True:
+                is_battle = True
+            if fully_idle is None and isinstance(obj.get("fullyIdle"), bool):
+                fully_idle = bool(obj["fullyIdle"])
+            if not term_reason:
+                tr = obj.get("terminationReason") or ""
+                if isinstance(tr, str) and tr.strip():
+                    term_reason = tr.strip().upper()
+            if not err_text:
+                ev = obj.get("error") or ""
+                if isinstance(ev, str) and ev.strip():
+                    err_text = ev.strip()
+            if not app_data_dir:
+                for pkey in ("transcriptPath", "artifactDirectoryPath"):
+                    pval = obj.get(pkey)
+                    if isinstance(pval, str) and pval.strip():
+                        cand_dir = _extract_app_data_dir_from_path(pval, conv_id)
+                        if cand_dir:
+                            app_data_dir = cand_dir
+                            break
             if not notif_type:
                 nt = obj.get("notification_type") or obj.get("type") or ""
                 if isinstance(nt, str) and nt.strip():
                     notif_type = nt.strip().lower()
-                else:
-                    tr = obj.get("terminationReason") or ""
-                    if isinstance(tr, str) and tr.strip().upper() == "USER_CANCELED":
-                        notif_type = "user_canceled"
+                elif term_reason == "USER_CANCELED":
+                    notif_type = "user_canceled"
             if not msg:
                 for k in ("message", "last-assistant-message", "last_assistant_message", "summary", "title", "error"):
                     val = obj.get(k)
@@ -1041,13 +1137,156 @@ def _parse_hook_metadata(stdin_raw: str, json_args: list[str]) -> tuple[str, str
                         cleaned = " ".join(val.split())
                         msg = (cleaned[:199] + "…") if len(cleaned) > 200 else cleaned
                         break
-        elif not notif_type:
-            m_nt = _HOOK_NOTIF_TYPE_RE.search(s)
-            if m_nt and m_nt.group(1).strip():
-                notif_type = m_nt.group(1).strip().lower()
-            elif '"terminationReason"' in s and "USER_CANCELED" in s:
-                notif_type = "user_canceled"
-    return (notif_type, msg)
+        else:
+            if not conv_id:
+                m_cid = _HOOK_CONV_ID_RE.search(s)
+                if m_cid:
+                    conv_id = m_cid.group(1).strip()
+            if not parent_conv_id:
+                m_pid = _HOOK_PARENT_CONV_RE.search(s)
+                if m_pid:
+                    parent_conv_id = m_pid.group(1).strip()
+            if not root_conv_id:
+                m_rid = _HOOK_ROOT_CONV_RE.search(s)
+                if m_rid:
+                    root_conv_id = m_rid.group(1).strip()
+            if _HOOK_BATTLE_MODE_RE.search(s):
+                is_battle = True
+            if fully_idle is None:
+                if _HOOK_FULLY_IDLE_FALSE_RE.search(s):
+                    fully_idle = False
+                elif _HOOK_FULLY_IDLE_TRUE_RE.search(s):
+                    fully_idle = True
+            if not term_reason:
+                m_tr = _HOOK_TERM_REASON_RE.search(s)
+                if m_tr:
+                    term_reason = m_tr.group(1).strip().upper()
+            if not err_text:
+                m_er = _HOOK_ERROR_FIELD_RE.search(s)
+                if m_er and m_er.group(1).strip():
+                    err_text = m_er.group(1).strip()
+            if not app_data_dir:
+                m_dp = _HOOK_DATA_PATH_RE.search(s)
+                if m_dp:
+                    cand_dir = _extract_app_data_dir_from_path(m_dp.group(1), conv_id)
+                    if cand_dir:
+                        app_data_dir = cand_dir
+            if not notif_type:
+                m_nt = _HOOK_NOTIF_TYPE_RE.search(s)
+                if m_nt and m_nt.group(1).strip():
+                    notif_type = m_nt.group(1).strip().lower()
+                elif term_reason == "USER_CANCELED" or ('"terminationReason"' in s and "USER_CANCELED" in s):
+                    notif_type = "user_canceled"
+            if not msg and err_text:
+                cleaned = " ".join(err_text.split())
+                msg = (cleaned[:199] + "…") if len(cleaned) > 200 else cleaned
+    if not app_data_dir:
+        app_data_dir = (os.environ.get("ANTIGRAVITY_APP_DATA_DIR") or "").strip()
+    is_child = bool(
+        parent_conv_id
+        or is_battle
+        or (root_conv_id and conv_id and root_conv_id != conv_id)
+    )
+    is_quota_error = bool(term_reason == "ERROR" and err_text and _QUOTA_ERROR_RE.search(err_text))
+    return {
+        "has_payload": has_payload,
+        "notif_type": notif_type,
+        "msg": msg,
+        "conversation_id": conv_id,
+        "is_child": is_child,
+        "fully_idle": fully_idle,
+        "termination_reason": term_reason,
+        "is_quota_error": is_quota_error,
+        "app_data_dir": app_data_dir,
+    }
+
+
+def _parse_hook_metadata(stdin_raw: str, json_args: list[str]) -> tuple[str, str]:
+    ev = _parse_hook_event(stdin_raw, json_args)
+    return (str(ev["notif_type"]), str(ev["msg"]))
+
+
+def _ancestor_presence_lock_ids(presence_dir: str, proc_root: str) -> set[str] | None:
+    if not os.path.isdir(proc_root):
+        return None
+    prefixes = {
+        os.path.abspath(presence_dir).rstrip("/") + "/",
+        os.path.realpath(presence_dir).rstrip("/") + "/",
+    }
+    held: set[str] = set()
+    cur = os.getpid()
+    seen: set[int] = set()
+    for _ in range(16):
+        if cur <= 1 or cur in seen:
+            break
+        seen.add(cur)
+        fd_dir = os.path.join(proc_root, str(cur), "fd")
+        try:
+            fd_names = os.listdir(fd_dir)
+        except OSError:
+            fd_names = []
+        for fd_name in fd_names:
+            try:
+                tgt = os.readlink(os.path.join(fd_dir, fd_name))
+            except OSError:
+                continue
+            if tgt.endswith(" (deleted)"):
+                tgt = tgt[: -len(" (deleted)")]
+            if not tgt.endswith(".lock"):
+                continue
+            for pfx in prefixes:
+                if tgt.startswith(pfx):
+                    rem = tgt[len(pfx):]
+                    if "/" not in rem and len(rem) > 5:
+                        held.add(rem[:-5])
+                        break
+        stat_path = os.path.join(proc_root, str(cur), "stat")
+        try:
+            with open(stat_path, "r", encoding="utf-8", errors="replace") as fh:
+                stat_txt = fh.read()
+        except OSError:
+            break
+        rparen = stat_txt.rfind(")")
+        if rparen < 0:
+            break
+        fields = stat_txt[rparen + 2:].split(None, 2)
+        if len(fields) < 2 or not fields[1].isdigit():
+            break
+        cur = int(fields[1])
+    return held
+
+
+def _is_presence_lock_held(lock_path: str) -> bool:
+    if fcntl is None or not os.path.isfile(lock_path):
+        return False
+    try:
+        with open(lock_path, "rb") as fh:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError as exc:
+                return exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES)
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            return False
+    except OSError:
+        return False
+
+
+def _is_non_foreground_conversation(conv_id: str, app_data_dir: str) -> bool:
+    """Return True when `conv_id` is a hidden or background session not held by the active TUI."""
+    if not conv_id or not app_data_dir:
+        return False
+    presence_dir = os.path.join(app_data_dir, "presence")
+    if not os.path.isdir(presence_dir):
+        return False
+    proc_root = os.environ.get("IDE_PROC_ROOT") or "/proc"
+    anc_held = _ancestor_presence_lock_ids(presence_dir, proc_root)
+    if anc_held:
+        return conv_id not in anc_held
+    lock_path = os.path.join(presence_dir, f"{conv_id}.lock")
+    return not _is_presence_lock_held(lock_path)
 
 
 def _resolve_ide_notify_policy(sess: str) -> str:
@@ -1270,11 +1509,22 @@ def set_agent_state(
         )
         return 1
 
-    notif_type, meta_msg = _parse_hook_metadata(stdin_raw, json_args or [])
+    event = _parse_hook_event(stdin_raw, json_args or [])
+    notif_type = str(event["notif_type"])
+    meta_msg = str(event["msg"])
     if notif_type == "idle_prompt":
         return 0
-    if state == "done" and notif_type == "user_canceled":
-        state = "idle"
+    if bool(event["is_child"]):
+        return 0
+    if _is_non_foreground_conversation(str(event["conversation_id"]), str(event["app_data_dir"])):
+        return 0
+    if state == "done":
+        if bool(event["is_quota_error"]):
+            state = "quota"
+        elif event["fully_idle"] is False:
+            state = "running"
+        elif notif_type == "user_canceled":
+            state = "idle"
 
     if target_arg:
         sess = resolve_target_session(target_arg)
@@ -1294,6 +1544,11 @@ def set_agent_state(
             print(f"Error: {missing_session_msg(sess or target_arg)}", file=sys.stderr)
             return 1
         return 0
+    if not target_arg and bool(event["has_payload"]):
+        caller_pane = (os.environ.get("TMUX_PANE") or "").strip()
+        ai_pane = str(view.get("ai_pane") or "").strip()
+        if caller_pane and ai_pane and caller_pane != ai_pane:
+            return 0
     prev_state = str(view["ai_state"])
     raw_prev_attn = str(view["ai_attn"])
     prev_attn = "1" if raw_prev_attn == "1" else "0"

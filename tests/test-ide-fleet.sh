@@ -5894,7 +5894,7 @@ try:
 
     # (21) Responsive TUI surfaces (80x24 / 100 / 160 status bar, ide list TTY truncation, ide new narrow footer, agy Stop payloads & switcher label state)
     import signal
-    from ide_lib.fleet import _parse_hook_metadata, format_switcher_pane_label
+    from ide_lib.fleet import _parse_hook_event, _parse_hook_metadata, format_switcher_pane_label
     from ide_lib.sessions import _format_new_picker_footer
     from ide_lib.constants import visible_width as _vw_chk
 
@@ -5902,6 +5902,16 @@ try:
     assert nt_cancel == "user_canceled" and msg_cancel == "", f"unexpected agy cancel parse: {(nt_cancel, msg_cancel)}"
     nt_err, msg_err = _parse_hook_metadata('{"terminationReason":"ERROR","error":"Rate limit reached"}', [])
     assert msg_err == "Rate limit reached", f"unexpected agy error parse: {(nt_err, msg_err)}"
+    ev_child = _parse_hook_event('{"conversationId":"c-sub","parentConversationId":"c-main","rootConversationId":"c-main"}', [])
+    assert ev_child["is_child"] is True, f"expected child conversation detection: {ev_child}"
+    ev_wf = _parse_hook_event('{"conversationId":"c-wf","parentConversationId":"","rootConversationId":"c-main"}', [])
+    assert ev_wf["is_child"] is True, f"expected workflow child detection via rootConversationId: {ev_wf}"
+    ev_battle = _parse_hook_event('{"conversationId":"c-b1","isBattleMode":true}', [])
+    assert ev_battle["is_child"] is True, f"expected battle-mode fork detection: {ev_battle}"
+    ev_bg = _parse_hook_event('{"conversationId":"c-main","terminationReason":"NO_TOOL_CALL","fullyIdle":false}', [])
+    assert ev_bg["is_child"] is False and ev_bg["fully_idle"] is False, f"expected fullyIdle=False parse: {ev_bg}"
+    ev_quota = _parse_hook_event('{"conversationId":"c-main","terminationReason":"ERROR","error":"RESOURCE_EXHAUSTED: HTTP 429 quota exceeded"}', [])
+    assert ev_quota["is_quota_error"] is True, f"expected quota error parse: {ev_quota}"
     assert format_switcher_pane_label("ws-a", "agy", "WORKING") == "ws-a · agy · WORKING"
     assert format_switcher_pane_label("ws-a", "agy", "-") == "ws-a · agy"
     assert _format_new_picker_footer(120, True) == " Enter: launch · Alt+n: new · Esc: back to sessions "
@@ -5914,6 +5924,8 @@ try:
     os.makedirs(resp_ws, exist_ok=True)
     run_cmd([ide_bin, "--detach", resp_ws], env={**base_env, "TMUX": ""}, check=True)
     try:
+        resp_ai_pane = tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_pane")
+        resp_tm_pane = tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_term_pane")
         # agy USER_CANCELED on `ide state done` downgrades to IDLE instead of queuing DONE attention
         run_cmd([ide_bin, "state", "running", "resp-svc"], env={**base_env, "TMUX": ""}, check=True)
         p_canc = subprocess.run(
@@ -5927,6 +5939,115 @@ try:
         assert p_canc.returncode == 0
         assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "idle"
         assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_attn") == "0"
+
+        # Subagent / workflow / battle-mode / fullyIdle=false / quota / presence-lock / non-AI pane guards
+        run_cmd([ide_bin, "state", "running", "resp-svc"], env={**base_env, "TMUX": ""}, check=True)
+        saved_ts = str(int(time.time()) - 420)
+        tmux("set-option", "-q", "-t", "=resp-svc:", "@ide_ai_state_ts", saved_ts, check=True)
+        for st_cmd, child_json in (
+            ("idle", '{"conversationId":"sub-1","parentConversationId":"main-1","rootConversationId":"main-1"}'),
+            ("done", '{"conversationId":"sub-1","parentConversationId":"main-1","rootConversationId":"main-1","terminationReason":"NO_TOOL_CALL","fullyIdle":true}'),
+            ("done", '{"conversationId":"wf-1","parentConversationId":"","rootConversationId":"main-1","terminationReason":"NO_TOOL_CALL","fullyIdle":true}'),
+            ("approval", '{"conversationId":"b-1","isBattleMode":true}'),
+        ):
+            subprocess.run(
+                [ide_bin, "state", st_cmd, "resp-svc"],
+                input=child_json + "\n",
+                text=True,
+                env={**base_env, "TMUX": ""},
+                capture_output=True,
+                check=True,
+            )
+            assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "running", f"child hook ({st_cmd}) clobbered parent running state!"
+            assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state_ts") == saved_ts, f"child hook ({st_cmd}) reset @ide_ai_state_ts!"
+            assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_attn") == "0"
+
+        # fullyIdle:false on Stop keeps WORKING without queuing DONE attention or resetting @ide_ai_state_ts
+        subprocess.run(
+            [ide_bin, "state", "done", "resp-svc"],
+            input='{"conversationId":"main-1","terminationReason":"NO_TOOL_CALL","fullyIdle":false}\n',
+            text=True,
+            env={**base_env, "TMUX": ""},
+            capture_output=True,
+            check=True,
+        )
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "running", "fullyIdle:false Stop falsely marked session DONE!"
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state_ts") == saved_ts, "fullyIdle:false Stop reset @ide_ai_state_ts!"
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_attn") == "0"
+
+        # Oversized (>1 MiB) Stop payload with tail fullyIdle:false still stays running
+        big_stop_payload = '{"conversationId":"main-1","finalModelOutput":"' + ("a" * 1200000) + '","fullyIdle":false,"terminationReason":"NO_TOOL_CALL"}\n'
+        subprocess.run(
+            [ide_bin, "state", "done", "resp-svc"],
+            input=big_stop_payload,
+            text=True,
+            env={**base_env, "TMUX": ""},
+            capture_output=True,
+            check=True,
+        )
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "running", "oversized >1MiB fullyIdle:false Stop falsely marked DONE!"
+
+        # Non-AI pane (Shell pane) emitting hook JSON without explicit target must NOT hijack AI pane state,
+        # while manual CLI invocation without JSON stdin from Shell pane still works!
+        resp_tm_env = sess_env("resp-svc", resp_tm_pane)
+        subprocess.run(
+            [ide_bin, "state", "done"],
+            input='{"conversationId":"shell-cli","terminationReason":"NO_TOOL_CALL","fullyIdle":true}\n',
+            text=True,
+            env=resp_tm_env,
+            capture_output=True,
+            check=True,
+        )
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "running", "hook payload from Shell pane clobbered AI pane state!"
+
+        # Presence-lock guard: when presence/ exists and foreground TUI holds fg-conv.lock,
+        # hidden background bg-conv (no lock) is ignored while fg-conv updates state (both ancestor-FD and flock fallback)
+        fake_app_data = os.path.join(root, "fake-agy-data")
+        fake_pres = os.path.join(fake_app_data, "presence")
+        os.makedirs(fake_pres, exist_ok=True)
+        fg_lock_path = os.path.join(fake_pres, "fg-conv.lock")
+        fg_lock_fh = open(fg_lock_path, "wb")
+        try:
+            fcntl.flock(fg_lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for extra_proc_env in ({}, {"IDE_PROC_ROOT": os.path.join(root, "no-proc")}):
+                subprocess.run(
+                    [ide_bin, "state", "done", "resp-svc"],
+                    input=json.dumps({
+                        "conversationId": "bg-hidden-conv",
+                        "transcriptPath": os.path.join(fake_app_data, "brain", "bg-hidden-conv", "transcript.jsonl"),
+                        "terminationReason": "NO_TOOL_CALL",
+                        "fullyIdle": True,
+                    }) + "\n",
+                    text=True,
+                    env={**base_env, "TMUX": "", **extra_proc_env},
+                    capture_output=True,
+                    check=True,
+                )
+                assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "running", f"hidden background conversation clobbered state ({extra_proc_env})!"
+            # Foreground locked conversation with quota-exhausted Stop transitions cleanly to QUOTA
+            subprocess.run(
+                [ide_bin, "state", "done", "resp-svc"],
+                input=json.dumps({
+                    "conversationId": "fg-conv",
+                    "transcriptPath": os.path.join(fake_app_data, "brain", "fg-conv", "transcript.jsonl"),
+                    "terminationReason": "ERROR",
+                    "error": "RESOURCE_EXHAUSTED: HTTP 429 quota exceeded",
+                    "fullyIdle": True,
+                }) + "\n",
+                text=True,
+                env={**base_env, "TMUX": ""},
+                capture_output=True,
+                check=True,
+            )
+            assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "quota", "foreground quota Stop did not transition to QUOTA!"
+            assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_attn") == "0"
+            assert "RESOURCE_EXHAUSTED" in tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_msg")
+        finally:
+            fg_lock_fh.close()
+        # Manual CLI call (no JSON stdin) from Shell pane still works
+        run_cmd([ide_bin, "state", "idle"], env=resp_tm_env, check=True)
+        assert tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_state") == "idle"
+        assert resp_ai_pane != resp_tm_pane
 
         piped_list = run_cmd([ide_bin, "list"], env={**base_env, "TMUX": ""}, check=True).stdout
         narrow_list = run_cmd([ide_bin, "list"], env={**base_env, "TMUX": "", "IDE_LIST_COLUMNS": "76"}, check=True).stdout

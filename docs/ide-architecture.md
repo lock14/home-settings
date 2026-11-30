@@ -97,11 +97,14 @@ shell polling:
     `setup/modules/75-ai-hooks.sh` merges hooks into `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json`
     (`claude`), and `~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides without symlinking mutable
     user configs.
-  - `ide state` drains non-TTY `stdin`, parses optional `{...}` JSON, ignores `idle_prompt` reminders, downgrades `agy`
-    `USER_CANCELED` stops to `idle`, and records `@ide_ai_msg` and `@ide_ai_state_ts`. On `done`, it triggers fast
-    `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open `mini.files` refresh, skipped
-    under `IDE_SKIP_CHECKTIME=1`) and stamps `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state` timestamps to `0`
-    while clearing `.lock` so PR badges stay visible yet revalidate on the next prompt.
+  - `ide state` drains non-TTY `stdin` across all five `agy` hook events while retaining the tail of oversized payloads,
+    parses optional `{...}` JSON, and records `@ide_ai_msg` and `@ide_ai_state_ts`. It ignores `idle_prompt` reminders,
+    child or battle-mode conversations, non-foreground background sessions lacking an active
+    `presence/<conversationId>.lock`, and hook payloads emitted from non-AI panes. On `done`, it keeps `running` when
+    `fullyIdle` is `false`, maps quota-exhaustion errors to `quota`, downgrades `agy` `USER_CANCELED` stops to `idle`,
+    triggers fast `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open `mini.files`
+    refresh, skipped under `IDE_SKIP_CHECKTIME=1`), and stamps `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`
+    timestamps to `0` while clearing `.lock` so PR badges stay visible yet revalidate on the next prompt.
   - `_session_has_focused_client()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
     foreground turns at `@ide_ai_attn=0`, firing edge-triggered `ide_notify` and `IDE_NOTIFY` banners.
   - Pure-C `if-shell -F` hooks trigger `~/.local/bin/ide _internal ack-hook` on `pane-focus-in`,

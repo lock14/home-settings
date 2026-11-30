@@ -1425,6 +1425,9 @@ agy = json.load(open(os.path.join(h, ".gemini/config/hooks.json"), encoding="utf
 assert "custom-lint" in agy and "ide-state" in agy, agy
 for ev in ("SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"):
     assert ev in agy["ide-state"], f"missing {ev} in agy hooks"
+agy_ide_raw = json.dumps(agy["ide-state"])
+assert "</dev/null" not in agy_ide_raw, f"agy hooks must forward stdin JSON into ide state: {agy_ide_raw}"
+assert "cat >/dev/null" in agy_ide_raw, f"agy hooks must drain stdin when outside tmux: {agy_ide_raw}"
 agy_kb = json.load(open(os.path.join(h, ".gemini/antigravity-cli/keybindings.json"), encoding="utf-8"))
 assert agy_kb == {"voice.toggle": ["alt+k"], "subagent.jump_to_waiting": ["alt+g"]}, agy_kb
 cl = json.load(open(os.path.join(h, ".claude/settings.json"), encoding="utf-8"))
