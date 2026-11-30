@@ -98,7 +98,10 @@ shell polling:
     (`claude`), and `~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides without symlinking mutable
     user configs.
   - `ide state` drains non-TTY `stdin`, parses optional `{...}` JSON, ignores `idle_prompt` reminders, downgrades `agy`
-    `USER_CANCELED` stops to `idle`, and records `@ide_ai_msg` and `@ide_ai_state_ts`.
+    `USER_CANCELED` stops to `idle`, and records `@ide_ai_msg` and `@ide_ai_state_ts`. On `done`, it triggers fast
+    `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open `mini.files` refresh, skipped
+    under `IDE_SKIP_CHECKTIME=1`) and stamps `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state` timestamps to `0`
+    while clearing `.lock` so PR badges stay visible yet revalidate on the next prompt.
   - `_session_has_focused_client()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
     foreground turns at `@ide_ai_attn=0`, firing edge-triggered `ide_notify` and `IDE_NOTIFY` banners.
   - Pure-C `if-shell -F` hooks trigger `~/.local/bin/ide _internal ack-hook` on `pane-focus-in`,
@@ -136,8 +139,9 @@ sessions:
     `(atx_heading (inline) @h)`) rather than screen columns.
   - `lua/solarized/images.lua` configures `snacks.image` (using `ImageMagick`) with non-image modules off,
     `doc = { inline = true, float = false }`, `math = { enabled = false }`, `SNACKS_TMUX=false` outside `tmux`,
-    `=session`-scoped `#{client_termtype}` and SSH `remote` detection inside `tmux`, `win_width - textoff` clamping,
-    and silent no-op fallback without Kitty Graphics `U=1` placeholders.
+    `=session`-scoped `#{client_termtype}` and SSH `remote` detection inside `tmux` (driven on `client-attached` and
+    `client-detached` via `ide _internal refresh-images` with standalone `nvim --headless` fallback),
+    `win_width - textoff` clamping, and silent no-op fallback without Kitty Graphics `U=1` placeholders.
 - **Daemon-free prompts and portable shell parity** (`.vimrc`, `.zshenv-addendum`, and `.bashrc-addendum`):
   - Keep `POWERLEVEL9K_DISABLE_GITSTATUS=true` in `.p10k.zsh` and `setopt NO_FLOW_CONTROL` in Zsh so `Ctrl+s` works
     cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`) run single-fork

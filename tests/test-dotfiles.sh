@@ -178,8 +178,8 @@ if [ -f "$TEMP_HOME/.tmux.conf" ] && \
    grep -q 'set-hook -g pane-focus-in "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set-hook -g client-session-changed "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set-hook -g client-focus-in "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-attached.*@ide_socket.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-detached.*@ide_socket.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
+   grep -q 'set-hook -g client-attached.*@ide_socket.*_internal refresh-images.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
+   grep -q 'set-hook -g client-detached.*@ide_socket.*_internal refresh-images.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set-hook -g session-created.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set-hook -g session-closed.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set-hook -g session-renamed.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \

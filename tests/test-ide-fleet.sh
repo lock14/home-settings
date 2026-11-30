@@ -6565,6 +6565,214 @@ PY
     else
         fail "bin/ide multi-session workspace switcher & lifecycle suite" "Suite failed: $FLEET_TEST_OUT"
     fi
+
+    AI_DONE_SYNC_OUT="$(
+        python3 -B - "$SCRIPT_DIR/bin/ide" "$SCRIPT_DIR/libexec" "$SCRIPT_DIR/dotfiles/.config/nvim/lua" <<'PY' 2>&1
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ide_bin, libexec_dir, nvim_lua_dir = sys.argv[1:4]
+sys.path.insert(0, libexec_dir)
+from ide_lib.git_info import locate_git_dirs, resolve_git_pr_badge
+
+nvim_bin = shutil.which("nvim")
+if not nvim_bin:
+    print("SKIP_NO_NVIM")
+    sys.exit(0)
+
+tmp = tempfile.mkdtemp(prefix="ide-ai-done-sync-")
+tmux_tmp = os.path.join(tmp, "tmux-tmp")
+xdg_run = os.path.join(tmp, "xdg-run")
+pr_cache = os.path.join(tmp, "pr-cache")
+ws_dir = os.path.join(tmp, "repo")
+os.makedirs(tmux_tmp, mode=0o700, exist_ok=True)
+os.makedirs(xdg_run, mode=0o700, exist_ok=True)
+os.makedirs(pr_cache, mode=0o700, exist_ok=True)
+os.makedirs(ws_dir, exist_ok=True)
+
+base_env = {
+    k: v
+    for k, v in os.environ.items()
+    if k not in ("TMUX", "TMUX_PANE", "NVIM_IDE_SOCKET", "NVIM_IDE_PANE", "IDE_SESSION", "IDE_SKIP_CHECKTIME")
+}
+base_env.update({
+    "TMUX_TMPDIR": tmux_tmp,
+    "XDG_RUNTIME_DIR": xdg_run,
+    "GIT_PR_CACHE_DIR": pr_cache,
+    "NVIM_LOG_FILE": "/dev/null",
+    "IDE_NOTIFY": "0",
+})
+
+nvim_proc = None
+try:
+    subprocess.run(["git", "init", "-q", "-b", "feat/ai-sync", ws_dir], env=base_env, check=True)
+    subprocess.run(
+        ["git", "-C", ws_dir, "remote", "add", "origin", "https://github.com/example/repo.git"],
+        env=base_env,
+        check=True,
+    )
+    wt_root, gitdir, commondir = locate_git_dirs(ws_dir)
+    assert commondir, f"expected git commondir for {ws_dir}"
+    repo_key = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.realpath(commondir))
+    state_file = os.path.join(pr_cache, f"{repo_key}.state")
+    lock_file = f"{state_file}.lock"
+    with open(state_file, "w", encoding="utf-8") as fh:
+        fh.write("feat/ai-sync|42|https://github.com/example/repo/pull/42|9999999999\n")
+    with open(lock_file, "w", encoding="utf-8") as fh:
+        fh.write("9999999999\n")
+
+    note_file = os.path.join(ws_dir, "note.txt")
+    with open(note_file, "w", encoding="utf-8") as fh:
+        fh.write("before-ai-edit\n")
+
+    sock = os.path.join(xdg_run, "nvim-ide-sync-ws.sock")
+    lua_init = (
+        f"lua package.path = {nvim_lua_dir!r} .. '/?.lua;' .. package.path; "
+        "vim.o.autoread = true; "
+        "require('solarized.autocmds').setup({}); "
+        "_G._img_hits = 0; "
+        "_G.refresh_home_settings_images = function() _G._img_hits = _G._img_hits + 1; return _G._img_hits end"
+    )
+    nvim_proc = subprocess.Popen(
+        [nvim_bin, "--headless", "-u", "NONE", "-i", "NONE", "--listen", sock, "-c", lua_init, note_file],
+        cwd=ws_dir,
+        env=base_env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(60):
+        if os.path.exists(sock):
+            r = subprocess.run(
+                [nvim_bin, "--headless", "--server", sock, "--remote-expr", "getline(1)"],
+                env=base_env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            if r.returncode == 0 and r.stdout.strip() == "before-ai-edit":
+                break
+        time.sleep(0.05)
+
+    def nvim_eval(expr: str) -> str:
+        r = subprocess.run(
+            [nvim_bin, "--headless", "--server", sock, "--remote-expr", expr],
+            env=base_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=3,
+            check=True,
+        )
+        return r.stdout.strip()
+
+    assert nvim_eval("getline(1)") == "before-ai-edit"
+
+    subprocess.run(
+        ["tmux", "new-session", "-d", "-s", "sync-ws", "-n", "ide", "-c", ws_dir, "exec sleep 60"],
+        env=base_env,
+        check=True,
+    )
+    subprocess.run(
+        [
+            "tmux",
+            "set-option", "-q", "-t", "=sync-ws:", "@ide_session", "sync-ws",
+            ";", "set-option", "-q", "-t", "=sync-ws:", "@ide_socket", sock,
+            ";", "set-option", "-q", "-t", "=sync-ws:", "@ide_workdir", ws_dir,
+            ";", "set-option", "-q", "-t", "=sync-ws:", "@ide_initial_root", ws_dir,
+            ";", "set-option", "-q", "-t", "=sync-ws:", "@ide_ai_cli", "agy",
+        ],
+        env=base_env,
+        check=True,
+    )
+
+    # 1. IDE_SKIP_CHECKTIME=1 skips Editor reload on done
+    with open(note_file, "w", encoding="utf-8") as fh:
+        fh.write("after-ai-edit-1\n")
+    st_now = os.stat(note_file)
+    os.utime(note_file, (st_now.st_atime + 2, st_now.st_mtime + 2))
+    subprocess.run(
+        [ide_bin, "state", "done", "sync-ws"],
+        env={**base_env, "IDE_SKIP_CHECKTIME": "1"},
+        check=True,
+    )
+    assert nvim_eval("getline(1)") == "before-ai-edit", "IDE_SKIP_CHECKTIME=1 should skip RPC checktime"
+
+    # 2. Normal ide state done reloads unmodified buffer AND marks PR cache stale while preserving URL
+    subprocess.run([ide_bin, "state", "running", "sync-ws"], env=base_env, check=True)
+    with open(lock_file, "w", encoding="utf-8") as fh:
+        fh.write("9999999999\n")
+    with open(state_file, "w", encoding="utf-8") as fh:
+        fh.write("feat/ai-sync|42|https://github.com/example/repo/pull/42|9999999999\n")
+    subprocess.run([ide_bin, "state", "done", "sync-ws"], env=base_env, check=True)
+    assert nvim_eval("getline(1)") == "after-ai-edit-1", f"expected live reload, got {nvim_eval('getline(1)')!r}"
+    assert not os.path.exists(lock_file), "expected PR cache lock file to be removed on ai.done"
+    with open(state_file, "r", encoding="utf-8") as fh:
+        state_txt = fh.read().strip()
+    assert state_txt == "feat/ai-sync|42|https://github.com/example/repo/pull/42|0", f"unexpected state: {state_txt!r}"
+    prev_pr_cache_env = os.environ.get("GIT_PR_CACHE_DIR")
+    os.environ["GIT_PR_CACHE_DIR"] = pr_cache
+    try:
+        pr_num, pr_url = resolve_git_pr_badge("feat/ai-sync", "", gitdir, commondir, wt_root)
+    finally:
+        if prev_pr_cache_env is None:
+            os.environ.pop("GIT_PR_CACHE_DIR", None)
+        else:
+            os.environ["GIT_PR_CACHE_DIR"] = prev_pr_cache_env
+    assert (pr_num, pr_url) == ("42", "https://github.com/example/repo/pull/42"), f"stale state lost PR: {(pr_num, pr_url)!r}"
+
+    # 3. Unsaved local edits in Neovim are never clobbered by ide state done
+    nvim_eval("setline(1, 'local-unsaved-edit')")
+    with open(note_file, "w", encoding="utf-8") as fh:
+        fh.write("after-ai-edit-2\n")
+    st2 = os.stat(note_file)
+    os.utime(note_file, (st2.st_atime + 4, st2.st_mtime + 4))
+    subprocess.run([ide_bin, "state", "done", "sync-ws"], env=base_env, check=True)
+    assert nvim_eval("getline(1)") == "local-unsaved-edit", "ide state done must not clobber modified buffers"
+
+    # 4. ide _internal refresh-images triggers _G.refresh_home_settings_images over fast AF_UNIX RPC
+    subprocess.run([ide_bin, "_internal", "refresh-images", "sync-ws"], env=base_env, check=True)
+    assert nvim_eval("luaeval('_G._img_hits')") == "1", f"expected _img_hits=1, got {nvim_eval('luaeval(\"_G._img_hits\")')!r}"
+
+    print("AI_DONE_SYNC_OK")
+finally:
+    if nvim_proc is not None:
+        try:
+            subprocess.run(
+                [nvim_bin, "--headless", "--server", sock, "--remote-send", "<C-\\><C-n><Cmd>qall!<CR>"],
+                env=base_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+            nvim_proc.wait(timeout=2)
+        except Exception:
+            nvim_proc.kill()
+    subprocess.run(
+        ["tmux", "kill-server"],
+        env=base_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    shutil.rmtree(tmp, ignore_errors=True)
+PY
+    )" || true
+    if grep -Fq "AI_DONE_SYNC_OK" <<< "$AI_DONE_SYNC_OUT"; then
+        pass "bin/ide state done live-refreshes unfocused Editor buffers without clobbering unsaved edits, marks git-pr-prompt cache stale while preserving PR URLs, and _internal refresh-images invokes refresh_home_settings_images over AF_UNIX RPC"
+    elif grep -Fq "SKIP_NO_NVIM" <<< "$AI_DONE_SYNC_OUT"; then
+        pass "bin/ide state done Editor/PR sync & _internal refresh-images (skipped: nvim not on PATH)"
+    else
+        fail "bin/ide state done Editor/PR sync & _internal refresh-images" "Failed: $AI_DONE_SYNC_OUT"
+    fi
 fi
 
 test_summary
