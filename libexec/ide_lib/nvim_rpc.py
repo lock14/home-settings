@@ -403,6 +403,42 @@ def nvim_recover_and_checktime(sock: str, fallback_dir: str = "", extra_ex: str 
     nvim_remote_expr(sock, f"execute([{', '.join(steps)}])")
 
 
+_REFRESH_IMAGES_EXPR = 'luaeval("(_G.refresh_home_settings_images and _G.refresh_home_settings_images()) or 0")'
+
+
+def refresh_session_editor_on_ai_done(sess: str, workdir: str = "", sock: str = "") -> bool:
+    """Refresh Editor buffers and explorer state over fast RPC when an AI turn completes (`done`)."""
+    if os.environ.get("IDE_SKIP_CHECKTIME") == "1":
+        return False
+    eff_sock = sock or (get_ide_var(sess, "@ide_socket", "NVIM_IDE_SOCKET") if sess else "")
+    if not eff_sock or not is_live_socket(eff_sock):
+        return False
+    expr = (
+        'exists("*luaeval") && luaeval("type(_G.hs_on_ai_done) == \'function\'") '
+        '? luaeval("_G.hs_on_ai_done()") '
+        f': len(execute([{_nvim_recover_cwd_ex(workdir)}, "silent! checktime"]))'
+    )
+    status, _ = _nvim_socket_rpc(eff_sock, "nvim_eval", [expr], timeout=0.5)
+    return status == "ok"
+
+
+def refresh_target_session_images(target_arg: str = "") -> int:
+    """Trigger capability-gated `refresh_home_settings_images()` on `target_arg`'s Editor socket."""
+    sess = resolve_target_session(target_arg)
+    if not sess or not session_exists(sess):
+        return 0
+    raw_sock = get_ide_var(sess, "@ide_socket", "NVIM_IDE_SOCKET")
+    if not raw_sock:
+        return 0
+    sock = ensure_session_editor_socket(sess, raw_sock)
+    if not sock or not is_live_socket(sock):
+        return 0
+    status, _ = _nvim_socket_rpc(sock, "nvim_eval", [_REFRESH_IMAGES_EXPR], timeout=3.0)
+    if status == "io_err":
+        nvim_remote_expr(sock, _REFRESH_IMAGES_EXPR)
+    return 0
+
+
 def nvim_remote_file(sock: str, filepath: str, line: str = "", fallback_dir: str = "") -> None:
     """Open `filepath` (at optional `line`) in Neovim over RPC, recording a single `m'` jump mark."""
     escaped = filepath.replace("'", "''")

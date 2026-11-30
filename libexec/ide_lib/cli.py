@@ -217,6 +217,11 @@ def _dispatch_internal(rem: list[str]) -> int:
 
         return heal_target_session_socket(rest[0] if rest else "")
 
+    if op == "refresh-images":
+        from ide_lib.nvim_rpc import refresh_target_session_images
+
+        return refresh_target_session_images(rest[0] if rest else "")
+
     if op in ("copy", "paste"):
         from ide_lib.tmux import (
             copy_to_system_clipboard,

@@ -7,6 +7,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 
 from ide_lib.constants import sanitize_http_url
 from ide_lib.hooks import call_ide_hook
@@ -572,6 +573,79 @@ def resolve_git_pr_badge(
         )
         return (best_num, resolved_url)
     return ("", "")
+
+
+def mark_git_pr_cache_stale(workdir: str) -> bool:
+    """Mark `git-pr-prompt/*.state` timestamps stale (`0`) and clear `.lock` for `workdir`'s repo."""
+    if not workdir or not os.path.isdir(workdir):
+        return False
+    _, _, commondir = locate_git_dirs(workdir)
+    if not commondir:
+        return False
+    cache_dir = (
+        os.environ.get("GIT_PR_CACHE_DIR")
+        or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "git-pr-prompt")
+    )
+    if not os.path.isdir(cache_dir):
+        return False
+
+    cand_paths: list[str] = []
+    for cp in (os.path.realpath(commondir), os.path.abspath(commondir)):
+        if cp and cp not in cand_paths:
+            cand_paths.append(cp)
+
+    touched = False
+    for cp in cand_paths:
+        repo_key = re.sub(r"[^A-Za-z0-9._-]", "_", cp)
+        state_file = os.path.join(cache_dir, f"{repo_key}.state")
+        lock_file = f"{state_file}.lock"
+        try:
+            os.unlink(lock_file)
+            touched = True
+        except OSError:
+            pass
+        if not os.path.isfile(state_file):
+            continue
+        try:
+            with open(state_file, "r", encoding="utf-8", errors="replace") as fh:
+                raw_lines = fh.readlines()
+        except OSError:
+            continue
+        updated_lines: list[str] = []
+        changed = False
+        for raw_l in raw_lines:
+            line_s = raw_l.rstrip("\r\n")
+            if not line_s or "|" not in line_s:
+                updated_lines.append(raw_l)
+                continue
+            parts = line_s.split("|")
+            if len(parts) >= 4:
+                if parts[3].strip() != "0":
+                    parts[3] = "0"
+                    changed = True
+                updated_lines.append("|".join(parts) + "\n")
+            elif len(parts) == 3:
+                updated_lines.append(f"{parts[0]}|{parts[1]}|{parts[2]}|0\n")
+                changed = True
+            else:
+                updated_lines.append(raw_l)
+        if not changed:
+            continue
+        tmp_path = ""
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix=f".{repo_key}.", suffix=".tmp", dir=cache_dir)
+            with os.fdopen(fd, "w", encoding="utf-8") as out_fh:
+                out_fh.writelines(updated_lines)
+            os.replace(tmp_path, state_file)
+            tmp_path = ""
+            touched = True
+        except OSError:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+    return touched
 
 
 def call_vcs_summary_hook(workdir: str) -> tuple[str, bool, str, str] | None:
