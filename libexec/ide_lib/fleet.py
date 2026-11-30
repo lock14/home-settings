@@ -786,6 +786,7 @@ def inspect_session_ai_view(sess: str, need_focus: bool = True) -> dict[str, obj
         "ai_visible": False,
         "ai_focused": False,
         "ai_pane": "",
+        "ide_sock": "",
         "ai_state": "",
         "ai_attn": "",
         "ai_attn_ts": "",
@@ -928,6 +929,7 @@ def inspect_session_ai_view(sess: str, need_focus: bool = True) -> dict[str, obj
         "ai_visible": ai_visible,
         "ai_focused": ai_focused,
         "ai_pane": ai_pane,
+        "ide_sock": ide_sock,
         "ai_state": ai_state.lower(),
         "ai_attn": ai_attn,
         "ai_attn_ts": ai_attn_ts,
@@ -1314,6 +1316,13 @@ def set_agent_state(
         )
 
     refresh_fleet_topbar(notify_switchers=True)
+    if state == "done":
+        from ide_lib.git_info import mark_git_pr_cache_stale
+        from ide_lib.nvim_rpc import refresh_session_editor_on_ai_done
+
+        done_workdir = str(view["workdir"])
+        refresh_session_editor_on_ai_done(sess, workdir=done_workdir, sock=str(view.get("ide_sock") or ""))
+        mark_git_pr_cache_stale(done_workdir)
     if next_attn == "1" and state in ("approval", "done") and (prev_state != state or prev_attn != "1"):
         _dispatch_agent_notification(
             state,

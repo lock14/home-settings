@@ -67,9 +67,29 @@ local function wrap_fs_abspath()
     end
 end
 
+function M.on_ai_done()
+    M.recover_stale_cwd()
+    if vim.fn.getcmdwintype() == "" then
+        pcall(vim.cmd, "silent! checktime")
+    end
+    local gs = package.loaded["gitsigns"]
+    if type(gs) == "table" and type(gs.refresh) == "function" then
+        pcall(gs.refresh)
+    end
+    local mf = package.loaded["mini.files"]
+    if type(mf) == "table" and type(mf.get_explorer_state) == "function" and type(mf.refresh) == "function" then
+        local ok_st, st = pcall(mf.get_explorer_state)
+        if ok_st and type(st) == "table" and type(st.windows) == "table" and #st.windows > 0 then
+            pcall(mf.refresh)
+        end
+    end
+    return 1
+end
+
 function M.setup(opts)
     local follow_editor_link = opts and opts.follow_editor_link or nil
 
+    _G.hs_on_ai_done = M.on_ai_done
     M.recover_stale_cwd()
     local uv = vim.uv or vim.loop
     if uv then
