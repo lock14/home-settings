@@ -1,4 +1,6 @@
-"""Interactive `mono-tui` New Workspace card, AI Agent switcher dialog, and directory preview."""
+"""Interactive `mono-tui` New Workspace card, AI Agent switcher dialog, and
+directory preview.
+"""
 
 from __future__ import annotations
 
@@ -59,7 +61,9 @@ _format_card_footer = format_card_footer
 
 
 def _fit_ansi_card_cell(content: str, max_w: int, c_rst: str = "", ellipsis: str = "…") -> str:
-    """Fit `content` (preserving SGR escapes) to exact `max_w` terminal cells without border overflow."""
+    """Fit `content` (preserving SGR escapes) to exact `max_w` terminal cells
+    without border overflow.
+    """
     if max_w <= 0:
         return ""
     if visible_width(content) <= max_w:
@@ -97,7 +101,9 @@ def _build_card_chrome(
     c_blue: str,
     c_rst: str,
 ) -> tuple[int, str, str, str, str, str]:
-    """Compute `(inner_w, left_margin, top_line, bot_line, sep, vbar)` for `mono-tui` dialog cards."""
+    """Compute `(inner_w, left_margin, top_line, bot_line, sep, vbar)` for
+    `mono-tui` dialog cards.
+    """
     sz = shutil.get_terminal_size((80, 24))
     cols = max(36, sz.columns)
     box_w = min(max_box_w, max(34, cols - 2))
@@ -146,7 +152,9 @@ def _preview_create_target(raw_name: str, use_hook: bool, parent_dir: str) -> tu
 
 
 def _decode_csi_u_or_mod_other(s: str) -> tuple[str, str] | None:
-    """Decode Kitty CSI-u (`<cp>;<mod>u`) and xterm `modifyOtherKeys` (`27;<mod>;<cp>~`) key events."""
+    """Decode Kitty CSI-u (`<cp>;<mod>u`) and xterm `modifyOtherKeys`
+    (`27;<mod>;<cp>~`) key events.
+    """
     m_u = _CSI_U_RE.match(s)
     if m_u:
         cp = int(m_u.group(1))
@@ -191,7 +199,9 @@ def _decode_csi_u_or_mod_other(s: str) -> tuple[str, str] | None:
 
 
 def _read_tty_key(fd: int) -> tuple[str, str]:
-    """Read one logical key event `(kind, text)` from raw TTY file descriptor `fd`."""
+    """Read one logical key event `(kind, text)` from raw TTY file descriptor
+    `fd`.
+    """
     try:
         b0 = os.read(fd, 1)
     except OSError:
@@ -373,7 +383,9 @@ def run_create_workspace_dialog(
     allow_flip_open: bool = True,
     initial_name: str = "",
 ) -> tuple[str, str, str, str] | None:
-    """Render interactive `New IDE >` workspace creation card and provision on Enter."""
+    """Render interactive `New IDE >` workspace creation card and provision on
+    Enter.
+    """
     agents = _build_agent_choices(initial_agent)
     cur_agent = (initial_agent or "agy").strip() or "agy"
     agent_idx = agents.index(cur_agent) if cur_agent in agents else 0
@@ -725,7 +737,9 @@ def run_agent_picker_dialog(
 
 
 def render_directory_preview(raw_dir: str, cur_sess: str = "") -> int:
-    """Render ANSI workspace directory, active-session, VCS, and contents preview for `ide dir`."""
+    """Render ANSI workspace directory, active-session, VCS, and contents
+    preview for `ide dir`.
+    """
     cand_raw = (raw_dir or "").strip()
     if not cand_raw:
         return 0

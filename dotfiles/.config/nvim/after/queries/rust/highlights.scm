@@ -23,7 +23,7 @@
 (lifetime
   (identifier) @keyword.modifier)
 
-;; Module path qualifiers in code (e.g. fmt::Result, std::io::Error) remain calm Base0 Grey (@variable #839496)
+;; Module path qualifiers in code (such as fmt::Result and std::io::Error) remain calm Base0 Grey (@variable #839496)
 ;; per AGENTS.md ("No Chromatic Noise on Scope Qualifiers"), while formal `mod` and `use` declarations remain Violet (@module).
 (scoped_identifier
   path: (identifier) @variable

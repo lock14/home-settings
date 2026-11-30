@@ -42,21 +42,21 @@ windows:
   `$IDE_SESSION`). Interactive auto-detection resolves `$TMUX_PANE` (or `$TMUX`), verifies the server process ID matches
   `#{pid}`, and accepts only `ide`-managed sessions (`@ide_session`, `@ide_socket`, `@ide_main_win`).
 - **Exact target prefixes** (`-t`): Pass `-t "=NAME"` to session-scoped commands (`has-session`, `kill-session`,
-  `attach-session`, `switch-client`, `list-windows`, `show-environment`, `set-environment`). Pass `-t "=NAME:"` to
-  window or pane commands (`show-options`, `set-option`, `display-message`, `list-panes`).
+  `attach-session`, `switch-client`, `list-windows`, `show-environment`, and `set-environment`). Pass `-t "=NAME:"` to
+  window or pane commands (`show-options`, `set-option`, `display-message`, and `list-panes`).
 - **Editor RPC socket ownership**: Bind `@ide_socket` (`$XDG_RUNTIME_DIR/nvim-ide-<session>.sock`) strictly inside
   `@ide_editor_pane` (`@ide_role=editor`). `v()` `--listen`, `SolarizedIdeSocket` (`VimEnter`), and ephemeral
   `nvim.<pid>.*` recovery in `libexec/ide_lib/nvim_rpc.py` never claim `@ide_socket` from `Shell`, `AI`, `:terminal`, or
   `:!` subshell editors.
 - **Workspace shutdown**: Close the Editor via stdlib `AF_UNIX` MsgPack-RPC `nvim_input` (`<C-\><C-n><Cmd>qall!<CR>`,
-  with `--remote-send` fallback). Never remap native `:q`, `:wq`, `:qa`, or `:wqa`. Workspace termination uses `:Q`,
-  `:Quit`, `Space q`, `Alt+q`, `quit`, `qide`, or `idek`.
+  with `--remote-send` fallback). Never remap native `:q`, `:wq`, `:qa`, or `:wqa`. Close workspaces via `:Q`, `:Quit`,
+  `Space q`, or `Alt+q` in the UI, and `quit`, `qide`, or `idek` in the shell.
 - **Stale working directory and filesystem mount recovery**: Never scrape AI transcripts or run polling timers. Use
-  `opt.autoread = true` and `SolarizedAutoRead` (`BufReadPre`, `FileType`, `FocusGained`, `BufEnter`, `CursorHold`,
+  `opt.autoread = true` and `SolarizedAutoRead` (`BufReadPre`, `FileType`, `FocusGained`, `BufEnter`, `CursorHold`, and
   `CursorHoldI`) to re-bind stale working directories to `PWD`, `IDE_WORKDIR`, or `IDE_INITIAL_ROOT` before
-  `silent! checktime`. Wrap `vim.fs.abspath` to self-heal when `uv.cwd()` is `nil`, heal remote Editor CWDs over RPC in
-  `bin/ide` and `v()` (`normalize_pane_cwd`), and configure `SolarizedMarkdownReadability` (`wrap`, `linebreak`,
-  `breakindent`, `scrolloff = 0`, count-aware `j` and `k`) alongside global `opt.scrolloff = 4`.
+  `silent! checktime`. Wrap `vim.fs.abspath` to self-heal when `uv.cwd()` is `nil`, and heal remote Editor CWDs over RPC
+  in `bin/ide` and `v()` (`normalize_pane_cwd`). Configure `SolarizedMarkdownReadability` (`wrap`, `linebreak`,
+  `breakindent`, `scrolloff = 0`, and count-aware `j` and `k`) alongside global `opt.scrolloff = 4`.
 - **Test and benchmark server isolation**: Whenever tests or subshells pass `TMUX_TMPDIR` to `tmux` or `bin/ide`, clear
   `TMUX=""`, `TMUX_PANE=""`, and `NVIM_IDE_SOCKET=""` alongside an isolated `XDG_RUNTIME_DIR` (enforced in
   `tests/test-helper.sh` and `tests/run.sh`). Setup modules must never hot-reload live `tmux` or `nvim-ide-*.sock`
@@ -82,14 +82,14 @@ shell polling:
   - **Lazy live docking and batch triage**: Focusing the right pane via `Alt+l`, `Alt+a`, or mouse click lazily docks
     (`[LIVE]`) the live `@ide_ai_pane` via `swap-pane -d` under `flock`. Docking preserves geometry, `copy-mode`
     `scroll_position` (including `Alt+u`), and zoomed Editor `winsaveview()`, undocking cleanly on `Alt+h` or `Alt+w`.
-    All switcher chords (`Tab`, `Ctrl+y`, `Ctrl+o`, `Alt+r`, `Alt+n`, `Alt+o`, `F1`, `F5`, and `Ctrl+x` surfacing
-    `@ide_quit_err` inline) derive from `libexec/ide_lib/keymap.py`.
+    Switcher bindings in `libexec/ide_lib/keymap.py` govern `Tab`, `Ctrl+y`, `Ctrl+o`, `Alt+r`, `Alt+n`, and `Alt+o`
+    alongside `F1`, `F5`, and `Ctrl+x` (which surfaces `@ide_quit_err` inline).
   - **Urgency queue**: `Alt+Shift+W` (`Prefix + W` or `Prefix + S`, `ide next`) jumps to the oldest `ATTN` blocker
     before unacknowledged `DONE` sessions in first-in, first-out order.
-- **Context dispatch** (`ide send`): Visual `Space a` or `Space A` (`--no-focus`), normal `Space il`, `Space if`,
-  `Space ia` (`--no-focus`), and `Space id`, cross-session `:IdeSend[!] [session]`, and `a` in Tmux `copy-mode-vi`
-  (`Alt+u` or `Prefix + v`) stage context into the AI prompt. Dispatch uses dedicated `_ide_send_<pid>` buffers without
-  `-w` or auto-`Enter`, strips bracketed-paste escapes, and refuses bare idle shells.
+- **Context dispatch** (`ide send`): Visual `Space a` or `Space A` (`--no-focus`) and normal `Space il`, `Space if`,
+  `Space ia` (`--no-focus`), or `Space id` stage Editor context into the AI prompt. Cross-session `:IdeSend[!] [session]`
+  and `a` in Tmux `copy-mode-vi` (`Alt+u` or `Prefix + v`) use the same pipeline. Dispatch writes dedicated
+  `_ide_send_<pid>` buffers without `-w` or auto-`Enter`, strips bracketed-paste escapes, and refuses bare idle shells.
 - **Deterministic hook-only AI state and keybindings**:
   - Never use `tmux` `#(...)` polling, `/proc` or `ps` sampling, `capture-pane` regular expression scraping, or bell
     heuristics.
@@ -111,11 +111,11 @@ shell polling:
     `client-session-changed`, and `client-focus-in`, guarded by `pane_has_child_procs` so an exited CLI reports `SHELL`
     and clears stale `@ide_ai_*` options.
 - **Zero-fork C format status chrome**: Top bar and outer window titles (`[!] #{@ide_attn_summary}`) rely exclusively
-  on native `tmux` format variables and event-driven options (`@ide_tab_*`, `tab_zoom`, `@ide_attn_summary`,
-  `@ide_fleet_*`, `#{scroll_position}/#{history_size}`, `#{pane_synchronized}`, `#h`, and `@ide_workdir`). Layout tiers
-  scale across `client_width >= 120` (full key hints), `95` to `119` (compact right shelf), and `< 95` (`80×24` compact
-  tabs and `[A]`, `[E]`, `[T]` parked badges). Never spawn `tmux set-option` from Neovim edit autocmds or duplicate
-  bottom prompt segments in the top header.
+  on native `tmux` format variables (`#{scroll_position}/#{history_size}`, `#{pane_synchronized}`, and `#h`). They pair
+  with event-driven options (`@ide_tab_*`, `tab_zoom`, `@ide_attn_summary`, `@ide_fleet_*`, and `@ide_workdir`). Layout
+  tiers scale across `client_width >= 120` (full key hints), `95` to `119` (compact right shelf), and `< 95` (`80×24`
+  compact tabs and `[A]`, `[E]`, `[T]` parked badges). Never spawn `tmux set-option` from Neovim edit autocmds or
+  duplicate bottom prompt segments in the top header.
 
 ## Links, inline images, clipboard, and portable shell parity
 
@@ -133,23 +133,23 @@ sessions:
   `libexec/ide_lib/links.py`) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps`
   edits so `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.
 - **Tree-sitter Markdown navigation, LSP provisioning, and capability-gated images**:
-  - `lua/solarized/lsp.lua` pairs `.mise.toml` servers (Python, TypeScript, JavaScript, Bash, YAML, JSON, and Lean 4
-    `leanls`) with `mason.nvim` and `nvim-lspconfig` (C, C++, Rust, Go, Lua, Terraform, and Java `nvim-jdtls`).
-    `ftplugin/java.lua` isolates Eclipse JDTLS caches per root hash (`<project>-<sha256>`) and skips Bazel-only
-    workspaces (`WORKSPACE`, `WORKSPACE.bazel`, or `MODULE.bazel` without Maven or Gradle builds).
+  - `lua/solarized/lsp.lua` pairs `.mise.toml` language servers (Python, TypeScript and JavaScript, Bash, YAML, JSON,
+    and Lean 4 `leanls`) with `mason.nvim` and `nvim-lspconfig` servers (C and C++, Rust, Go, Lua, Terraform, and Java
+    `nvim-jdtls`). `ftplugin/java.lua` isolates Eclipse JDTLS caches per root hash (`<project>-<sha256>`) and skips
+    Bazel-only workspaces (`WORKSPACE`, `WORKSPACE.bazel`, or `MODULE.bazel` without Maven or Gradle builds).
   - `setup/modules/50-nvim.sh` reconciles pinned `nvim-treesitter` `main` revisions from `lazy-lock.json`.
     `lua/solarized/links.lua` traverses the Tree-sitter AST (`inline_link`, `image`, `uri_autolink`, and
     `(atx_heading (inline) @h)`) rather than screen columns.
   - `lua/solarized/images.lua` configures `snacks.image` (using `ImageMagick`) with non-image modules off,
-    `doc = { inline = true, float = false }`, `math = { enabled = false }`, `SNACKS_TMUX=false` outside `tmux`,
-    `=session`-scoped `#{client_termtype}` and SSH `remote` detection inside `tmux` (driven on `client-attached` and
-    `client-detached` via `ide _internal refresh-images` with standalone `nvim --headless` fallback),
-    `win_width - textoff` clamping, and silent no-op fallback without Kitty Graphics `U=1` placeholders.
+    `doc = { inline = true, float = false }`, `math = { enabled = false }`, and `SNACKS_TMUX=false` outside `tmux`.
+    Inside `tmux`, `client-attached` and `client-detached` hooks run `ide _internal refresh-images` (with standalone
+    `nvim --headless` fallback) for `=session`-scoped `#{client_termtype}` and SSH `remote` detection. Rendering clamps
+    to `win_width - textoff` and falls back silently without Kitty Graphics `U=1` placeholders.
 - **Daemon-free prompts and portable shell parity** (`.vimrc`, `.zshenv-addendum`, and `.bashrc-addendum`):
   - Keep `POWERLEVEL9K_DISABLE_GITSTATUS=true` in `.p10k.zsh` and `setopt NO_FLOW_CONTROL` in Zsh so `Ctrl+s` works
     cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`) run single-fork
-    `git --no-optional-locks status --porcelain=v2 --branch` (supporting standard, SHA-256, and `reftable` repos), read
-    `.git/config` for forge icons (``, ``, ``, ``), and render async OSC 8 `<branch>@<N>` links from
+    `git --no-optional-locks status --porcelain=v2 --branch` across standard, SHA-256, and `reftable` repos. Prompts
+    read `.git/config` for forge icons (``, ``, ``, ``) and render async OSC 8 `<branch>@<N>` links from
     `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`.
   - For non-interactive Zsh, `dotfiles/.zshenv-addendum` exports XDG `GOPATH`, `GOCACHE`, and `ELAN_HOME` defaults
     without interactive UI variables. Inside `emulate -L zsh`, it splices missing toolchain directories ahead of the

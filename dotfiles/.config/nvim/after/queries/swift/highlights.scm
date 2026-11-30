@@ -11,7 +11,7 @@
     (#set! priority 120)))
 
 ; 2. Built-in Scalar Primitive Types (Solarized Green #859900)
-; Domain and framework types (UUID, Date, Error, Sendable, Equatable, Codable, etc.)
+; Domain and framework types (UUID, Date, Error, Sendable, Equatable, Codable, and more)
 ; remain in calm Base0 Grey (@type #839496).
 ((type_identifier) @type.builtin
   (#any-of? @type.builtin

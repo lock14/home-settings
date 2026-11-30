@@ -21,8 +21,8 @@
 (wildcard_import) @constant.builtin
 (#set! priority 115)
 
-; 2. Built-in Scalar Primitives vs. Generic Container Types
-; Upstream captures collection interfaces (List, Map, Set, Array, etc.) as @type.builtin (Green).
+; 2. Built-in Scalar Primitives versus Generic Container Types
+; Upstream captures collection interfaces (List, Map, Set, Array, and more) as @type.builtin (Green).
 ; Demote generic container types back to @type (calm Base0 Grey #839496) per Tier 1 Monotone Ground.
 ((type_identifier) @type
   (#any-of? @type
@@ -94,7 +94,7 @@
   "where"
 ] @keyword
 
-; 5. Control Flow vs. Word Operators
+; 5. Control Flow versus Word Operators
 ; Loop 'in' inside for statements is Control Flow Yellow (@keyword.repeat #B58900).
 (for_statement
   "in" @keyword.repeat

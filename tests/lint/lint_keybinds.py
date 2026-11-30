@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Cross-layer keybinding, TUI footer, theme artifact, and cheatsheet parity linter."""
+"""Cross-layer keybinding, TUI footer, theme artifact, and cheatsheet parity
+linter.
+"""
 
 from __future__ import annotations
 
@@ -92,7 +94,9 @@ def _is_target_pkg(mod_name: str) -> bool:
 
 @contextmanager
 def _isolated_libexec_env(libexec_dir: Path) -> Iterator[None]:
-    """Load `ide_lib` and `theme_lib` from `libexec_dir` under deterministic env without leaking `sys.path` or `sys.modules`."""
+    """Load `ide_lib` and `theme_lib` from `libexec_dir` under deterministic env
+    without leaking `sys.path` or `sys.modules`.
+    """
     saved_path = list(sys.path)
     saved_env = os.environ.copy()
     target_prefix = str(libexec_dir.resolve())
@@ -226,7 +230,9 @@ def _check_theme_artifact_dedup(
 
 
 def _logical_tmux_lines(tmux_txt: str) -> list[str]:
-    """Join backslash-continued lines in `dotfiles/.tmux.conf`, skipping comments and blank lines."""
+    """Join backslash-continued lines in `dotfiles/.tmux.conf`, skipping
+    comments and blank lines.
+    """
     logical: list[str] = []
     buf = ""
     for raw_ln in tmux_txt.splitlines():
@@ -246,7 +252,9 @@ def _logical_tmux_lines(tmux_txt: str) -> list[str]:
 
 
 def _parse_tmux_bind_tokens(ln: str) -> tuple[bool, str, str] | None:
-    """Return `(is_unbind, table, key)` for a `tmux` `bind`/`unbind` directive, or `None`."""
+    """Return `(is_unbind, table, key)` for a `tmux` `bind`/`unbind` directive,
+    or `None`.
+    """
     head = ln.split(None, 1)[0] if ln else ""
     if head not in ("bind", "bind-key", "unbind", "unbind-key"):
         return None
@@ -284,7 +292,9 @@ def _parse_tmux_bind_tokens(ln: str) -> tuple[bool, str, str] | None:
 
 
 def _parse_label_fzf_keys(label: str) -> list[str]:
-    """Parse the chord LHS of a `KeyAction` label (`Ctrl+a/e/t: pane`, `C-r/F5: reload`) into `fzf` key names."""
+    """Parse the chord LHS of a `KeyAction` label (`Ctrl+a/e/t: pane`,
+    `C-r/F5: reload`) into `fzf` key names.
+    """
     lhs = label.split(":", 1)[0].strip()
     if not lhs:
         return []
@@ -685,7 +695,9 @@ def _check_ide_keys_cheatsheet(
 
 
 def lint_keybinds(root_dir: str) -> list[str]:
-    """Validate cross-layer keybinding, artifact deduplication, and TUI label invariants."""
+    """Validate cross-layer keybinding, artifact deduplication, and TUI label
+    invariants.
+    """
     errors: list[str] = []
     root = Path(root_dir).resolve()
     ide_path = root / "bin" / "ide"

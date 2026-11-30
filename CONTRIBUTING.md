@@ -15,16 +15,16 @@ suites locally. Every script enforces `set -euo pipefail` for fail-fast safety.
 | Full system install | `make system` | Provision native OS packages and the user environment (`./setup.sh`, requires `sudo`) |
 | Uninstall | `make uninstall` | Remove managed symlinks, fonts, and binaries (`./setup.sh --uninstall`) |
 | Theme asset sync | `make sync-themes` | Regenerate `.tmTheme`, `btop`, Ghostty, standalone Vim and Bash tables, and doc catalogs from `colors/themes/*.theme` |
-| Static lint | `make lint` | Run `./tests/lint.sh` (Zsh, Bash, and POSIX `sh` syntax, ShellCheck, Python 3.9+ AST, doc and keybind parity, theme sync) |
+| Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, doc and keybind parity, and theme sync |
 | Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 10 domain suites (500+ assertions) |
-| Targeted suite | `make test-<suite>` | Run one suite (`make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, `make test-fonts`) |
+| Targeted suite | `make test-<suite>` | Run a single suite (`make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, or `make test-fonts`) |
 | Full verification | `make check` | Run both `make lint` and `make test` |
 | Help | `make help` | Print available `Makefile` targets (default when running bare `make`) |
 
 ## Repository architecture and layout
 
-The repository separates thin entrypoints, standalone utilities, private Python packages, provisioning stages, mirrored
-dotfiles, theme assets, documentation, and automated tests:
+The repository separates user entrypoints and utilities from internal libraries, installer modules, dotfiles, themes,
+and automated tests:
 
 ```text
 home-settings/

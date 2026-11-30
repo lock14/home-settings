@@ -1,4 +1,6 @@
-"""TrueColor palette swatch strips, 6-pillar syntax preview cards, and fzf picker."""
+"""TrueColor palette swatch strips, 6-pillar syntax preview cards, and fzf
+picker.
+"""
 
 from __future__ import annotations
 
@@ -33,7 +35,9 @@ SWATCH_STRIP_KEYS: tuple[str, ...] = (
 
 
 def _use_nerd_fonts() -> bool:
-    """Return False when IDE_NERD_FONTS=0|off|false|no|ascii, IDE_ASCII=1, or TERM=dumb."""
+    """Return False when IDE_NERD_FONTS=0|off|false|no|ascii, IDE_ASCII=1, or
+    TERM=dumb.
+    """
     nf = (os.environ.get("IDE_NERD_FONTS") or "").strip().lower()
     if nf in ("0", "false", "off", "no", "ascii"):
         return False
@@ -60,7 +64,9 @@ def _detect_preview_color_tier() -> str:
 
 
 def _probe_fzf_version(fzf_bin: str) -> tuple[int, int] | None:
-    """Return `(major, minor)` for `fzf_bin` without invoking tiny test mock scripts."""
+    """Return `(major, minor)` for `fzf_bin` without invoking tiny test mock
+    scripts.
+    """
     ver_ovr = (os.environ.get("THEME_FZF_VERSION") or "").strip()
     if ver_ovr:
         m_ovr = re.match(r"^\s*v?(\d+)\.(\d+)", ver_ovr)
@@ -89,19 +95,25 @@ def _probe_fzf_version(fzf_bin: str) -> tuple[int, int] | None:
 
 
 def _fzf_supports_border_label(fzf_bin: str) -> bool:
-    """Return True unless a probed real `fzf` binary predates `--border-label` (< 0.35)."""
+    """Return True unless a probed real `fzf` binary predates `--border-label`
+    (< 0.35).
+    """
     ver = _probe_fzf_version(fzf_bin)
     return ver is None or ver[0] > 0 or ver[1] >= 35
 
 
 def _fzf_supports_no_scrollbar(fzf_bin: str) -> bool:
-    """Return True unless a probed real `fzf` binary predates `--no-scrollbar` (< 0.36)."""
+    """Return True unless a probed real `fzf` binary predates `--no-scrollbar`
+    (< 0.36).
+    """
     ver = _probe_fzf_version(fzf_bin)
     return ver is None or ver[0] > 0 or ver[1] >= 36
 
 
 def _fzf_supports_load_pos(fzf_bin: str) -> bool:
-    """Return True when fzf supports `--bind=load:pos(N)` (>= 0.36) without probing tiny test mocks."""
+    """Return True when fzf supports `--bind=load:pos(N)` (>= 0.36) without
+    probing tiny test mocks.
+    """
     override = (os.environ.get("THEME_FZF_POS") or "").strip().lower()
     if override in ("1", "true", "yes", "on"):
         return True
@@ -112,7 +124,8 @@ def _fzf_supports_load_pos(fzf_bin: str) -> bool:
 
 
 def _fzf_supports_resize_bind(fzf_bin: str) -> bool:
-    """Return True when fzf supports `--bind=resize:refresh-preview` (>= 0.46)."""
+    """Return True when fzf supports `--bind=resize:refresh-preview` (>= 0.46).
+    """
     override = (os.environ.get("THEME_FZF_RESIZE") or "").strip().lower()
     if override in ("1", "true", "yes", "on"):
         return True
@@ -135,7 +148,9 @@ def bg_esc(hex_str: str) -> str:
 
 
 def _char_width(ch: str) -> int:
-    """Return terminal cell width accounting for combining marks, PUA glyphs, emojis, and CJK."""
+    """Return terminal cell width accounting for combining marks, PUA glyphs,
+    emojis, and CJK.
+    """
     cp = ord(ch)
     if 0x20 <= cp < 0x7F:
         return 1
@@ -151,13 +166,17 @@ def _char_width(ch: str) -> int:
 
 
 def visible_len(text: str) -> int:
-    """Compute terminal display column width ignoring ANSI SGR escapes and expanding tabs."""
+    """Compute terminal display column width ignoring ANSI SGR escapes and
+    expanding tabs.
+    """
     plain = ANSI_SGR_RE.sub("", text).replace("\t", "    ")
     return sum(_char_width(ch) for ch in plain)
 
 
 def trunc_ansi_line(text: str, max_cols: int) -> str:
-    """Truncate ANSI SGR text to `max_cols` visible cells, appending `…` when clipped."""
+    """Truncate ANSI SGR text to `max_cols` visible cells, appending `…` when
+    clipped.
+    """
     if max_cols <= 0:
         return ""
     expanded = text.replace("\t", "    ")
@@ -188,7 +207,9 @@ def trunc_ansi_line(text: str, max_cols: int) -> str:
 
 
 def pad_preview_line(content: str, bg_code: str, width: int, left_pad: int = 2, reset_code: str = "\033[0m") -> str:
-    """Pad or truncate a preview row to an exact rectangular display column width."""
+    """Pad or truncate a preview row to an exact rectangular display column
+    width.
+    """
     eff_pad = min(left_pad, max(0, width - 1))
     clipped = trunc_ansi_line(content, max(1, width - eff_pad))
     prefix = f"{bg_code}{' ' * eff_pad}{clipped}{bg_code}"
@@ -197,13 +218,16 @@ def pad_preview_line(content: str, bg_code: str, width: int, left_pad: int = 2, 
 
 
 def format_swatch_strip(theme: dict[str, str]) -> str:
-    """Render a compact 10-block TrueColor swatch strip for list and fzf views."""
+    """Render a compact 10-block TrueColor swatch strip for list and fzf views.
+    """
     swatches = [fg_esc(theme[k]) + "██" for k in SWATCH_STRIP_KEYS]
     return "".join(swatches) + "\033[0m"
 
 
 def render_preview(theme: dict[str, str]) -> int:
-    """Render a rectangular TrueColor (or NO_COLOR/ASCII-safe) palette and semantic code preview card."""
+    """Render a rectangular TrueColor (or NO_COLOR/ASCII-safe) palette and
+    semantic code preview card.
+    """
     fzf_cols = os.environ.get("FZF_PREVIEW_COLUMNS", "").strip()
     fzf_lines = os.environ.get("FZF_PREVIEW_LINES", "").strip()
     in_fzf = bool(fzf_cols and fzf_lines)
@@ -396,7 +420,9 @@ def list_themes(
     current_slug: str,
     plain: bool = False,
 ) -> int:
-    """List all managed and user-defined themes with active marker and optional swatches."""
+    """List all managed and user-defined themes with active marker and optional
+    swatches.
+    """
     tier = _detect_preview_color_tier()
     use_color = sys.stdout.isatty() and tier == "truecolor"
     nf_ok = _use_nerd_fonts()
@@ -441,7 +467,8 @@ def run_fzf_picker(
     dry_run: bool = False,
     no_live: bool = False,
 ) -> int:
-    """Launch an interactive fzf theme picker with live TrueColor preview pane."""
+    """Launch an interactive fzf theme picker with live TrueColor preview pane.
+    """
     in_wrapper = os.environ.get("THEME_SHELL_WRAPPER") == "1"
     fzf_bin = shutil.which("fzf")
     if not fzf_bin:

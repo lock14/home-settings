@@ -54,7 +54,9 @@ def _strip_trailing_slashes(p: str) -> str:
 
 
 def _calibrate_ide_path() -> None:
-    """Keep activated `mise/installs` ahead of `mise/shims` and `mise/shims` ahead of `/usr/bin`."""
+    """Keep activated `mise/installs` ahead of `mise/shims` and `mise/shims`
+    ahead of `/usr/bin`.
+    """
     if os.environ.get("IDE_STRICT_PATH", "0") == "1":
         return
     home = _strip_trailing_slashes(os.environ.get("HOME") or os.path.expanduser("~"))
@@ -154,7 +156,9 @@ def _parse_open_link_args(rem: list[str]) -> tuple[str, str, str, str]:
 
 
 def _dispatch_internal(rem: list[str]) -> int:
-    """Dispatch private Tmux, Neovim, clipboard, and `fzf` UI callbacks (`ide _internal <op>`)."""
+    """Dispatch private Tmux, Neovim, clipboard, and `fzf` UI callbacks
+    (`ide _internal <op>`).
+    """
     if not which_executable("tmux"):
         print("Error: 'tmux' is not installed. Run './setup.sh' to install core packages.", file=sys.stderr)
         return 1
@@ -323,7 +327,9 @@ def _extract_opt_value(args: list[str], idx: int, opt_name: str, hint: str) -> t
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse CLI arguments and dispatch to the matching `ide_lib` domain handler."""
+    """Parse CLI arguments and dispatch to the matching `ide_lib` domain
+    handler.
+    """
     raw_self = os.environ.pop("IDE_SELF", "")
     ide_self = (
         os.path.abspath(raw_self)

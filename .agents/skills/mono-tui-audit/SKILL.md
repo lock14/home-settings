@@ -1,6 +1,10 @@
 ---
 name: mono-tui-audit
-description: Audit `home-settings` terminal UI code (`bin/ide`, `libexec/ide_lib/`, `dotfiles/.tmux.conf`, `libexec/theme_lib/generators.py`, and `lua/solarized/ide.lua`) against the Monospace Design TUI (`mono-tui v0.2.5`) specification and `.agents/rules/monospace-tui.md`. Use when reviewing TUI changes, checking `80×24` layout and color degradation compliance, or diagnosing visual, scroll, and keyboard bugs.
+description: >-
+  Audits `home-settings` terminal UI code (`bin/ide`, `libexec/ide_lib/`, `dotfiles/.tmux.conf`,
+  `libexec/theme_lib/generators.py`, and `lua/solarized/ide.lua`) against the Monospace Design TUI (`mono-tui v0.2.5`)
+  specification and `.agents/rules/monospace-tui.md`. Use when reviewing TUI changes, checking `80×24` layout and color
+  degradation compliance, or diagnosing visual, scroll, and keyboard bugs.
 ---
 
 # Monospace TUI audit skill
@@ -30,8 +34,8 @@ Use this skill when auditing or reviewing `bin/ide`, `libexec/ide_lib/`, `libexe
    - Confirm `IDE_NERD_FONTS=0` and `TERM=dumb` omit PUA icons cleanly across `ide list`, `ide -s`,
      `ide _internal session-preview`, and `ide keys` (`[P1]`).
    - Confirm `load_active_palette()` (`libexec/ide_lib/theme.py`) and `show_keys_cheatsheet()` (`bin/ide`) honor all
-     four capability tiers (`NO_COLOR`, `TERM=dumb` monochrome SGR, 16-color, 256-color, and TrueColor per
-     `[OVERRIDE] §R3.2`, `§5.6`, and `§R7.1`).
+     four capability tiers (`[OVERRIDE] §R3.2`, `§5.6`, and `§R7.1`): TrueColor, 256-color, 16-color, and monochrome SGR
+     (`TERM=dumb` or `NO_COLOR`).
    - Confirm every status color pairs with a non-color text or symbol indicator (`§5.3`).
 2. **Container framing, focused-surface cues, and lazy-dock clarity**:
    - Confirm main workspace and `ai-sw-*` switcher split borders (`pane-border-style` and `pane-active-border-style`)

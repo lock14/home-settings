@@ -1,4 +1,6 @@
-"""Two-pane `ai-sw-*` switcher docking state machine, `flock` serialization, and client handoff."""
+"""Two-pane `ai-sw-*` switcher docking state machine, `flock` serialization, and
+client handoff.
+"""
 
 from __future__ import annotations
 
@@ -57,7 +59,9 @@ __all__ = [
 
 
 def switcher_placeholder_cmd() -> str:
-    """Return quiet zero-CPU shell loop for the switcher's inactive placeholder pane."""
+    """Return quiet zero-CPU shell loop for the switcher's inactive placeholder
+    pane.
+    """
     return 'printf "\\033[?25l"; trap "exit 0" INT TERM HUP; exec sleep 86400'
 
 
@@ -106,7 +110,9 @@ def _switcher_lock_path(sock_hint: str = "") -> str:
 
 @contextmanager
 def with_switcher_lock(sw_sess: str = "", sock_hint: str = "") -> Iterator[list[int]]:
-    """Acquire server-scoped exclusive file lock for switcher state, deferring `SIGTERM`/`SIGINT`/`SIGHUP`."""
+    """Acquire server-scoped exclusive file lock for switcher state, deferring
+    `SIGTERM`/`SIGINT`/`SIGHUP`.
+    """
     import signal
 
     try:
@@ -222,7 +228,9 @@ def _restore_copy_scroll_pos(pane_id: str, want_pos: str) -> None:
 
 
 def build_clear_switcher_dock_opts(sw_sess: str, clear_label: bool = False) -> list[str]:
-    """Build chained `set-option` arguments resetting `@ide_sw_docked_*` metadata on `sw_sess`."""
+    """Build chained `set-option` arguments resetting `@ide_sw_docked_*`
+    metadata on `sw_sess`.
+    """
     target = f"={sw_sess}:"
     cmds = [
         "set-option", "-q", "-t", target, "@ide_sw_docked_pane", "",
@@ -254,7 +262,9 @@ def build_dock_swap_cmds(
     copy_pos: str = "",
     ed_view: str = "",
 ) -> list[str]:
-    """Build atomic `swap-pane -d` and metadata option sequence docking `target_pane` into `sw_sess`."""
+    """Build atomic `swap-pane -d` and metadata option sequence docking
+    `target_pane` into `sw_sess`.
+    """
     cmds: list[str] = []
     if healed_ai:
         cmds.extend([
@@ -297,7 +307,9 @@ def select_dockable_ai_pane(
     panes_by_id: dict[str, tuple[str, str, str, str, str, str, str]],
     sess_panes: dict[str, list[tuple[str, str, str]]],
 ) -> tuple[str, bool]:
-    """Select `(target_pane, healed_ai)` for `target_sess`, refusing foreign or non-AI panes."""
+    """Select `(target_pane, healed_ai)` for `target_sess`, refusing foreign or
+    non-AI panes.
+    """
     if not target_sess:
         return ("", False)
     if rec_ai and rec_ai in panes_by_id and is_switcher_session_name(panes_by_id[rec_ai][0]):
@@ -322,7 +334,9 @@ def select_dockable_ai_pane(
 
 
 def pane_in_switcher_session(sw_sess: str) -> bool:
-    """Return True if `$TMUX_PANE` currently resides inside switcher session `sw_sess` on the active server."""
+    """Return True if `$TMUX_PANE` currently resides inside switcher session
+    `sw_sess` on the active server.
+    """
     if not is_switcher_session_name(sw_sess):
         return False
     tmux_pane = os.environ.get("TMUX_PANE", "").strip()
@@ -347,7 +361,9 @@ def pane_in_switcher_session(sw_sess: str) -> bool:
 
 
 def caller_switcher_session(target_arg: str = "") -> str:
-    """Return the active `ai-sw-*` session when called from or targeting a switcher popup, else `''`."""
+    """Return the active `ai-sw-*` session when called from or targeting a
+    switcher popup, else `''`.
+    """
     if is_switcher_session_name(target_arg):
         return target_arg if session_exists(target_arg) else ""
     env_sw = os.environ.get("IDE_SWITCHER_SESSION", "").strip()
@@ -394,7 +410,9 @@ def _spawn_replacement_slot_pane(sw_sess: str, fzf_pane: str) -> str:
 
 
 def undock_switcher_session(sw_sess: str, _locked: bool = False) -> str:
-    """Restore any docked IDE pane inside `sw_sess` back to its home workspace cell and zoom state."""
+    """Restore any docked IDE pane inside `sw_sess` back to its home workspace
+    cell and zoom state.
+    """
     if not is_switcher_session_name(sw_sess):
         return ""
     if not _locked:
@@ -628,7 +646,9 @@ def undock_switcher_session(sw_sess: str, _locked: bool = False) -> str:
 
 
 def find_switcher_for_client(client_name: str) -> str:
-    """Return an active `ai-sw-*` session currently bound to `client_name`, if any."""
+    """Return an active `ai-sw-*` session currently bound to `client_name`, if
+    any.
+    """
     if not client_name:
         return ""
     out = tmux_out(
@@ -650,7 +670,9 @@ def dock_session_into_switcher(
     target_sess: str,
     cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
-    """Embed `target_sess`'s live AI pane into the right pane of switcher session `sw_sess`."""
+    """Embed `target_sess`'s live AI pane into the right pane of switcher
+    session `sw_sess`.
+    """
     if not is_switcher_session_name(sw_sess):
         return False
     with with_switcher_lock(sw_sess) as deferred_sigs:
@@ -940,7 +962,9 @@ def dock_session_into_switcher(
 
 
 def switcher_owner_alive(sw_sess: str) -> bool:
-    """Return True if the outer `ide switch` owner process for `sw_sess` is still alive."""
+    """Return True if the outer `ide switch` owner process for `sw_sess` is
+    still alive.
+    """
     if not is_switcher_session_name(sw_sess):
         return False
     raw_pid = tmux_out("show-options", "-qv", "-t", f"={sw_sess}:", "@ide_sw_owner_pid").strip()
@@ -969,7 +993,9 @@ def close_switcher_session(
     agent: str = "",
     layout: str = "",
 ) -> None:
-    """Undock `sw_sess`, record optional exit result, and detach popup clients cleanly."""
+    """Undock `sw_sess`, record optional exit result, and detach popup clients
+    cleanly.
+    """
     if not is_switcher_session_name(sw_sess):
         return
     res_file = res_file_hint or tmux_out("show-options", "-qv", "-t", f"={sw_sess}:", "@ide_sw_result_file").strip()
@@ -994,7 +1020,9 @@ def close_switcher_session(
 
 
 def cleanup_switcher_session(sw_sess: str) -> None:
-    """Idempotently undock any embedded IDE pane and destroy switcher session `sw_sess`."""
+    """Idempotently undock any embedded IDE pane and destroy switcher session
+    `sw_sess`.
+    """
     if not is_switcher_session_name(sw_sess):
         return
     with with_switcher_lock(sw_sess):
@@ -1157,7 +1185,9 @@ def cleanup_switcher_session(sw_sess: str) -> None:
 
 
 def undock_session_if_docked(sess: str, docked_in_hint: str | None = None) -> None:
-    """If `sess` currently has its AI pane embedded in a switcher session, undock it back home."""
+    """If `sess` currently has its AI pane embedded in a switcher session,
+    undock it back home.
+    """
     if not sess:
         return
     sw_sess = (
@@ -1171,7 +1201,9 @@ def undock_session_if_docked(sess: str, docked_in_hint: str | None = None) -> No
 
 
 def switch_or_attach_session(target_sess: str, origin_sess: str = "", sock_path: str = "") -> int:
-    """Switch the active tmux client (or `exec` `attach-session` outside tmux) to `target_sess`."""
+    """Switch the active tmux client (or `exec` `attach-session` outside tmux)
+    to `target_sess`.
+    """
     if not target_sess or not session_exists(target_sess):
         return 1
     run_tmux("set-option", "-q", "-u", "-t", f"={target_sess}:", "@ide_quit_err")

@@ -27,9 +27,9 @@ viewers at once, or run `theme <name>` (or `:Theme <name>` inside Neovim and Vim
   `.theme` or `.conf` file into `${XDG_CONFIG_HOME:-$HOME/.config}/themes/`. Custom themes appear automatically in
   `theme --list`, interactive previews, and `:Theme` tab completion.
 - **Consistent across local and remote machines**: Applying a theme updates Ghostty, GNOME Terminal, macOS
-  `Terminal.app`, Neovim, Vim, Tmux, `bat`, `delta`, `btop`, `tealdeer`, Powerlevel10k, Bash, `fzf`, `eza`, `jq`, and
-  `less`. Standalone Vim and Bash configs also embed built-in palettes so remote SSH servers stay readable without
-  extra dependencies.
+  `Terminal.app`, Neovim, Vim, and Tmux. It also styles `bat`, `delta`, `btop`, `tealdeer`, Powerlevel10k, Bash, `fzf`,
+  `eza`, `jq`, and `less`. Standalone Vim and Bash configs embed built-in palettes so remote SSH servers stay readable
+  without extra dependencies.
 
 See [Theme commands](reference.md#theme-commands) for the full flag table, or
 [docs/color-architecture.md](color-architecture.md) for the 14-slot semantic color contract.
@@ -88,9 +88,9 @@ Define optional shell functions in `~/.config/ide/links.sh` (or point `$IDE_LINK
 `ide` about custom project layouts, links, or version control tools:
 
 - `ide_create_workspace NAME`: Creates a directory for `ide new` and `Alt+n` and prints its path on `stdout` (`120s`
-  timeout via `$IDE_CREATE_TIMEOUT`; defaults to `${IDE_WORKSPACE_PARENT:-$HOME}/<name>`).
+  timeout via `$IDE_CREATE_TIMEOUT`, defaulting to `${IDE_WORKSPACE_PARENT:-$HOME}/<name>`).
 - `ide_workspace_dirs`: Prints newline-delimited root directories for `ide dir`, `Alt+o`, and tab completion (`1.0s`
-  timeout; merges colon-separated `$IDE_WORKSPACE_DIRS`).
+  timeout, merged with colon-separated `$IDE_WORKSPACE_DIRS`).
 - `ide_resolve_workspace TARGET`: Resolves shorthand names (`ide <name>`, `ide <name>/<subpath>`) to directory paths
   (`1.0s` timeout).
 - `ide_resolve_link WORD CWD`: Prints a URL for a clicked token and returns `0`.

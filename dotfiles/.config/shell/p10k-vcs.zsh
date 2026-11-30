@@ -518,7 +518,7 @@
 
     local pat=''
     if [[ -n ${POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN:-} ]]; then
-      # Expand `~` at the start of the pattern or of any `|`/`(` alternative (e.g. '~|/extra/*').
+      # Expand `~` at the start of the pattern or any `|` or `(` alternative (such as '~|/extra/*').
       pat=${POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN//(#b)((#s)|[|(])\~/${match[1]}$HOME}
       [[ $PWD == $~pat ]] && return 0
     fi

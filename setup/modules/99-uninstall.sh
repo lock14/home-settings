@@ -49,7 +49,7 @@ uninstall_dotfiles() {
     done < <(list_managed_top_dotfiles "$REPO_DIR/dotfiles")
     unlink_path "$HOME/.zsh-aliases"
 
-    # Unlink all managed .config entries dynamically (including shell, nvim, ghostty, btop, etc.)
+    # Unlink all managed .config entries dynamically (shell, nvim, ghostty, btop, and more)
     if [ -d "$REPO_DIR/dotfiles/.config" ]; then
         local item cfg_name
         for item in "$REPO_DIR/dotfiles/.config"/*; do

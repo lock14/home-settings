@@ -1,4 +1,6 @@
-"""Theme state materialization, backup-safe symlinking, and live RPC reload dispatch."""
+"""Theme state materialization, backup-safe symlinking, and live RPC reload
+dispatch.
+"""
 
 from __future__ import annotations
 
@@ -34,7 +36,9 @@ from theme_lib.sync import sync_managed_repo_assets
 
 
 def sync_symlink(src_path: Path, dst_path: Path) -> None:
-    """Atomically link dst_path to src_path, backing up any physical target first."""
+    """Atomically link dst_path to src_path, backing up any physical target
+    first.
+    """
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     if dst_path.is_symlink():
         dst_path.unlink()
@@ -50,7 +54,9 @@ def sync_symlink(src_path: Path, dst_path: Path) -> None:
 
 
 def emit_live_osc_sequences(theme: dict[str, str]) -> None:
-    """Emit live OSC 10, 11, 12, and OSC 4 palette escape sequences to active TTY."""
+    """Emit live OSC 10, 11, 12, and OSC 4 palette escape sequences to active
+    TTY.
+    """
     if not (sys.stdout.isatty() or os.environ.get("THEME_FORCE_OSC") == "1"):
         return
     if os.environ.get("NO_COLOR"):
@@ -82,7 +88,9 @@ def emit_live_osc_sequences(theme: dict[str, str]) -> None:
 
 
 def discover_nvim_sockets() -> list[Path]:
-    """Discover live Neovim RPC sockets while strictly honoring THEME_NVIM_SOCKET_DIR isolation."""
+    """Discover live Neovim RPC sockets while strictly honoring
+    THEME_NVIM_SOCKET_DIR isolation.
+    """
     sockets: list[Path] = []
     sock_dir_override = os.environ.get("THEME_NVIM_SOCKET_DIR", "").strip()
     if sock_dir_override:
@@ -133,7 +141,9 @@ def discover_nvim_sockets() -> list[Path]:
 
 
 def _try_nvim_socket_theme_reload(sock: Path, timeout: float = 1.5) -> bool:
-    """Evaluate `v:lua.apply_home_settings_theme()` directly over `AF_UNIX` MsgPack-RPC."""
+    """Evaluate `v:lua.apply_home_settings_theme()` directly over `AF_UNIX`
+    MsgPack-RPC.
+    """
     import socket
     import struct
 
@@ -155,10 +165,12 @@ def _try_nvim_socket_theme_reload(sock: Path, timeout: float = 1.5) -> bool:
 
 
 def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Path) -> None:
-    """Broadcast active palette updates to TTY OSC, Tmux, Neovim RPC, and OS terminals."""
+    """Broadcast active palette updates to TTY OSC, Tmux, Neovim RPC, and OS
+    terminals.
+    """
     emit_live_osc_sequences(theme)
 
-    # 1. Live Tmux reload when inside tmux or when THEME_LIVE_TMUX / TMUX_TMPDIR is active
+    # 1. Live Tmux reload inside tmux or under THEME_LIVE_TMUX / TMUX_TMPDIR
     tmux_conf = state_dir / "tmux-theme.conf"
     if shutil.which("tmux") and tmux_conf.is_file():
         if os.environ.get("TMUX") or os.environ.get("TMUX_TMPDIR") or os.environ.get("THEME_LIVE_TMUX") == "1":
@@ -229,7 +241,7 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
             except (OSError, subprocess.SubprocessError):
                 pass
 
-    # 3. Terminal emulator profile updates (Ghostty SIGUSR2, GNOME Terminal, macOS Terminal.app)
+    # 3. Terminal profile updates (Ghostty, GNOME Terminal, macOS Terminal.app)
     if os.environ.get("THEME_UPDATE_TERMINAL_PROFILE", "1") != "0":
         if shutil.which("pkill"):
             uid_str = str(os.getuid())
@@ -273,7 +285,9 @@ def _materialize_themed_app_dir(
     theme_content: str | None = None,
     extra_symlink_files: tuple[str, ...] = (),
 ) -> None:
-    """Materialize an active XDG app config directory without dirtying tracked repo dotfiles."""
+    """Materialize an active XDG app config directory without dirtying tracked
+    repo dotfiles.
+    """
     active_app_dir.mkdir(parents=True, exist_ok=True)
     if theme_filename is not None and theme_content is not None:
         active_themes = active_app_dir / "themes"
@@ -302,7 +316,9 @@ def _materialize_themed_app_dir(
 
 
 def _sync_bat_themes(theme: dict[str, str], repo_dir: Path, bat_themes_dir: Path) -> None:
-    """Ensure bat .tmTheme files are linked or generated and rebuild bat cache when stale."""
+    """Ensure bat .tmTheme files are linked or generated and rebuild bat cache
+    when stale.
+    """
     bat_themes_dir.mkdir(parents=True, exist_ok=True)
     bat_theme_file = bat_themes_dir / f"{theme['BAT_THEME_NAME']}.tmTheme"
     need_rebuild = False
@@ -358,7 +374,9 @@ def apply_theme(
     dry_run: bool = False,
     no_live: bool = False,
 ) -> int:
-    """Write theme state, materialize XDG configs, update bat cache, and broadcast reloads."""
+    """Write theme state, materialize XDG configs, update bat cache, and
+    broadcast reloads.
+    """
     cfg_dir = get_xdg_config_home()
     state_dir = cfg_dir / "home-settings"
     active_dir = state_dir / "active"
@@ -440,7 +458,7 @@ def apply_theme(
         theme_content=generate_btop_theme_text(theme),
     )
 
-    # 3. git / delta (keep cfg_dir / "git" as a physical directory so user ignore and attributes survive)
+    # 3. git / delta (keep cfg_dir / "git" physical for user ignore/attributes)
     active_git = active_dir / "git"
     active_git.mkdir(parents=True, exist_ok=True)
     (active_git / "config").write_text(git_cfg_text, encoding="utf-8")

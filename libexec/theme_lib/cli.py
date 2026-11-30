@@ -61,7 +61,9 @@ def _parse_flag_value(
     noun: str,
     optional: bool = False,
 ) -> tuple[str | None, int, str | None]:
-    """Extract a required or optional flag value from '--opt val' or '--opt=val'."""
+    """Extract a required or optional flag value from '--opt val' or
+    '--opt=val'.
+    """
     arg = args[idx]
     if "=" in arg and arg.startswith("--"):
         val = arg.split("=", 1)[1]
@@ -82,7 +84,9 @@ def _parse_flag_value(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Execute the theme CLI command from argv (expects [repo_dir, ...cli_args])."""
+    """Execute the theme CLI command from argv (expects [repo_dir,
+    ...cli_args]).
+    """
     raw_argv = sys.argv[1:] if argv is None else argv
     repo_dir = Path(raw_argv[0]).resolve()
     args = raw_argv[1:]

@@ -33,14 +33,14 @@
   (#any-of? @constant.builtin "_G" "_VERSION")
   (#set! priority 120))
 
-; 4. Standard Library Table Qualifiers (string, math, table, io, coroutine, etc.)
+; 4. Standard Library Table Qualifiers (string, math, table, io, coroutine, and more)
 ; Remain in calm Base0 Grey (@variable #839496) per Pillar IV (No Chromatic Noise on Scope Qualifiers)
 ((identifier) @variable
   (#any-of? @variable
     "coroutine" "debug" "io" "jit" "math" "os" "package" "string" "table" "utf8")
   (#set! priority 120))
 
-; 5. Single-Letter Module Table Identifiers (local M = {}) vs. ALL_CAPS Constants
+; 5. Single-Letter Module Table Identifiers (local M = {}) versus ALL_CAPS Constants
 ; Single-letter uppercase module tables remain calm Base0 Grey (@variable #839496)
 ((identifier) @variable
   (#lua-match? @variable "^[A-Z]$")
@@ -58,7 +58,7 @@
   name: (identifier) @function.call
   (#set! priority 135))
 
-; 7. Metamethods (__index, __tostring, __call, __close, etc.) in Solarized Magenta (#D33682)
+; 7. Metamethods (__index, __tostring, __call, __close, and more) in Solarized Magenta (#D33682)
 ((identifier) @constant.builtin
   (#any-of? @constant.builtin
     "__add" "__band" "__bnot" "__bor" "__bxor" "__call" "__close" "__concat" "__div"

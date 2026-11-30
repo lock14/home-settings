@@ -26,7 +26,7 @@
 (namespace_definition
   name: (namespace_identifier) @module)
 
-;; Namespace qualifiers in code (e.g. std::string, std::move, core::telemetry::foo)
+;; Namespace qualifiers in code (such as std::string, std::move, core::telemetry::foo)
 ;; remain calm in neutral Base0 grey (@variable) matching Go dot qualifiers (context.Context, fmt.Sprintf).
 (qualified_identifier
   scope: (namespace_identifier) @variable
@@ -59,7 +59,7 @@
  (#eq? @_scope "std")
  (#any-of? @constant "nullopt" "npos"))
 
-;; Standard and vendor attributes: [[nodiscard]], [[maybe_unused]], etc. -> unified Violet (@attribute)
+;; Standard and vendor attributes ([[nodiscard]], [[maybe_unused]], and more) map to unified Violet (@attribute)
 (attribute_declaration
   "[[" @attribute
   "]]" @attribute
@@ -68,7 +68,7 @@
   name: (identifier) @attribute
   (#set! "priority" 105))
 
-;; Switch default branch -> Yellow (@keyword.conditional)
+;; Switch default branch maps to Yellow (@keyword.conditional)
 (case_statement
   "default" @keyword.conditional
   (#set! "priority" 105))
@@ -77,17 +77,17 @@
 ("noexcept" @keyword.modifier
   (#set! "priority" 105))
 
-;; Preprocessor #include directive -> Solarized Orange (@keyword.directive #CB4B16) matching bat and cInclude
+;; Preprocessor #include directive maps to Solarized Orange (@keyword.directive #CB4B16) matching bat and cInclude
 (preproc_include
   "#include" @keyword.directive
   (#set! "priority" 105))
 
-;; C++ static_assert declaration keyword -> Solarized Green (@keyword #859900) matching bat
+;; C++ static_assert declaration keyword maps to Solarized Green (@keyword #859900) matching bat
 (static_assert_declaration
   "static_assert" @keyword
   (#set! "priority" 105))
 
-;; Destructor name (~ClusterNode) -> unified Solarized Blue (@function #268BD2) matching bat
+;; Destructor name (~ClusterNode) maps to unified Solarized Blue (@function #268BD2) matching bat
 (destructor_name
   "~" @function
   (#set! "priority" 105))

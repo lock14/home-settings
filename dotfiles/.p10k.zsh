@@ -743,9 +743,9 @@
   local p10k_theme=${XDG_CONFIG_HOME:-$HOME/.config}/home-settings/p10k-theme.zsh
   [[ -r $p10k_theme ]] && source $p10k_theme
 
-  # Machine-local overrides that stay out of this repository (e.g. extra directory anchors or
-  # workdirs to skip VCS status in). The untracked file runs here, after the defaults above and
-  # before reload, so `typeset -g POWERLEVEL9K_*` settings in it are re-applied on every source.
+  # Machine-local overrides that stay out of this repository (such as extra directory
+  # anchors or workdirs to skip VCS status in). The untracked file runs here, after
+  # defaults and before reload, so `typeset -g POWERLEVEL9K_*` settings re-apply cleanly.
   local p10k_local=${XDG_CONFIG_HOME:-$HOME/.config}/zsh/p10k.local.zsh
   [[ -r $p10k_local ]] && source $p10k_local
 
