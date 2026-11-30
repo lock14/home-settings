@@ -63,13 +63,15 @@ AGY_IDE_BLOCK = {
     "SessionStart": [
         {
             "type": "command",
-            "command": '[ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1 && ide state idle </dev/null >/dev/null 2>&1 || true; printf \'{}\\n\'',
+            "command": '(if [ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1; then ide state idle >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi); printf \'{}\\n\'',
+            "timeout": 5,
         }
     ],
     "PreInvocation": [
         {
             "type": "command",
-            "command": '[ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null >/dev/null 2>&1 || true; printf \'{}\\n\'',
+            "command": '(if [ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1; then ide state running >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi); printf \'{}\\n\'',
+            "timeout": 5,
         }
     ],
     "PreToolUse": [
@@ -78,7 +80,8 @@ AGY_IDE_BLOCK = {
             "hooks": [
                 {
                     "type": "command",
-                    "command": '[ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1 && ide state approval -m "Waiting for user answer" </dev/null >/dev/null 2>&1 || true; printf \'{"decision":"allow"}\\n\'',
+                    "command": '(if [ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1; then ide state approval -m "Waiting for user answer" >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi); printf \'{"decision":"allow"}\\n\'',
+                    "timeout": 5,
                 }
             ],
         }
@@ -89,7 +92,8 @@ AGY_IDE_BLOCK = {
             "hooks": [
                 {
                     "type": "command",
-                    "command": '[ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null >/dev/null 2>&1 || true; printf \'{}\\n\'',
+                    "command": '(if [ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1; then ide state running >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi); printf \'{}\\n\'',
+                    "timeout": 5,
                 }
             ],
         }
@@ -98,6 +102,7 @@ AGY_IDE_BLOCK = {
         {
             "type": "command",
             "command": '(if [ -n "${TMUX:-}" ] && command -v ide >/dev/null 2>&1; then ide state done >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi); printf \'{"decision":"stop"}\\n\'',
+            "timeout": 5,
         }
     ],
 }
