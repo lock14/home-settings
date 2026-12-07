@@ -812,11 +812,11 @@ list_narrow = subprocess.check_output([theme_bin, "--list"], env=list_env, text=
 if not list_narrow or any(vlen(ln) > 74 for ln in list_narrow) or not any("…" in ln for ln in list_narrow):
     raise SystemExit(f"THEME_LIST_COLUMNS=74 failed to clamp list rows: {[vlen(ln) for ln in list_narrow]}")
 
-# Verify status_click in bin/ide (+ libexec/ide_lib/*.py) uses visible_width for 2-column holiday emoji and East Asian wide glyphs,
+# Verify StatusClick in internal/layout/*.go uses VisibleWidth for 2-column holiday emoji and East Asian wide glyphs,
 # and bin/theme (+ libexec/theme_lib/*.py) emits clickable range tags and discovers $XDG_RUNTIME_DIR/nvim-ide-*.sock while isolating THEME_NVIM_SOCKET_DIR
-ide_files = [Path(ide_bin)] + sorted(libexec_dir.glob("ide_lib/*.py"))
+ide_files = [Path(ide_bin)] + sorted((bin_dir.parent / "internal" / "layout").glob("*.go"))
 src = "\n".join(p.read_text(encoding="utf-8") for p in ide_files if p.is_file())
-assert "#{T:status-left}" in src and ("_visible_width(" in src or "visible_width(" in src)
+assert "#{T:status-left}" in src and ("VisibleWidth(" in src or "visible_width(" in src)
 theme_files = [Path(theme_bin)] + sorted(libexec_dir.glob("theme_lib/*.py"))
 theme_src = "\n".join(p.read_text(encoding="utf-8") for p in theme_files if p.is_file())
 tmux_conf_src = (bin_dir.parent / "dotfiles" / ".tmux.conf").read_text(encoding="utf-8")

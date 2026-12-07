@@ -38,6 +38,7 @@ uninstall_dotfiles() {
     local xdg_config="${XDG_CONFIG_HOME:-$HOME/.config}"
 
     unlink_path "$xdg_config/mise/config.toml"
+    unlink_path "$xdg_config/mise/mise.lock"
     unlink_glob_targets "$REPO_DIR/colors" '*.tmTheme' "$xdg_config/bat/themes"
     unlink_glob_targets "$REPO_DIR/dotfiles/.dir-colors" '*' "$HOME/.dir-colors"
     unlink_glob_targets "$REPO_DIR/syntaxes" '*.sublime-syntax' "$xdg_config/bat/syntaxes"

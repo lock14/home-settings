@@ -1,0 +1,14 @@
+{
+  "include": [
+    "libexec",
+    "tests/lint",
+    "tests/py"
+  ],
+  "extraPaths": [
+    "libexec",
+    "tests/lint"
+  ],
+  "pythonVersion": "3.9",
+  "typeCheckingMode": "basic",
+  "reportPossiblyUnboundVariable": "error"
+}

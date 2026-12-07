@@ -7,12 +7,15 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import glob
+import json
 import os
 from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
+from typing import Any
+import unicodedata
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -83,19 +86,24 @@ _FORBIDDEN_CHEATSHEET_MOD_RE = re.compile(
 )
 
 
+def _visible_width(text: str) -> int:
+    clean = _SGR_RE.sub("", text)
+    width = 0
+    for ch in clean:
+        if unicodedata.combining(ch) or ch in ("\ufe0f", "\ufe0e", "\u200d"):
+            continue
+        width += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+    return width
+
+
 def _is_target_pkg(mod_name: str) -> bool:
-    return (
-        mod_name == "ide_lib"
-        or mod_name.startswith("ide_lib.")
-        or mod_name == "theme_lib"
-        or mod_name.startswith("theme_lib.")
-    )
+    return mod_name == "theme_lib" or mod_name.startswith("theme_lib.")
 
 
 @contextmanager
 def _isolated_libexec_env(libexec_dir: Path) -> Iterator[None]:
-    """Load `ide_lib` and `theme_lib` from `libexec_dir` under deterministic env
-    without leaking `sys.path` or `sys.modules`.
+    """Load `theme_lib` from `libexec_dir` under deterministic env without
+    leaking `sys.path` or `sys.modules`.
     """
     saved_path = list(sys.path)
     saved_env = os.environ.copy()
@@ -133,13 +141,39 @@ def _isolated_libexec_env(libexec_dir: Path) -> Iterator[None]:
         os.environ.update(saved_env)
 
 
-def _extract_ide_show_usage(ide_text: str) -> str | None:
-    m = re.search(
-        r"show_usage\(\)\s*\{\s*cat <<'EOF'\n(.*?)\nEOF\s*\}",
-        ide_text,
-        flags=re.DOTALL,
+def _load_ide_keymap_dump(ide_path: Path, errors: list[str]) -> dict[str, Any] | None:
+    env = {
+        **os.environ,
+        "TMUX": "",
+        "TMUX_PANE": "",
+        "IDE_SWITCHER_SESSION": "",
+        "IDE_ASCII": "0",
+        "IDE_NERD_FONTS": "1",
+        "TERM": "xterm-256color",
+        "COLORTERM": "truecolor",
+    }
+    env.pop("NO_COLOR", None)
+    proc = subprocess.run(
+        [str(ide_path), "_internal", "dump-keymap"],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
     )
-    return m.group(1) if m else None
+    if proc.returncode != 0:
+        errors.append(f"{ide_path}: '_internal dump-keymap' failed (rc={proc.returncode}): {proc.stderr.strip()}")
+        return None
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        errors.append(f"{ide_path}: invalid JSON from '_internal dump-keymap': {exc}")
+        return None
+    if not isinstance(data, dict):
+        errors.append(f"{ide_path}: unexpected payload from '_internal dump-keymap'")
+        return None
+    return data
 
 
 def _has_mixed_modifiers(label: str) -> bool:
@@ -167,14 +201,20 @@ def _tmux_chord_to_binding(chord: str) -> tuple[str, str] | None:
     return None
 
 
-def _check_cli_usage_parity(ide_path: Path, ide_text: str, usage_text: str, errors: list[str]) -> None:
-    ide_usage = _extract_ide_show_usage(ide_text)
-    if ide_usage is None:
-        errors.append(f"{ide_path}: could not extract show_usage() heredoc")
-    elif ide_usage != usage_text.rstrip("\n"):
-        errors.append(
-            f"{ide_path}: show_usage() heredoc drifted from libexec/ide_lib/constants.py USAGE_TEXT"
-        )
+def _check_cli_usage_parity(ide_path: Path, usage_text: str, errors: list[str]) -> None:
+    proc = subprocess.run(
+        [str(ide_path), "--help"],
+        env={**os.environ, "TMUX": "", "TMUX_PANE": ""},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(f"{ide_path}: '--help' exited with status {proc.returncode}: {proc.stderr.strip()}")
+    elif proc.stdout.rstrip("\n") != usage_text.rstrip("\n"):
+        errors.append(f"{ide_path}: '--help' output drifted from internal/constants UsageText")
 
 
 def _check_theme_artifact_dedup(
@@ -332,7 +372,7 @@ def _parse_label_fzf_keys(label: str) -> list[str]:
 
 def _check_tmux_bindings_and_chrome(
     root: Path,
-    topbar_specs: dict[str, tuple[str, str, str]],
+    topbar_specs: dict[str, dict[str, str]],
     zoom_chord: str,
     errors: list[str],
 ) -> set[str]:
@@ -344,11 +384,11 @@ def _check_tmux_bindings_and_chrome(
     if "# tmux-theme-v2" not in tmux_txt:
         errors.append(f"{tmux_conf_path}: missing '# tmux-theme-v2' source-file guard")
 
-    layout_path = root / "libexec" / "ide_lib" / "layout.py"
-    if not layout_path.is_file():
-        errors.append(f"{layout_path}: missing layout.py")
-    elif '"#{T:status-left}"' not in layout_path.read_text(encoding="utf-8"):
-        errors.append("libexec/ide_lib/layout.py: status_click must query '#{T:status-left}' so #{@hs_session_icon} expands")
+    geom_path = root / "internal" / "layout" / "geometry.go"
+    if not geom_path.is_file():
+        errors.append(f"{geom_path}: missing internal/layout/geometry.go")
+    elif '"#{T:status-left}"' not in geom_path.read_text(encoding="utf-8"):
+        errors.append("internal/layout/geometry.go: StatusClick must query '#{T:status-left}' so #{@hs_session_icon} expands")
 
     root_binds: set[str] = set()
     prefix_binds: set[str] = set()
@@ -392,7 +432,10 @@ def _check_tmux_bindings_and_chrome(
                 f"{tmux_conf_path}: root binding '{rk}' missing matching 'bind -T copy-mode-vi {rk}' parity"
             )
 
-    for role_key, (focus_ch, park_ch, badge_ch) in topbar_specs.items():
+    for role_key, spec in topbar_specs.items():
+        focus_ch = spec["focus_chord"]
+        park_ch = spec["park_chord"]
+        badge_ch = spec["compact_park_badge"]
         tmux_focus = "M-" + focus_ch.split("+", 1)[1]
         tmux_park = "M-" + park_ch.split("+", 1)[1]
         if tmux_focus not in root_binds:
@@ -400,7 +443,7 @@ def _check_tmux_bindings_and_chrome(
         if tmux_park not in root_binds:
             errors.append(f"{tmux_conf_path}: top-bar {role_key} park chord '{park_ch}' lacks 'bind -n {tmux_park}'")
         if f"({focus_ch})" not in tmux_txt or f"[{park_ch}]" not in tmux_txt or f"[{badge_ch}]" not in tmux_txt:
-            errors.append(f"{tmux_conf_path}: @ide_tab_* drifted from TOPBAR_ROLE_SPECS[{role_key!r}]")
+            errors.append(f"{tmux_conf_path}: @ide_tab_* drifted from TopbarRoleSpecs[{role_key!r}]")
 
     zoom_tmux = "M-" + zoom_chord.split("+", 1)[1]
     if zoom_tmux not in root_binds or f"({zoom_chord})" not in tmux_txt:
@@ -408,11 +451,11 @@ def _check_tmux_bindings_and_chrome(
 
     non_comment_tmux = "\n".join(_logical_tmux_lines(tmux_txt))
     for m_label in re.findall(r"[\(\[](Alt\+[^\)\]\s]+|Prefix\+[^\)\]\s]+)[\)\]]", non_comment_tmux):
-        spec = _tmux_chord_to_binding(m_label)
-        if spec is None:
+        spec_pair = _tmux_chord_to_binding(m_label)
+        if spec_pair is None:
             errors.append(f"{tmux_conf_path}: unrecognized advertised chord '{m_label}'")
             continue
-        tbl, kname = spec
+        tbl, kname = spec_pair
         active_set = root_binds if tbl == "root" else prefix_binds
         if kname not in active_set:
             errors.append(f"{tmux_conf_path}: advertised chord '{m_label}' has no active {tbl} binding '{kname}'")
@@ -426,134 +469,117 @@ def _check_tmux_bindings_and_chrome(
     return root_binds
 
 
-def _check_python_tui_keymap(
+def _check_go_tui_keymap(
     root: Path,
-    sample_palette: dict[str, str],
+    km_dump: dict[str, Any],
     tmux_root_binds: set[str],
     errors: list[str],
 ) -> None:
-    from ide_lib.constants import visible_width
-    from ide_lib.keymap import (
-        OPEN_DIR_PROMPT,
-        SWITCHER_SESSION_ACTIONS,
-        agent_picker_footer_hints,
-        format_card_footer,
-        format_dir_picker_footer,
-        format_sessions_footer_label,
-        pane_jump_mode_for_key,
-        sessions_expect_spec,
-        switcher_pane_border_hints,
-        switcher_submodal_hint,
-        ui_hint_sep,
-    )
-    from ide_lib.launcher import _decode_csi_u_or_mod_other
-    from ide_lib.switcher import build_sessions_fzf_args
-
-    for act in SWITCHER_SESSION_ACTIONS:
-        bound_keys = set(act.fzf_keys) | set(act.fzf_expect_1p) | set(act.fzf_expect_2p)
+    actions = km_dump.get("actions") or []
+    for act in actions:
+        action_id = str(act.get("action_id", ""))
+        fzf_keys = act.get("fzf_keys") or []
+        expect_1p = act.get("fzf_expect_1p") or []
+        expect_2p = act.get("fzf_expect_2p") or []
+        bound_keys = set(fzf_keys) | set(expect_1p) | set(expect_2p)
         for attr_name in ("full_label", "compact_label", "tiny_label"):
-            lbl = getattr(act, attr_name)
+            lbl = str(act.get(attr_name, ""))
             if ":" not in lbl:
-                errors.append(f"keymap.py: {act.action_id}.{attr_name} ({lbl!r}) missing ':' separator")
+                errors.append(f"keymap.go: {action_id}.{attr_name} ({lbl!r}) missing ':' separator")
                 continue
             parsed_keys = _parse_label_fzf_keys(lbl)
             if not parsed_keys:
-                errors.append(f"keymap.py: {act.action_id}.{attr_name} ({lbl!r}) has no recognizable key chord")
+                errors.append(f"keymap.go: {action_id}.{attr_name} ({lbl!r}) has no recognizable key chord")
             for pk in parsed_keys:
                 if pk not in bound_keys:
                     errors.append(
-                        f"keymap.py: {act.action_id}.{attr_name} ({lbl!r}) advertises '{pk}' not bound in {sorted(bound_keys)}"
+                        f"keymap.go: {action_id}.{attr_name} ({lbl!r}) advertises '{pk}' not bound in {sorted(bound_keys)}"
                     )
-        if re.search(r"(?<![A-Za-z0-9])(M-|C-)", act.full_label):
-            errors.append(f"keymap.py: {act.action_id}.full_label ({act.full_label!r}) must use Alt+/Ctrl+ notation")
+        full_lbl = str(act.get("full_label", ""))
+        if re.search(r"(?<![A-Za-z0-9])(M-|C-)", full_lbl):
+            errors.append(f"keymap.go: {action_id}.full_label ({full_lbl!r}) must use Alt+/Ctrl+ notation")
         for attr_name in ("compact_label", "tiny_label"):
-            lbl = getattr(act, attr_name)
+            lbl = str(act.get(attr_name, ""))
             if "Alt+" in lbl or "Ctrl+" in lbl:
-                errors.append(f"keymap.py: {act.action_id}.{attr_name} ({lbl!r}) must use compact M-/C- notation")
+                errors.append(f"keymap.go: {action_id}.{attr_name} ({lbl!r}) must use compact M-/C- notation")
 
-    for in_2p in (False, True):
-        for pw in (4, 6, 12, 20, 28, 36, 40, 46, 54, 58, 62, 80, 90, 120, 160, 190):
-            ftr = format_sessions_footer_label(pane_w=pw, in_two_pane=in_2p)
+    for in_2p, fkey in ((False, "footers_1p"), (True, "footers_2p")):
+        footers = km_dump.get(fkey) or {}
+        for pw_s, ftr in footers.items():
+            pw = int(pw_s)
             budget = 0 if pw < 5 else min(pw - 2, max(4, pw - 4))
-            if visible_width(ftr) > budget:
-                errors.append(f"keymap.py: footer overflowed budget at pane_w={pw}, 2p={in_2p}: {ftr!r}")
+            if _visible_width(ftr) > budget:
+                errors.append(f"keymap.go: footer overflowed budget at pane_w={pw}, 2p={in_2p}: {ftr!r}")
             if _has_mixed_modifiers(ftr):
-                errors.append(f"keymap.py: mixed modifier notation at pane_w={pw}, 2p={in_2p}: {ftr!r}")
+                errors.append(f"keymap.go: mixed modifier notation at pane_w={pw}, 2p={in_2p}: {ftr!r}")
             if pw >= 36:
                 for tok in ftr.strip().split(" · "):
                     if ":" not in tok:
-                        errors.append(f"keymap.py: malformed footer token {tok!r} at pane_w={pw}, 2p={in_2p}")
+                        errors.append(f"keymap.go: malformed footer token {tok!r} at pane_w={pw}, 2p={in_2p}")
             if pw >= 46 and "F1:" not in ftr:
-                errors.append(f"keymap.py: F1 help dropped at pane_w={pw}, 2p={in_2p}: {ftr!r}")
-
-    if ui_hint_sep({"TERM": "dumb"}) != " | " or ui_hint_sep({"IDE_ASCII": "1"}) != " | ":
-        errors.append("keymap.py: ui_hint_sep() must degrade to ' | ' on monochrome/ASCII terminals")
-    if ui_hint_sep({"TERM": "xterm-256color"}) != " · ":
-        errors.append("keymap.py: ui_hint_sep() must return ' · ' on standard UTF-8 terminals")
-    for iw in (3, 4, 5, 10):
-        cftr = format_card_footer(["Enter: create", "Esc: cancel"], iw)
-        max_card_ftr = 0 if iw < 4 else (iw - 1 if iw == 4 else iw - 2)
-        if visible_width(cftr) > max_card_ftr:
-            errors.append(f"keymap.py: format_card_footer() overflowed inner_w={iw} budget: {cftr!r}")
-    if pane_jump_mode_for_key("ctrl-e") != "focus-editor" or pane_jump_mode_for_key("alt-t") != "focus-term":
-        errors.append("keymap.py: pane_jump_mode_for_key() drifted from expected focus modes")
+                errors.append(f"keymap.go: F1 help dropped at pane_w={pw}, 2p={in_2p}: {ftr!r}")
 
     if tmux_root_binds:
-        for bdr_h in switcher_pane_border_hints():
+        for bdr_h in km_dump.get("switcher_pane_border_hints") or []:
             for bdr_ch in re.findall(r"Alt\+[^\)\]\s:/]+", bdr_h):
                 bdr_spec = _tmux_chord_to_binding(bdr_ch)
                 if bdr_spec is None or bdr_spec[1] not in tmux_root_binds:
-                    errors.append(f"keymap.py: switcher border chord '{bdr_ch}' missing from .tmux.conf root binds")
+                    errors.append(f"keymap.go: switcher border chord '{bdr_ch}' missing from .tmux.conf root binds")
 
-    args_1p = "\n".join(build_sessions_fzf_args("fzf", "/bin/ide", "ws", sample_palette, True, sw_sess="", pane_w=120))
-    args_2p = "\n".join(build_sessions_fzf_args("fzf", "/bin/ide", "ws", sample_palette, True, sw_sess="ai-sw-1-1", pane_w=62))
-    if f"--expect={sessions_expect_spec(False)}" not in args_1p:
-        errors.append("switcher.py: 1-pane --expect drifted from keymap.sessions_expect_spec(False)")
-    if f"--expect={sessions_expect_spec(True)}" not in args_2p:
-        errors.append("switcher.py: 2-pane --expect drifted from keymap.sessions_expect_spec(True)")
-    for act in SWITCHER_SESSION_ACTIONS:
-        for fk in act.fzf_keys:
+    args_1p = "\n".join(km_dump.get("fzf_args_1p") or [])
+    args_2p = "\n".join(km_dump.get("fzf_args_2p") or [])
+    if f"--expect={km_dump.get('sessions_expect_1p', '')}" not in args_1p:
+        errors.append("switcher.go: 1-pane --expect drifted from keymap.SessionsExpectSpec(false)")
+    if f"--expect={km_dump.get('sessions_expect_2p', '')}" not in args_2p:
+        errors.append("switcher.go: 2-pane --expect drifted from keymap.SessionsExpectSpec(true)")
+    for act in actions:
+        action_id = str(act.get("action_id", ""))
+        for fk in act.get("fzf_keys") or []:
             if fk in ("enter", "tab"):
                 continue
-            target_blob = args_2p if act.priority_1p is None else (args_1p + "\n" + args_2p)
+            target_blob = args_2p if act.get("priority_1p") is None else (args_1p + "\n" + args_2p)
             if f"--bind={fk}:" not in target_blob:
-                errors.append(f"switcher.py: keymap action {act.action_id!r} fzf key {fk!r} not bound in build_sessions_fzf_args")
+                errors.append(f"switcher.go: keymap action {action_id!r} fzf key {fk!r} not bound in BuildSessionsFzfArgs")
 
-    if OPEN_DIR_PROMPT != "Open IDE > ":
-        errors.append(f"keymap.py: expected OPEN_DIR_PROMPT == 'Open IDE > ', got {OPEN_DIR_PROMPT!r}")
-    if "Alt+n" in format_dir_picker_footer(120, True, allow_flip_new=False):
-        errors.append("keymap.py: format_dir_picker_footer(..., allow_flip_new=False) must omit unbound 'Alt+n'")
-    if "Alt+o" not in switcher_submodal_hint("new", allow_flip=True) or "Alt+n" in switcher_submodal_hint("new", allow_flip=True):
-        errors.append("keymap.py: switcher_submodal_hint('new') must advertise Alt+o without Alt+n")
-    if "Alt+n" not in switcher_submodal_hint("dir", allow_flip=True) or "Alt+o" in switcher_submodal_hint("dir", allow_flip=True):
-        errors.append("keymap.py: switcher_submodal_hint('dir') must advertise Alt+n without Alt+o")
-    if "Alt+" in switcher_submodal_hint("agent", allow_flip=False):
-        errors.append("keymap.py: switcher_submodal_hint('agent') must not advertise Alt+n/o")
-    if "Enter/1-4: apply" not in agent_picker_footer_hints(back_label="cancel", num_options=4):
-        errors.append("keymap.py: agent_picker_footer_hints(num_options=4) must reflect dynamic option count")
+    open_dir_prompt = str(km_dump.get("open_dir_prompt", ""))
+    if open_dir_prompt != "Open IDE > ":
+        errors.append(f"keymap.go: expected OpenDirPrompt == 'Open IDE > ', got {open_dir_prompt!r}")
+    if "Alt+n" in str(km_dump.get("dir_picker_footer_no_flip", "")):
+        errors.append("keymap.go: FormatDirPickerFooter(..., allowFlipNew=false) must omit unbound 'Alt+n'")
+    sub_hints = km_dump.get("submodal_hints") or {}
+    if "Alt+o" not in str(sub_hints.get("new", "")) or "Alt+n" in str(sub_hints.get("new", "")):
+        errors.append("keymap.go: SwitcherSubmodalHint('new') must advertise Alt+o without Alt+n")
+    if "Alt+n" not in str(sub_hints.get("dir", "")) or "Alt+o" in str(sub_hints.get("dir", "")):
+        errors.append("keymap.go: SwitcherSubmodalHint('dir') must advertise Alt+n without Alt+o")
+    if "Alt+" in str(sub_hints.get("agent", "")):
+        errors.append("keymap.go: SwitcherSubmodalHint('agent') must not advertise Alt+n/o")
+    if "Enter/1-4: apply" not in (km_dump.get("agent_footer_4") or []):
+        errors.append("keymap.go: AgentPickerFooterHints(numOptions=4) must reflect dynamic option count")
 
-    if (
-        _decode_csi_u_or_mod_other("111;3u") != ("alt-o", "")
-        or _decode_csi_u_or_mod_other("50;3u") != ("alt-2", "")
-        or _decode_csi_u_or_mod_other("27u") != ("esc", "")
-        or _decode_csi_u_or_mod_other("9;2u") != ("shift-tab", "")
-        or _decode_csi_u_or_mod_other("27;3;119~") != ("alt-w", "")
-    ):
-        errors.append("launcher.py: _decode_csi_u_or_mod_other() failed CSI-u / modifyOtherKeys decoding")
+    switcher_dir = root / "internal" / "switcher"
+    if switcher_dir.is_dir():
+        switcher_txt = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted(switcher_dir.glob("*.go"))
+            if not p.name.endswith("_test.go")
+        )
+        if switcher_txt and "SwitcherPaneBorderHints" not in switcher_txt:
+            errors.append("internal/switcher/: must derive pane-border-format hints via keymap.SwitcherPaneBorderHints()")
 
-    switcher_path = root / "libexec" / "ide_lib" / "switcher.py"
-    if switcher_path.is_file() and "switcher_pane_border_hints" not in switcher_path.read_text(encoding="utf-8"):
-        errors.append("switcher.py: must derive pane-border-format hints via keymap.switcher_pane_border_hints()")
-
-    launcher_path = root / "libexec" / "ide_lib" / "launcher.py"
-    if launcher_path.is_file():
-        launcher_txt = launcher_path.read_text(encoding="utf-8")
-        for req_sym in ("CREATE_WS_FLIP_OPEN_KEY", "CREATE_WS_LAYOUT_KEY", "IDE_SWITCHER_SESSION"):
-            if req_sym not in launcher_txt:
-                errors.append(f"launcher.py: missing {req_sym} keymap/modal integration")
-        for raw_dup in ('"alt-o"', '"alt-n"', '"alt-w"', '"alt-2"'):
-            if raw_dup in launcher_txt:
-                errors.append(f"launcher.py: hardcoded key literal {raw_dup} must come from keymap.py / generic Alt decoder")
+    launcher_dir = root / "internal" / "launcher"
+    if launcher_dir.is_dir():
+        launcher_txt = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted(launcher_dir.glob("*.go"))
+            if not p.name.endswith("_test.go")
+        )
+        if launcher_txt:
+            for req_sym in ("CreateWSFlipOpenKey", "CreateWSLayoutKey", "IDE_SWITCHER_SESSION"):
+                if req_sym not in launcher_txt:
+                    errors.append(f"internal/launcher/: missing {req_sym} keymap/modal integration")
+            for raw_dup in ('"alt-o"', '"alt-n"', '"alt-w"', '"alt-2"'):
+                if raw_dup in launcher_txt:
+                    errors.append(f"internal/launcher/: hardcoded key literal {raw_dup} must come from keymap / generic Alt decoder")
 
     theme_prev_path = root / "libexec" / "theme_lib" / "preview.py"
     if theme_prev_path.is_file():
@@ -634,7 +660,6 @@ def _check_editor_and_hooks_docs_parity(root: Path, errors: list[str]) -> set[st
 
 def _check_ide_keys_cheatsheet(
     ide_path: Path,
-    visible_width_fn: Callable[[str], int],
     nvim_leader_set: set[str],
     errors: list[str],
 ) -> None:
@@ -668,7 +693,7 @@ def _check_ide_keys_cheatsheet(
             if len(lines) > max_lines:
                 errors.append(f"bin/ide keys ({style}, nf={nf_val}): {len(lines)} lines exceeds {max_lines}-line budget")
             for idx, ln in enumerate(lines, 1):
-                vw = visible_width_fn(ln)
+                vw = _visible_width(ln)
                 if vw > max_cols:
                     errors.append(
                         f"bin/ide keys ({style}, nf={nf_val}) line {idx}: width {vw} exceeds {max_cols}-col budget: {ln!r}"
@@ -710,25 +735,28 @@ def lint_keybinds(root_dir: str) -> list[str]:
         errors.append(f"{libexec_dir}: missing libexec directory")
         return errors
 
-    ide_text = ide_path.read_text(encoding="utf-8")
+    km_dump = _load_ide_keymap_dump(ide_path, errors)
+    if km_dump is None:
+        return errors
 
     with _isolated_libexec_env(libexec_dir):
-        from ide_lib.constants import USAGE_TEXT, visible_width
-        from ide_lib.keymap import TOPBAR_ROLE_SPECS, TOPBAR_ZOOM_CHORD
         from theme_lib.generators import generate_ghostty_config_text, generate_tmux_theme_text
         from theme_lib.palette import SOLARIZED_DARK_DEFAULTS
 
         sample_theme = dict(SOLARIZED_DARK_DEFAULTS)
-        _check_cli_usage_parity(ide_path, ide_text, USAGE_TEXT, errors)
+        _check_cli_usage_parity(ide_path, str(km_dump.get("usage_text", "")), errors)
         _check_theme_artifact_dedup(
             root, sample_theme, generate_tmux_theme_text, generate_ghostty_config_text, errors
         )
         tmux_root_binds = _check_tmux_bindings_and_chrome(
-            root, TOPBAR_ROLE_SPECS, TOPBAR_ZOOM_CHORD, errors
+            root,
+            km_dump.get("topbar_role_specs") or {},
+            str(km_dump.get("topbar_zoom_chord", "Alt+z")),
+            errors,
         )
-        _check_python_tui_keymap(root, sample_theme, tmux_root_binds, errors)
+        _check_go_tui_keymap(root, km_dump, tmux_root_binds, errors)
         nvim_leader_set = _check_editor_and_hooks_docs_parity(root, errors)
-        _check_ide_keys_cheatsheet(ide_path, visible_width, nvim_leader_set, errors)
+        _check_ide_keys_cheatsheet(ide_path, nvim_leader_set, errors)
 
     return errors
 

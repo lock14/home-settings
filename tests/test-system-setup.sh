@@ -139,7 +139,8 @@ else
 fi
 
 if output=$("$SCRIPT_DIR/setup.sh" --os ubuntu --gui --dry-run 2>&1); then
-    if [[ "$output" == *"google-chrome"* ]] && [[ "$output" == *"snap install code"* ]] && \
+    if { [[ "$output" == *"google-chrome"* ]] || [[ "$output" == *"Google Chrome official deb is amd64 only"* ]]; } && \
+       [[ "$output" == *"snap install code"* ]] && \
        { [[ "$output" == *"snap install ghostty"* ]] || [[ "$output" == *"apt-get install -y ghostty"* ]] || [[ "$output" == *"ghostty_latest_"*".deb"* ]]; }; then
         pass "setup.sh --gui enables Chrome, Ghostty, and VS Code by default"
     else
@@ -154,9 +155,10 @@ if out_none=$("$SCRIPT_DIR/setup.sh" --os ubuntu --gui=none --dry-run 2>&1) && \
    out_multi_ide=$("$SCRIPT_DIR/setup.sh" --os ubuntu --gui=code,intellij --dry-run 2>&1) && \
    out_reset_none=$("$SCRIPT_DIR/setup.sh" --os ubuntu --gui --gui none --dry-run 2>&1); then
     if [[ "$out_none" != *"snap install code"* ]] && \
-       [[ "$out_gui_subset" == *"google-chrome"* ]] && [[ "$out_gui_subset" != *"snap install code"* ]] && \
+       { [[ "$out_gui_subset" == *"google-chrome"* ]] || [[ "$out_gui_subset" == *"Google Chrome official deb is amd64 only"* ]]; } && \
+       [[ "$out_gui_subset" != *"snap install code"* ]] && \
        [[ "$out_multi_ide" == *"IDE Choice: code,intellij"* ]] && [[ "$out_multi_ide" == *"snap install code"* ]] && [[ "$out_multi_ide" == *"intellij-idea-community"* ]] && \
-       [[ "$out_reset_none" == *"IDE Choice: none"* ]] && [[ "$out_reset_none" != *"google-chrome"* ]]; then
+       [[ "$out_reset_none" == *"IDE Choice: none"* ]] && [[ "$out_reset_none" != *"google-chrome"* ]] && [[ "$out_reset_none" != *"Installing Google Chrome"* ]]; then
         pass "setup.sh --gui supports explicit CSV subsets, multi-IDE installs (code,intellij), and --gui none resets"
     else
         fail "setup.sh --gui CSV subsets" "Unexpected --gui subset behavior: subset='$out_gui_subset' multi='$out_multi_ide' reset='$out_reset_none'"
@@ -327,7 +329,7 @@ rm -rf "$TEMP_SHELL_HOME"
 # Test 4: Mise Configuration Validity
 echo -e "\n[4/6] Testing .mise.toml toolchain definition..."
 if [ -f "$SCRIPT_DIR/.mise.toml" ]; then
-    if grep -q 'java = "lts"' "$SCRIPT_DIR/.mise.toml" && grep -q 'node = "lts"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:typescript" = "6"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:typescript-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:pyright" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:bash-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:yaml-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:vscode-langservers-extracted" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'go = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'maven = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'python = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'rust = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'elan = "github:leanprover/elan"' "$SCRIPT_DIR/.mise.toml" && grep -q 'elan = { version = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'terraform = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'ripgrep = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'neovim = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'eza = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'bat = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'btop = { version = "latest", os = \["linux"\] }' "$SCRIPT_DIR/.mise.toml" && grep -q 'delta = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'dust = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'fd = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'fzf = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'gh = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'jq = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'sd = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'shellcheck = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'tealdeer = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'yq = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'zoxide = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'glow = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'tree-sitter = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'go.set_gobin = false' "$SCRIPT_DIR/.mise.toml" && grep -q 'go.set_gopath = false' "$SCRIPT_DIR/.mise.toml" && grep -Fq 'mise/shims' "$SCRIPT_DIR/setup.sh" && grep -Fq '$ELAN_HOME/bin' "$SCRIPT_DIR/setup.sh"; then
+    if grep -q 'java = "lts"' "$SCRIPT_DIR/.mise.toml" && grep -q 'node = "lts"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:typescript" = "6"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:typescript-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:pyright" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:bash-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:yaml-language-server" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -Fq '"npm:vscode-langservers-extracted" = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'go = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'maven = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'python = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'rust = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'elan = "github:leanprover/elan"' "$SCRIPT_DIR/.mise.toml" && grep -q 'elan = { version = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'terraform = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'ripgrep = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'neovim = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'eza = { version = "latest", os = \["linux"\] }' "$SCRIPT_DIR/.mise.toml" && grep -q 'bat = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'btop = { version = "latest", os = \["linux"\] }' "$SCRIPT_DIR/.mise.toml" && grep -q 'delta = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'dust = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'fd = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'fzf = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'gh = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'jq = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'sd = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'shellcheck = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'tealdeer = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'yq = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'zoxide = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'glow = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'tree-sitter = "latest"' "$SCRIPT_DIR/.mise.toml" && grep -q 'go.set_gobin = false' "$SCRIPT_DIR/.mise.toml" && grep -q 'go.set_gopath = false' "$SCRIPT_DIR/.mise.toml" && grep -Fq 'mise/shims' "$SCRIPT_DIR/setup.sh" && grep -Fq '$ELAN_HOME/bin' "$SCRIPT_DIR/setup.sh"; then
         pass ".mise.toml defaults to LTS for Java/Node, declarative npm LSPs (TypeScript 6 tsserver + latest language servers), latest for CLI tools and Elan/Lean 4, protects Go paths (gobin/gopath = false), and setup.sh exports mise/shims and ELAN_HOME/bin on PATH"
     else
         fail ".mise.toml definition" "Missing expected tool configurations"
@@ -761,7 +763,7 @@ printf 'foreign-sum\n' > "$TEMP_OWN_HOME/foreign/sum"
 ln -s "$SCRIPT_DIR/dotfiles/.tmux.conf" "$TEMP_OWN_HOME/.tmux.conf"
 ln -s "$TEMP_OWN_HOME/foreign/.vimrc" "$TEMP_OWN_HOME/.vimrc"
 ln -s "$SCRIPT_DIR/../../outside_foreign_target_xyz" "$TEMP_OWN_HOME/.aliases"
-rel_to_repo="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$SCRIPT_DIR/dotfiles/deleted_subdir_xyz/.p10k.zsh" "$TEMP_OWN_HOME")"
+rel_to_repo="$(python3 -c 'import os, sys; print(os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])))' "$SCRIPT_DIR/dotfiles/deleted_subdir_xyz/.p10k.zsh" "$TEMP_OWN_HOME")"
 ln -s "$rel_to_repo" "$TEMP_OWN_HOME/.p10k.zsh"
 ln -s "$TEMP_OWN_HOME/foreign/nvim" "$TEMP_OWN_HOME/.config/nvim"
 ln -s "$SCRIPT_DIR/bin/ide" "$TEMP_OWN_HOME/.local/bin/ide"
@@ -1001,9 +1003,11 @@ mkdir -p "$TEMP_MOD_SHEBANG_BAD/bin"
 printf '%s\n' '#!/usr/bin/python3 -B' 'match 1:' '    case 1: pass' > "$TEMP_MOD_SHEBANG_BAD/bin/theme"
 
 TEMP_MOD_LINT_OK="$(make_sandbox_dir)"
-mkdir -p "$TEMP_MOD_LINT_OK/bin" "$TEMP_MOD_LINT_OK/libexec/ide_lib" "$TEMP_MOD_LINT_OK/libexec/theme_lib" "$TEMP_MOD_LINT_OK/dotfiles/.config/nvim/lua/solarized" "$TEMP_MOD_LINT_OK/dotfiles/.config/ghostty"
-printf '%s\n' '#!/usr/bin/python3 -B' 'from __future__ import annotations' 'from ide_lib.core import run' > "$TEMP_MOD_LINT_OK/bin/ide"
-printf '%s\n' 'from __future__ import annotations' 'def run(x: int | None = None) -> int:' '    return x or 0' > "$TEMP_MOD_LINT_OK/libexec/ide_lib/core.py"
+mkdir -p "$TEMP_MOD_LINT_OK/bin" "$TEMP_MOD_LINT_OK/libexec/theme_lib" "$TEMP_MOD_LINT_OK/dotfiles/.config/nvim/lua/solarized" "$TEMP_MOD_LINT_OK/dotfiles/.config/ghostty"
+cat > "$TEMP_MOD_LINT_OK/bin/ide" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
 cat > "$TEMP_MOD_LINT_OK/bin/theme" <<'EOF'
 #!/usr/bin/env bash
 exec python3 -B -c "import sys" "$@"
@@ -1110,7 +1114,7 @@ lib_unit_ok="$(
     printf 'v1\n' > "$TEMP_LIB_SANDBOX/conf"
     b1="$(backup_existing_path "$TEMP_LIB_SANDBOX/conf")"
     printf 'v2\n' > "$TEMP_LIB_SANDBOX/conf"
-    # Force a collision with b1's exact timestamp if within the same second, or create matching base
+    # Force a collision with the first backup timestamp if within the same second, or create matching base
     : > "${TEMP_LIB_SANDBOX}/conf.bak.$(date +%s)"
     b2="$(backup_existing_path "$TEMP_LIB_SANDBOX/conf")"
     tries_file="$TEMP_LIB_SANDBOX/tries"

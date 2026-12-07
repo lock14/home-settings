@@ -1,13 +1,13 @@
 ---
 trigger: glob
 description: Enforce Monospace Design TUI (mono-tui v0.2.5) layout, focus, border, color, and keyboard rules for IDE and theme TUI surfaces.
-globs: "bin/ide, libexec/ide_lib/**/*.py, libexec/theme_lib/{generators,preview}.py, dotfiles/.tmux.conf, dotfiles/.config/nvim/lua/solarized/{ide,plugins}.lua"
+globs: "bin/ide, cmd/ide/**/*.go, internal/**/*.go, libexec/theme_lib/{generators,preview}.py, dotfiles/.tmux.conf, dotfiles/.config/nvim/lua/solarized/{ide,plugins}.lua"
 ---
 
 # Monospace TUI design standard and project rules
 
 Apply the embedded Monospace Design TUI (`mono-tui v0.2.5`) specification and these project overrides whenever
-designing, refactoring, or reviewing terminal UI surfaces. This rule covers `bin/ide`, `libexec/ide_lib/`,
+designing, refactoring, or reviewing terminal UI surfaces. This rule covers `bin/ide`, `cmd/ide/`, `internal/`,
 `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and
 `dotfiles/.config/nvim/lua/solarized/{ide,plugins}.lua`.
 
@@ -31,12 +31,12 @@ Consult these documents in precedence order (higher overrides lower when rules c
 
 The `bin/ide` terminal workspace, multi-session fleet switcher, and status chrome map to three `mono-tui` archetypes:
 
-- **Workspace multiplexer shell** (`dotfiles/.tmux.conf` and `libexec/ide_lib/layout.py`): Maps to the `§11.1`
+- **Workspace multiplexer shell** (`dotfiles/.tmux.conf` and `internal/layout/`): Maps to the `§11.1`
   operational cockpit header (`status-position top`) with `Focused Surface` `▸` role pills for `AI`, `Editor`, and
   `Shell`. The header surfaces inline `PREFIX` and `COPY` hints alongside clickable attention and fleet counters. Below
   it, non-overlapping Level 1 panes frame the AI Agent CLI, `§11.4` Neovim `Editor`, and interactive `Shell` in
   Inverted-T (3-pane default) or side-by-side (`--2pane`) geometry.
-- **Multi-session workspace switcher** (`ide -s` or `ide switch` across `libexec/ide_lib/`): Pairs a `§11.5` fuzzy
+- **Multi-session workspace switcher** (`ide -s` or `ide switch` across `internal/`): Pairs a `§11.5` fuzzy
   finder with a responsive `Master-Detail` split view (`§12.4` search-act and `§12.3` monitor-respond workflows):
   - At `90` columns or wider, the left pane renders the urgency-ordered `fzf` session list above a live workspace
     metadata card. The right pane streams a read-only ANSI viewport preview (`[PREVIEW]`) with zero `swap-pane` or
@@ -47,8 +47,8 @@ The `bin/ide` terminal workspace, multi-session fleet switcher, and status chrom
     layout toggle).
   - Pressing `Alt+o` (`ide dir`) opens the `Open IDE >` directory picker with `90`-column responsive directory and
     version control previews (`ide _internal dir-preview`), while `Alt+r` (`ide agent`) switches or restarts the AI CLI.
-- **Keybinding cheatsheet and fleet status table** (`ide keys` in `bin/ide` and `ide list` in
-  `libexec/ide_lib/sessions.py`): Renders a contextual two-column modal (`Alt+?`, `Space ?`, `Prefix + ?`, or `F1`) at
+- **Keybinding cheatsheet and fleet status table** (`ide keys` in `internal/keys/` and `ide list` in
+  `internal/fleet/`): Renders a contextual two-column modal (`Alt+?`, `Space ?`, `Prefix + ?`, or `F1`) at
   `108×34` (`<= 104×30` inner) on standard canvases with an `80×24` (`<= 76×22`) compact fallback. `ide list` renders a
   `§R4.6` aligned fleet table pairing status colors with non-color markers (`▸` active, `󰂚` or `!` attention, and
   `[unsaved]` dirty guard).
@@ -77,7 +77,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [OVERRIDE] §6.3 left-aligned pane border titles with explicit preview versus live mode
 
 - **Original**: Window and panel titles MUST be centered in the top border row:
-- **Project rule**: `pane-border-format` in `libexec/ide_lib/switcher.py` left-aligns pane titles in the top border of
+- **Project rule**: `pane-border-format` in `internal/switcher/switcher.go` left-aligns pane titles in the top border of
   each switcher pane. The left pane displays `▸ Sessions`, and the right pane displays `[PREVIEW]` during read-only ANSI
   streaming versus `▸ ... [LIVE]` when the target workspace's `@ide_ai_pane` docks interactively.
 - **Reason**: Anchors scan lines to the left margin above left-aligned session rows and makes lazy-docked state
@@ -88,7 +88,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 <!-- markdownlint-disable-next-line MD013 -->
 - **Original**: Rounded corner characters (`╭╮╰╯`) MAY be used for cosmetic, non-interactive containers (e.g., decorative cards, informational callouts). Rounded corners MUST NOT be used for interactive windows, dialogs, or panels that participate in the elevation system.
 - **Project rule**: Interactive `tmux` `display-popup` modals (`popup-border-lines rounded` in `dotfiles/.tmux.conf`)
-  and `fzf` pickers (`--border=rounded` in `libexec/ide_lib/switcher.py`, `sessions.py`, and `theme.py`) use rounded
+  and `fzf` pickers (`--border=rounded` in `internal/switcher/switcher.go`, `internal/sessions/sessions.go`, and `internal/theme/theme.go`) use rounded
   `╭╮╰╯` corners as the workstation's unified overlay frame geometry.
 - **Reason**: Visually separates transient overlay modals (`Alt+w`, `Alt+n`, `Alt+Shift+M`, `Alt+?`) from the
   rectilinear `─│` pane splits of the underlying `ide` workspace.
@@ -97,7 +97,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 <!-- markdownlint-disable-next-line MD013 -->
 - **Original**: | Compact | 40–79 | Region A collapses; Region C hidden or stacked below B; footer reduces to single row |
-- **Project rule**: `SIDE_BY_SIDE_MIN_COLS = 90` in `libexec/ide_lib/switcher.py` and `run_fzf_picker` in
+- **Project rule**: `SideBySideMinCols = 90` in `internal/switcher/switcher.go` and `run_fzf_picker` in
   `libexec/theme_lib/preview.py` require at least `90` columns for two-pane side-by-side layouts. Below `90` columns
   (including `80×24` minimum viable terminals per `§1.5` and `50%` splits), `ide switch` (`down:50%:wrap:noinfo`) and
   `bin/theme` (`down:58%:nowrap:noinfo`) stack the preview pane below the `fzf` list. Inside Neovim
@@ -118,7 +118,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
     top `tmux` status shelf (`dotfiles/.tmux.conf` and `libexec/theme_lib/generators.py`). The shelf scales across
     `client_width >= 120` (full key hints), `105` (secondary SSH and subdir badges), and `95` (`80×24` compact role tabs
     and `[A]`, `[E]`, `[T]` parked badges).
-  - **Width-fitted picker footers**: Inside `fzf` pickers and inline shell drawers (`libexec/ide_lib/keymap.py`,
+  - **Width-fitted picker footers**: Inside `fzf` pickers and inline shell drawers (`internal/keymap/keymap.go`,
     `libexec/theme_lib/preview.py`, `bash-theme-cli.sh`, and `bash-history-drawer.sh`), bottom border labels join action
     hints with `" · "` (`U+00B7`, degrading to `" | "` on monochrome or ASCII terminals) fitted to pane width so narrow
     splits never clip words.
@@ -146,7 +146,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [OVERRIDE] §7.1 and §7.2 zero-bold monospace typography and pointer focus markers
 
 - **Original**: - Focused text MUST use reverse video (SGR 7).
-- **Project rule**: Across `dotfiles/.tmux.conf`, `libexec/theme_lib/generators.py`, and `libexec/ide_lib/`, UI labels
+- **Project rule**: Across `dotfiles/.tmux.conf`, `libexec/theme_lib/generators.py`, and `internal/`, UI labels
   and status pills keep `nobold` (`bold = false` in `solarized-dark` and daily driver themes) on TrueColor and 256-color
   terminals. Active panes, tabs, and rows mark focus with the `▸` (`U+25B8`) pointer glyph paired with `BASE1` on
   `BASE02` contrast (`--color=bg+:BASE02,fg+:BASE1,pointer:GREEN` in `fzf`). Full reverse-video bars (`SGR 7`) and
@@ -157,10 +157,10 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [OVERRIDE] §R3.2 multi-theme 14-slot semantic palette with 4-tier color degradation
 
 - **Original**: | Primary | 75 (light blue) | 17 (dark blue) | fg #5fafff, bg #00005f |
-- **Project rule**: All `bin/ide` and `tmux` colors derive from the active `home-settings` theme (`load_active_palette`
-  in `libexec/ide_lib/theme.py` and `generate_tmux_theme_text` in `libexec/theme_lib/generators.py`). Themes load from
+- **Project rule**: All `bin/ide` and `tmux` colors derive from the active `home-settings` theme (`LoadActivePalette`
+  in `internal/theme/theme.go` and `generate_tmux_theme_text` in `libexec/theme_lib/generators.py`). Themes load from
   `colors/themes/*.theme` and user directories (`${XDG_CONFIG_HOME:-$HOME/.config}/themes/*.theme` or
-  `home-settings/themes/*.theme`). `detect_color_tier` (`§5.6` and `§R7.1`) degrades output cleanly across four tiers:
+  `home-settings/themes/*.theme`). `DetectColorTier` (`§5.6` and `§R7.1`) degrades output cleanly across four tiers:
   - **24-bit TrueColor**: `COLORTERM=truecolor|24bit` and TrueColor `TERM` values (`xterm-256color`, `tmux-256color`).
   - **256-color**: `COLORTERM=256color` or `TERM` values such as `screen-256color` and `rxvt-unicode-256color`.
   - **16-color ANSI**: Legacy terminals without 256-color or TrueColor support.
@@ -171,7 +171,7 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [OVERRIDE] §R1.7 single-character horizontal ellipsis for truncation
 
 - **Original**: | `⋯` | MIDLINE HORIZONTAL ELLIPSIS | U+22EF | Truncation indicator |
-- **Project rule**: `trunc_visible` and `sanitize_agent_msg` in `libexec/ide_lib/constants.py` use the single-column
+- **Project rule**: `TruncVisible` and `SanitizeAgentMsg` in `internal/constants/text.go` use the single-column
   horizontal ellipsis `…` (`U+2026`) when truncating session names, branch labels, and hook summary messages.
 - **Reason**: `U+2026` has deterministic 1-cell width across standard monospace terminal fonts on Linux and macOS.
 
@@ -197,8 +197,8 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 - **Project rule**: On provisioned `home-settings` workstations (`MesloLGS Nerd Font Mono`), `tmux` and `bin/ide` use
   monotone Nerd Font PUA icons (``, `󰚩`, ``, ``, `󰂚`). Classic daily driver themes never emit fixed-bitmap color
-  emojis. Under `IDE_NERD_FONTS=0`, `IDE_ASCII=1`, or `TERM=dumb`, `use_nerd_fonts()` (`libexec/ide_lib/constants.py`
-  and `bin/ide`) omits PUA codepoints across `ide list`, `ide -s`, `ide _internal session-preview`, and `ide keys`. Each
+  emojis. Under `IDE_NERD_FONTS=0`, `IDE_ASCII=1`, or `TERM=dumb`, `UseNerdFonts()` (`internal/constants/text.go`
+  and `internal/keys/`) omits PUA codepoints across `ide list`, `ide -s`, `ide _internal session-preview`, and `ide keys`. Each
   surface falls back to ASCII and standard Unicode markers (`▸`, `*`, `!`, `…`).
 - **Reason**: Preserves crisp monotone iconography on configured workstations while guaranteeing zero tofu (`□`) when
   inspecting sessions from unprovisioned remote or fallback terminals.
@@ -206,8 +206,8 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [P2] ANSI-safe East Asian and tab-aware cell width math and responsive popup clamping
 
 - **Project rule**:
-  - **Cell-width helpers**: Column alignment, truncation, preview fitting, and footer packing in `libexec/ide_lib/` and
-    `libexec/theme_lib/preview.py` use width-safe helpers (`visible_width`, `_expanded_cell_widths`, and `visible_len`).
+  - **Cell-width helpers**: Column alignment, truncation, preview fitting, and footer packing in `internal/` and
+    `libexec/theme_lib/preview.py` use width-safe helpers (`VisibleWidth`, `TruncVisible`, and `visible_len`).
     Every helper accounts for ANSI escapes, tabs, combining marks, and 2-cell CJK glyphs, ending styled lines with
     `\033[0m`.
   - **Viewport fitting**: Interactive TTY tables and previews (`ide list`, `theme --list`, and rectangular
@@ -221,8 +221,8 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 ### [P3] zero-polling tmux status chrome, lazy live AI docking, and cached previews
 
 - **Project rule**: Top `tmux` status chrome must evaluate 100% natively in C without `#(...)` shell polling. Inside
-  `ide -s`, browsing streams deduplicated ANSI frames (`write_slot_tty_viewport` and `_PreviewCache` with
-  `vcs_interval = 1.6s`) onto the right placeholder PTY with zero `swap-pane` or `SIGWINCH`. Explicit right-pane focus
+  `ide -s`, browsing streams deduplicated ANSI frames (`WriteSlotTTYViewport` and `PreviewCache` with
+  `VCSInterval = 1.6s`) onto the right placeholder PTY with zero `swap-pane` or `SIGWINCH`. Explicit right-pane focus
   (`Alt+l`, `Alt+a`, or mouse click) lazily docks the live `@ide_ai_pane` via `swap-pane -d`, preserving `copy-mode`
   `scroll_position` and zoomed Editor `winsaveview()`.
 - **Reason**: Eliminates pane resize storms, scrollback resets, cursor jumps, and subprocess stutter during rapid
@@ -230,8 +230,8 @@ specification alongside `home-settings` project conventions (`[P1]` through `[P4
 
 ### [P4] non-TTY, missing-fzf, and basic terminal graceful fallback
 
-- **Project rule**: When `fzf` is unavailable, `ide switch` falls back to `list_ide_fleet` (`ide list`) or prints
+- **Project rule**: When `fzf` is unavailable, `ide switch` falls back to `PrintList` (`ide list`) or prints
   `No active IDE sessions.` when empty. In non-interactive runs, `ide keys` prints the cheatsheet directly to `stdout`
-  without `stty` raw key reads. When `btop` is absent, `ide monitor` falls back to `htop` and `top`.
+  without raw termios key reads. When `btop` is absent, `ide monitor` falls back to `htop` and `top`.
 - **Reason**: Keeps every `ide` subcommand deterministic and scriptable across minimal containers, CI runners, and
   non-interactive shells.

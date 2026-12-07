@@ -38,6 +38,9 @@ mise_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
 mkdir -p "$mise_config_dir"
 if [ -f "$REPO_DIR/.mise.toml" ]; then
     link_file "$REPO_DIR/.mise.toml" "$mise_config_dir/config.toml"
+    if [ -f "$REPO_DIR/mise.lock" ]; then
+        link_file "$REPO_DIR/mise.lock" "$mise_config_dir/mise.lock"
+    fi
     "$MISE_BIN" trust "$REPO_DIR/.mise.toml" >/dev/null
     "$MISE_BIN" trust "$mise_config_dir/config.toml" >/dev/null
 fi

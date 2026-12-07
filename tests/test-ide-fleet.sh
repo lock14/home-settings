@@ -12,13 +12,12 @@ echo "========================================"
 echo "Running IDE Fleet & Lifecycle Tests"
 echo "========================================"
 
-# Phase 0: Modular bin/ide_lib architecture, acyclic DAG, reusable domain unit tests, symlink resolution, and <50ms cold CLI latency
+# Phase 0: Compiled zero-dependency Go ide architecture, package layout, -race unit tests, symlink resolution, and <50ms cold CLI latency
 MODULAR_TEST_OUT="$(TMUX="" TMUX_PANE="" NVIM_IDE_SOCKET="" IDE_SESSION="" python3 -B - "$SCRIPT_DIR" 2>&1 <<'PY'
 from __future__ import annotations
 
-import ast
-import glob
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,506 +25,58 @@ import time
 
 repo_dir = sys.argv[1]
 ide_entry = os.path.join(repo_dir, "bin", "ide")
-ide_lib_dir = os.path.join(repo_dir, "libexec", "ide_lib")
+ide_bin_built = os.path.join(repo_dir, ".build", "ide")
+go_mod_path = os.path.join(repo_dir, "go.mod")
 
-# 1. Verify thin bootstrapper and expected cohesive domain modules
+# 1. Verify thin launcher, compiled Go binary, zero external Go deps, and cohesive Go packages
 with open(ide_entry, encoding="utf-8") as fh:
     ide_lines = fh.read().splitlines()
-assert len(ide_lines) <= 300, f"bin/ide should stay a thin bootstrapper (<=300 lines), got {len(ide_lines)}"
+assert len(ide_lines) <= 80, f"bin/ide should stay a thin launcher (<=80 lines), got {len(ide_lines)}"
+assert os.path.isfile(ide_bin_built), f"expected compiled Go binary at {ide_bin_built}"
 
-expected_modules = {
-    "__init__.py",
-    "constants.py",
-    "hooks.py",
-    "git_info.py",
-    "proc.py",
-    "tmux.py",
-    "dock.py",
-    "theme.py",
-    "nvim_rpc.py",
-    "fleet.py",
-    "keymap.py",
-    "launcher.py",
-    "layout.py",
-    "links.py",
-    "preview.py",
-    "switcher.py",
-    "sessions.py",
-    "cli.py",
+with open(go_mod_path, encoding="utf-8") as fh:
+    go_mod_txt = fh.read()
+assert "require " not in go_mod_txt and "require(" not in go_mod_txt, f"go.mod must remain zero-dependency: {go_mod_txt!r}"
+
+expected_pkgs = {
+    "constants",
+    "hooks",
+    "vcs",
+    "proc",
+    "tmux",
+    "dock",
+    "theme",
+    "nvimrpc",
+    "fleet",
+    "keymap",
+    "keys",
+    "launcher",
+    "layout",
+    "links",
+    "preview",
+    "switcher",
+    "sessions",
 }
-found_files = sorted(glob.glob(os.path.join(ide_lib_dir, "*.py")))
-found_names = {os.path.basename(p) for p in found_files}
-assert expected_modules.issubset(found_names), f"missing expected ide_lib modules: {expected_modules - found_names}"
+internal_dir = os.path.join(repo_dir, "internal")
+found_pkgs = {
+    d for d in os.listdir(internal_dir) if os.path.isdir(os.path.join(internal_dir, d))
+}
+assert expected_pkgs.issubset(found_pkgs), f"missing expected Go internal packages: {expected_pkgs - found_pkgs}"
+assert os.path.isfile(os.path.join(repo_dir, "cmd", "ide", "main.go")), "missing cmd/ide/main.go"
 
-# 2. Verify Python 3.9 AST compatibility and strict acyclic import DAG across bin/ide_lib/*.py
-dag: dict[str, set[str]] = {}
-for path in found_files:
-    mod_name = os.path.splitext(os.path.basename(path))[0]
-    dag[mod_name] = set()
-    with open(path, encoding="utf-8") as fh:
-        src = fh.read()
-    tree = ast.parse(src, filename=path, feature_version=(3, 9))
-    has_future = any(
-        isinstance(n, ast.ImportFrom)
-        and n.module == "__future__"
-        and any(a.name == "annotations" for a in n.names)
-        for n in tree.body
-    )
-    assert has_future, f"{path} missing 'from __future__ import annotations'"
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ide_lib"):
-            parts = node.module.split(".")
-            if len(parts) >= 2:
-                dag[mod_name].add(parts[1])
-
-visiting: set[str] = set()
-visited: set[str] = set()
-
-
-def _check_dag(node_name: str, trail: list[str]) -> None:
-    assert node_name not in visiting, f"circular import in ide_lib: {trail + [node_name]}"
-    if node_name in visited:
-        return
-    visiting.add(node_name)
-    for dep in sorted(dag.get(node_name, ())):
-        _check_dag(dep, trail + [node_name])
-    visiting.remove(node_name)
-    visited.add(node_name)
-
-
-for mname in sorted(dag):
-    _check_dag(mname, [])
-
-# 3. Direct in-process unit checks of reusable ide_lib domain functions (zero tmux subprocesses)
-sys.path.insert(0, os.path.join(repo_dir, "libexec"))
-from ide_lib import TMUX_SEP, USAGE_TEXT
-from ide_lib.constants import is_live_socket, sanitize_agent_msg, sanitize_http_url, visible_width
-from ide_lib.fleet import format_attn_summary
-from ide_lib.git_info import build_forge_pr_url
-from ide_lib.links import parse_file_target, strip_token_wrappers
-from ide_lib.sessions import (
-    _ansi_visible_width,
-    _carry_sgr_prefix,
-    _fzf_supports_resize_bind,
-    _resolve_fzf_wrap_config,
-    _resolve_preview_interval,
-    _select_preview_tail,
-    _wrapped_preview_rows,
+# 2. Verify all Go packages pass race-detector unit tests cleanly
+go_res = subprocess.run(
+    ["go", "test", "-race", "-count=1", "./..."],
+    cwd=repo_dir,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    check=False,
 )
-from ide_lib.theme import hex_to_fg
-from ide_lib.tmux import (
-    is_switcher_session_name,
-    pane_tree_pids,
-    read_switcher_result,
-    write_switcher_result,
-)
+assert go_res.returncode == 0, f"go test -race failed:\n{go_res.stdout}\n{go_res.stderr}"
 
-assert TMUX_SEP == "\t__IDE_SEP__\t"
-assert is_switcher_session_name("ai-sw-100-200") is True
-assert is_switcher_session_name("ai-alpha-ws") is False
-assert is_switcher_session_name("agy-alpha-ws") is False
-assert is_switcher_session_name("alpha-ws") is False
-assert read_switcher_result("") is None
-_sw_tmp_f = os.path.join(tempfile.gettempdir(), f"ide-sw-unit-{os.getpid()}.json")
-try:
-    assert read_switcher_result(_sw_tmp_f) is None
-    write_switcher_result(_sw_tmp_f, "switch", "alpha-ws", "ctrl-e")
-    assert read_switcher_result(_sw_tmp_f) == ("switch", "alpha-ws", "ctrl-e")
-finally:
-    try:
-        os.unlink(_sw_tmp_f)
-    except OSError:
-        pass
-assert _fzf_supports_resize_bind("", "0.74.5 (c0a193e0)") is True
-assert _fzf_supports_resize_bind("", "0.46.0 (debian)") is True
-assert _fzf_supports_resize_bind("", "0.44.1 (ubuntu)") is False
-assert _fzf_supports_resize_bind("/tmp/mock-fzf.py") is False
-from ide_lib.cli import _calibrate_ide_path
-from ide_lib.constants import _MISE_TOOL_BIN_CACHE, resolve_mise_tool_bin
-from ide_lib.sessions import _FZF_RESIZE_CAP_CACHE
-
-_cap_dir = tempfile.mkdtemp(prefix=f"ide-fzf-cap-{os.getpid()}-")
-_saved_xdg_c = os.environ.get("XDG_CACHE_HOME")
-_saved_path = os.environ.get("PATH")
-_saved_strict = os.environ.get("IDE_STRICT_PATH")
-try:
-    os.environ["XDG_CACHE_HOME"] = _cap_dir
-    _fake_fzf = os.path.join(_cap_dir, "fzf")
-    with open(_fake_fzf, "w", encoding="utf-8") as _ff:
-        _ff.write("#!/bin/sh\nprintf '0.52.1 (test)\\n'\n")
-    os.chmod(_fake_fzf, 0o755)
-    _FZF_RESIZE_CAP_CACHE.pop(_fake_fzf, None)
-    assert _fzf_supports_resize_bind(_fake_fzf) is True
-    assert os.path.isfile(os.path.join(_cap_dir, "home-settings", "fzf-cap.cache"))
-    _FZF_RESIZE_CAP_CACHE.pop(_fake_fzf, None)
-    assert _fzf_supports_resize_bind(_fake_fzf) is True
-    with open(_fake_fzf, "w", encoding="utf-8") as _ff:
-        _ff.write("#!/bin/sh\nprintf '0.42.0 (older-binary)\\n'\n")
-    os.chmod(_fake_fzf, 0o755)
-    _FZF_RESIZE_CAP_CACHE.pop(_fake_fzf, None)
-    assert _fzf_supports_resize_bind(_fake_fzf) is False
-
-    # Verify mise shim bypass (resolve_mise_tool_bin) & zero shim cache-poisoning in fzf-cap.cache
-    _fake_mise_root = os.path.join(_cap_dir, "mise")
-    os.makedirs(os.path.join(_fake_mise_root, "shims"), exist_ok=True)
-    _fake_mise_exe = os.path.join(_cap_dir, "mise-bin", "mise")
-    os.makedirs(os.path.dirname(_fake_mise_exe), exist_ok=True)
-    _ver_f = os.path.join(_cap_dir, "shim-ver.txt")
-    with open(_ver_f, "w", encoding="utf-8") as _vf:
-        _vf.write("0.44.1 (shim-old)\n")
-    with open(_fake_mise_exe, "w", encoding="utf-8") as _mf:
-        _mf.write(f"#!/bin/sh\ncat {_ver_f!r}\n")
-    os.chmod(_fake_mise_exe, 0o755)
-    _shim_fzf = os.path.join(_fake_mise_root, "shims", "fzf")
-    os.symlink(_fake_mise_exe, _shim_fzf)
-    _FZF_RESIZE_CAP_CACHE.pop(_shim_fzf, None)
-    assert _fzf_supports_resize_bind(_shim_fzf) is False
-    with open(_ver_f, "w", encoding="utf-8") as _vf:
-        _vf.write("0.74.5 (shim-upgraded)\n")
-    _FZF_RESIZE_CAP_CACHE.pop(_shim_fzf, None)
-    assert _fzf_supports_resize_bind(_shim_fzf) is True
-
-    _inst_fzf_dir = os.path.join(_fake_mise_root, "installs", "fzf", "0.74.5")
-    os.makedirs(_inst_fzf_dir, exist_ok=True)
-    _direct_fzf = os.path.join(_inst_fzf_dir, "fzf")
-    with open(_direct_fzf, "w", encoding="utf-8") as _df:
-        _df.write("#!/bin/sh\nprintf '0.74.5 (direct)\\n'\n")
-    os.chmod(_direct_fzf, 0o755)
-    os.environ["IDE_STRICT_PATH"] = "0"
-    os.environ["PATH"] = f"{os.path.join(_fake_mise_root, 'shims')}:/usr/bin:/bin"
-    _MISE_TOOL_BIN_CACHE.clear()
-    assert resolve_mise_tool_bin("fzf") == _direct_fzf
-
-    # Verify MISE_DATA_DIR override when separate from shims directory + load_active_palette stat cache
-    _alt_mise_data = os.path.join(_cap_dir, "alt-mise-data")
-    _alt_zox_dir = os.path.join(_alt_mise_data, "installs", "zoxide", "0.9.6")
-    os.makedirs(_alt_zox_dir, exist_ok=True)
-    _alt_zox = os.path.join(_alt_zox_dir, "zoxide")
-    with open(_alt_zox, "w", encoding="utf-8") as _zf:
-        _zf.write("#!/bin/sh\nexit 0\n")
-    os.chmod(_alt_zox, 0o755)
-    _shim_zox = os.path.join(_fake_mise_root, "shims", "zoxide")
-    os.symlink(_fake_mise_exe, _shim_zox)
-    _saved_mise_dd = os.environ.get("MISE_DATA_DIR")
-    try:
-        os.environ["MISE_DATA_DIR"] = _alt_mise_data
-        _MISE_TOOL_BIN_CACHE.clear()
-        assert resolve_mise_tool_bin("zoxide") == _alt_zox
-    finally:
-        if _saved_mise_dd is None:
-            os.environ.pop("MISE_DATA_DIR", None)
-        else:
-            os.environ["MISE_DATA_DIR"] = _saved_mise_dd
-
-    from ide_lib.dock import _switcher_lock_path, select_dockable_ai_pane
-    from ide_lib.preview import PipeHangupWatcher
-    from ide_lib.proc import _pane_tree_snapshot, _ps_batch_nvim_cmdlines, pids_with_children
-    from ide_lib.theme import load_active_palette
-    import errno as _errno
-    import select
-
-    # Verify missing env_override returns None (never non-existent raw_ovr) and hidden .mise.* dirs are ignored
-    os.makedirs(os.path.join(_fake_mise_root, "installs", "fzf", ".mise.backend.toml"), exist_ok=True)
-    _saved_fzf_ovr = os.environ.get("IDE_FZF_BIN")
-    try:
-        os.environ["IDE_FZF_BIN"] = os.path.join(_cap_dir, "missing-fzf-bin")
-        assert resolve_mise_tool_bin("fzf", env_override="IDE_FZF_BIN") is None
-        os.environ["IDE_FZF_BIN"] = "definitely-not-installed-fzf-xyz"
-        assert resolve_mise_tool_bin("fzf", env_override="IDE_FZF_BIN") is None
-    finally:
-        if _saved_fzf_ovr is None:
-            os.environ.pop("IDE_FZF_BIN", None)
-        else:
-            os.environ["IDE_FZF_BIN"] = _saved_fzf_ovr
-    _MISE_TOOL_BIN_CACHE.clear()
-    assert resolve_mise_tool_bin("fzf") == _direct_fzf
-
-    # Verify server-scoped switcher lock path unifies concurrent switchers on the same tmux socket
-    _sock_demo = os.path.join(_cap_dir, "tmux-1000", "default")
-    os.makedirs(os.path.dirname(_sock_demo), exist_ok=True)
-    open(_sock_demo, "w", encoding="utf-8").close()
-    _saved_tmux_env = os.environ.get("TMUX")
-    try:
-        os.environ["TMUX"] = f"{_sock_demo},12345,$0"
-        assert _switcher_lock_path() == _switcher_lock_path(_sock_demo)
-    finally:
-        if _saved_tmux_env is None:
-            os.environ.pop("TMUX", None)
-        else:
-            os.environ["TMUX"] = _saved_tmux_env
-
-    # Verify PipeHangupWatcher kqueue semantics (open, immediate EOF, EPIPE error, EINVAL fallback to poll, mid-stream EOF)
-    class _FakeKev:
-        def __init__(self, ident, filter=0, flags=0, data=0):
-            self.ident = ident
-            self.filter = filter
-            self.flags = flags
-            self.data = data
-
-    class _FakeKq:
-        def __init__(self, init_evs, poll_evs):
-            self._init = init_evs
-            self._poll = poll_evs
-            self.closed_kq = False
-
-        def control(self, chlist, _max_ev, _timeout):
-            return self._init if chlist is not None else self._poll
-
-        def close(self):
-            self.closed_kq = True
-
-    class _FakeSelectMod:
-        KQ_FILTER_WRITE = -2
-        KQ_EV_ADD = 0x0001
-        KQ_EV_CLEAR = 0x0020
-        KQ_EV_EOF = 0x8000
-        KQ_EV_ERROR = 0x4000
-        POLLERR = select.POLLERR if hasattr(select, "POLLERR") else 8
-        POLLHUP = select.POLLHUP if hasattr(select, "POLLHUP") else 16
-        POLLNVAL = getattr(select, "POLLNVAL", 32)
-        kevent = _FakeKev
-        poll = getattr(select, "poll", None)
-
-        def __init__(self, kq_obj):
-            self.kq_obj = kq_obj
-
-        def kqueue(self):
-            return self.kq_obj
-
-    _r_pipe, _w_pipe = os.pipe()
-    try:
-        # 1) Normal open kqueue registration + mid-stream KQ_EV_EOF
-        _kq_live = _FakeKq([_FakeKev(_w_pipe, flags=0)], [])
-        _w1 = PipeHangupWatcher(_w_pipe, select_mod=_FakeSelectMod(_kq_live))
-        assert _w1.closed is False and _w1.is_closed() is False
-        _kq_live._poll = [_FakeKev(_w_pipe, flags=_FakeSelectMod.KQ_EV_EOF)]
-        assert _w1.wait_closed(0.05) is True and _w1.closed is True
-        _w1.close()
-        assert _kq_live.closed_kq is True
-
-        # 2) Registration KQ_EV_ERROR with EPIPE -> marks closed immediately
-        _kq_epipe = _FakeKq([_FakeKev(_w_pipe, flags=_FakeSelectMod.KQ_EV_ERROR, data=_errno.EPIPE)], [])
-        _w2 = PipeHangupWatcher(_w_pipe, select_mod=_FakeSelectMod(_kq_epipe))
-        assert _w2.closed is True and _kq_epipe.closed_kq is True
-        _w2.close()
-
-        # 3) Registration KQ_EV_ERROR with EINVAL/ENODEV -> falls back to poll instead of falsely marking closed!
-        _kq_einval = _FakeKq([_FakeKev(_w_pipe, flags=_FakeSelectMod.KQ_EV_ERROR, data=_errno.EINVAL)], [])
-        _w3 = PipeHangupWatcher(_w_pipe, select_mod=_FakeSelectMod(_kq_einval))
-        assert _kq_einval.closed_kq is True and _w3.closed is False and _w3.is_closed() is False
-        os.close(_r_pipe)
-        _r_pipe = -1
-        if hasattr(select, "poll"):
-            assert _w3.is_closed() is True
-        _w3.close()
-    finally:
-        for _pfd in (_r_pipe, _w_pipe):
-            if _pfd >= 0:
-                try:
-                    os.close(_pfd)
-                except OSError:
-                    pass
-
-    _p_map = {
-        "%1": ("alpha", "@1", "1", "0", "ai", "", ""),
-        "%2": ("alpha", "@1", "0", "0", "editor", "", ""),
-        "%3": ("alpha", "@1", "0", "0", "", "", ""),
-        "%4": ("ai-sw-99", "@9", "1", "0", "ai", "ai-sw-99", ""),
-        "%5": ("ide-bare", "@2", "1", "0", "", "", ""),
-    }
-    _s_panes = {
-        "alpha": [("%1", "ai", ""), ("%2", "editor", ""), ("%3", "", "")],
-        "ide-bare": [("%5", "", "")],
-    }
-    assert select_dockable_ai_pane("alpha", "%1", _p_map, _s_panes) == ("%1", False)
-    assert select_dockable_ai_pane("alpha", "%4", _p_map, _s_panes) == ("", False)
-    assert select_dockable_ai_pane("alpha", "%999", _p_map, _s_panes) == ("%1", True)
-    # Corrupted @ide_ai_pane pointing to same-session Editor (%2) must NOT dock Editor; heals to %1!
-    assert select_dockable_ai_pane("alpha", "%2", _p_map, _s_panes) == ("%1", True)
-    # When AI pane (%1) was killed, must NOT hijack ad-hoc split (%3) or editor (%2)
-    _p_dead_ai = {k: v for k, v in _p_map.items() if k != "%1"}
-    _s_dead_ai = {"alpha": [("%2", "editor", ""), ("%3", "", "")], "ide-bare": [("%5", "", "")]}
-    assert select_dockable_ai_pane("alpha", "%1", _p_dead_ai, _s_dead_ai) == ("", False)
-    assert select_dockable_ai_pane("ide-bare", "", _p_dead_ai, _s_dead_ai) == ("%5", True)
-
-    _saved_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
-    try:
-        os.environ["XDG_CONFIG_HOME"] = _cap_dir
-        _h1, _ = load_active_palette()
-        _h1["BLUE"] = "#000000"
-        _h2, _ = load_active_palette()
-        assert _h2["BLUE"] == "#268BD2", "load_active_palette cache leaked caller mutation"
-        _theme_dir = os.path.join(_cap_dir, "home-settings")
-        os.makedirs(_theme_dir, exist_ok=True)
-        with open(os.path.join(_theme_dir, "active-theme.theme"), "w", encoding="utf-8") as _tf:
-            _tf.write('BLUE="#88C0D0"\n')
-        _h3, _ = load_active_palette()
-        assert _h3["BLUE"] == "#88C0D0", f"load_active_palette did not invalidate on file update: {_h3['BLUE']}"
-    finally:
-        if _saved_xdg_cfg is None:
-            os.environ.pop("XDG_CONFIG_HOME", None)
-        else:
-            os.environ["XDG_CONFIG_HOME"] = _saved_xdg_cfg
-
-    os.environ["IDE_STRICT_PATH"] = "1"
-    os.environ["PATH"] = "/custom/strict/bin:/usr/bin"
-    _calibrate_ide_path()
-    assert os.environ["PATH"] == "/custom/strict/bin:/usr/bin"
-    os.environ["IDE_STRICT_PATH"] = "0"
-    os.environ["PATH"] = ""
-    _calibrate_ide_path()
-    assert "::" not in os.environ["PATH"], f"empty PATH calibration emitted '::': {os.environ['PATH']!r}"
-finally:
-    if _saved_xdg_c is None:
-        os.environ.pop("XDG_CACHE_HOME", None)
-    else:
-        os.environ["XDG_CACHE_HOME"] = _saved_xdg_c
-    if _saved_path is not None:
-        os.environ["PATH"] = _saved_path
-    if _saved_strict is None:
-        os.environ.pop("IDE_STRICT_PATH", None)
-    else:
-        os.environ["IDE_STRICT_PATH"] = _saved_strict
-    import shutil as _shutil_cap
-    _shutil_cap.rmtree(_cap_dir, ignore_errors=True)
-assert visible_width("\x1b[38;2;38;139;210malpha\x1b[0m") == 5
-assert _ansi_visible_width("\x1b]8;;https://github.com/acme/repo/pull/42\x1b\\main@42\x1b]8;;\x1b\\") == 7
-assert _ansi_visible_width("\t\talpha") == 21
-assert _ansi_visible_width("⚠️") == 2
-assert _ansi_visible_width("\U0001f6e0\ufe0f") == 2
-assert _wrapped_preview_rows("x" * 49, 49) == 1
-assert _wrapped_preview_rows("x" * 50, 49) == 2
-assert _wrapped_preview_rows("x" * 98, 49) == 3
-assert _wrapped_preview_rows("x" * 120, 0) == 1
-assert _wrapped_preview_rows("\t\t\t\t" + ("x" * 32), 60) == 2
-assert _wrapped_preview_rows("中" * 56, 57) == 3
-assert _wrapped_preview_rows(("X" * 49) + "\tAFTER_TAB", 52, wrap_sign_w=6, tabstop=8) == 2
-_saved_fzf_opts = os.environ.get("FZF_DEFAULT_OPTS")
-try:
-    os.environ["FZF_DEFAULT_OPTS"] = "--wrap-sign='>> ' --preview-wrap-sign='>>>=> ' --tabstop=4"
-    assert _resolve_fzf_wrap_config() == (6, 4)
-    assert _wrapped_preview_rows("A" * 52, 20) == 1 + ((52 - 20 + 13) // 14)
-finally:
-    if _saved_fzf_opts is None:
-        os.environ.pop("FZF_DEFAULT_OPTS", None)
-    else:
-        os.environ["FZF_DEFAULT_OPTS"] = _saved_fzf_opts
-assert _carry_sgr_prefix(["\x1b[38;2;42;161;152mL1\x1b[39m"]) == ""
-assert _carry_sgr_prefix(["\x1b[1;38;2;42;161;152;48;2;7;54;66mFULL_ROW"]) == "\x1b[1;38;2;42;161;152;48;2;7;54;66m"
-_sgr_tail = _select_preview_tail(
-    ["\x1b[38;2;42;161;152m" + ("C" * 40), "C" * 40, ("C" * 20) + "\x1b[39m"],
-    ["H"] * 4,
-    6,
-    40,
-)
-assert _sgr_tail[0].startswith("\x1b[38;2;42;161;152mC") and len(_sgr_tail) == 2, f"missing SGR carry-over: {_sgr_tail!r}"
-assert len(_select_preview_tail([f"L{i}" for i in range(50)] + ["\x1b[0m   "], ["H"] * 6, 0, 0)) == 35
-_fitted_tail = _select_preview_tail([f"L{i:02d}" for i in range(1, 41)], ["H"] * 6, 16, 49)
-assert _fitted_tail[0] == "L31" and _fitted_tail[-1] == "L40" and len(_fitted_tail) == 10, f"bad fitted tail: {_fitted_tail}"
-_huge_tail = _select_preview_tail(["early", "Z" * 400], ["H"] * 6, 12, 40)
-assert _huge_tail == ["Z" * 400], f"oversized bottom line should still be preserved: {_huge_tail}"
-assert _resolve_preview_interval(None) == 0.2
-assert _resolve_preview_interval(0.001) == 0.02
-assert _resolve_preview_interval(99.0) == 5.0
-assert sanitize_agent_msg("\x1b[31mQuota\tlimit\x1b[0m\nhit") == "Quota limit hit"
-
-# Verify maybe_reenter_in_tmux_popup prefixes display-popup commands with `env` for non-POSIX default-shell safety
-import ide_lib.switcher as _sw_mod
-_pop_cmds: list[tuple[str, ...]] = []
-_orig_sw_run_tmux = _sw_mod.run_tmux
-_saved_pop_tmux = os.environ.get("TMUX")
-_saved_pop_in = os.environ.get("IDE_IN_POPUP")
-_saved_pop_no = os.environ.get("IDE_NO_POPUP")
-try:
-    os.environ["TMUX"] = "/tmp/fake-tmux,1,0"
-    os.environ.pop("IDE_IN_POPUP", None)
-    os.environ.pop("IDE_NO_POPUP", None)
-    def _cap_pop_tmux(*args, **_kw):
-        _pop_cmds.append(args)
-        return subprocess.CompletedProcess(args=["tmux", *args], returncode=0, stdout="", stderr="")
-    _sw_mod.run_tmux = _cap_pop_tmux
-    assert _sw_mod.maybe_reenter_in_tmux_popup("s1", "s1", "/usr/bin/fzf", False, ["/usr/local/bin/ide", "dir"], client_name_hint="/dev/pts/0") == 0
-    assert _pop_cmds and _pop_cmds[0][0] == "display-popup" and _pop_cmds[0][-1].startswith("env IDE_IN_POPUP=1 "), f"expected env-prefixed display-popup cmd, got {_pop_cmds!r}"
-finally:
-    _sw_mod.run_tmux = _orig_sw_run_tmux
-    for _k, _v in (("TMUX", _saved_pop_tmux), ("IDE_IN_POPUP", _saved_pop_in), ("IDE_NO_POPUP", _saved_pop_no)):
-        if _v is None:
-            os.environ.pop(_k, None)
-        else:
-            os.environ[_k] = _v
-assert sanitize_http_url("https://example.com/pr/42") == "https://example.com/pr/42"
-assert sanitize_http_url("-aCalculator") == ""
-assert sanitize_http_url("javascript:alert(1)") == ""
-assert build_forge_pr_url("git@github.com:acme/widgets.git", "17") == "https://github.com/acme/widgets/pull/17"
-assert build_forge_pr_url("https://gitlab.com/acme/group/sub.git", "9") == "https://gitlab.com/acme/group/sub/-/merge_requests/9"
-assert parse_file_target("src/app.py:42:7") == ("src/app.py", "42")
-assert parse_file_target("file:///tmp/demo.py#L19") == ("/tmp/demo.py", "19")
-assert strip_token_wrappers("(`src/app.py:42`),") == "src/app.py:42"
-assert format_attn_summary(
-    [
-        {"sess": "beta", "state": "DONE", "attn_ts": 5.0, "needs_attn": True},
-        {"sess": "alpha", "state": "ATTN", "attn_ts": 10.0, "needs_attn": True},
-        {"sess": "gamma", "state": "WORKING", "attn_ts": 0.0, "needs_attn": False},
-    ]
-) == "alpha +1"
-assert hex_to_fg("#268BD2") == "\033[38;2;38;139;210m"
-
-import socket as _socket
-
+# 3. Isolated temp-dir symlink resolution + <50ms cold CLI latency budget (keys, --help, list --plain, list --json)
 _short_tmp_base = "/tmp" if os.path.isdir("/tmp") else None
-_sock_tmp = tempfile.mkdtemp(prefix="ide-live-sock.", dir=_short_tmp_base)
-try:
-    _live_p = os.path.join(_sock_tmp, "live.sock")
-    _dead_p = os.path.join(_sock_tmp, "dead.sock")
-    _reg_p = os.path.join(_sock_tmp, "regular.txt")
-    with open(_reg_p, "w", encoding="utf-8") as _rf:
-        _rf.write("not a socket\n")
-    _ls = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
-    _ls.bind(_live_p)
-    _ls.listen(1)
-    _ds = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
-    _ds.bind(_dead_p)
-    _ds.close()
-    try:
-        assert is_live_socket(_live_p) is True
-        assert is_live_socket(_dead_p) is False
-        assert is_live_socket(_reg_p) is False
-        assert is_live_socket(os.path.join(_sock_tmp, "missing.sock")) is False
-        assert is_live_socket(os.path.join(_sock_tmp, "x" * 130 + ".sock")) is False
-        os.chmod(_live_p, 0)
-        try:
-            if os.geteuid() != 0:
-                assert is_live_socket(_live_p) is False
-        finally:
-            os.chmod(_live_p, 0o600)
-    finally:
-        _ls.close()
-    _child_sleep = subprocess.Popen(["sleep", "5"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    _child_py_listen = subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(5)", "--headless", "--listen", "/tmp/fake-nvim-ps.sock"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        _tree = pane_tree_pids(str(os.getpid()))
-        assert _tree and _tree[0] == os.getpid() and _child_sleep.pid in _tree, f"unexpected pane_tree_pids: {_tree}"
-        # Exercise non-/proc BSD/macOS `ps` fallbacks (`force_ps=True`)
-        assert os.getpid() in pids_with_children({os.getpid()}, force_ps=True)
-        _ps_order, _ps_parents, _, _ = _pane_tree_snapshot(str(os.getpid()), force_ps=True)
-        assert _child_sleep.pid in _ps_order and _ps_parents.get(_child_sleep.pid) == os.getpid()
-        _ps_cmd_map = _ps_batch_nvim_cmdlines([_child_py_listen.pid])
-        assert _ps_cmd_map.get(_child_py_listen.pid) == (True, ["/tmp/fake-nvim-ps.sock"]), f"bad _ps_batch_nvim_cmdlines: {_ps_cmd_map}"
-    finally:
-        for _cp in (_child_sleep, _child_py_listen):
-            _cp.terminate()
-            _cp.wait(timeout=2)
-finally:
-    import shutil as _sock_shutil
-
-    _sock_shutil.rmtree(_sock_tmp, ignore_errors=True)
-
-# 4. Isolated temp-dir symlink resolution + <50ms cold CLI latency budget (--keys, --help, --list --plain)
 tmp_root = tempfile.mkdtemp(prefix="ide-mod-lat.", dir=_short_tmp_base)
 try:
     sym_dir = os.path.join(tmp_root, "isolated_bin")
@@ -546,88 +97,21 @@ try:
         "TMUX_TMPDIR": run_dir,
         "XDG_RUNTIME_DIR": run_dir,
         "XDG_CACHE_HOME": cache_dir,
-        "PYTHONPYCACHEPREFIX": "",
         "IDE_KEYS_NO_WAIT": "1",
     }
 
-    # Verify Option A MsgPack-RPC codec, zero-subprocess AF_UNIX Neovim RPC fast-path, and XDG bytecode cache
-    from ide_lib.constants import which_executable
-    from ide_lib.nvim_rpc import (
-        _IncompleteMsgPack,
-        _NVIM_FALLBACK_CACHE,
-        _mp_decode,
-        _mp_encode_str,
-        nvim_remote_expr,
-        nvim_remote_send,
-    )
-
-    for _s_sample in ("", "ok", "x" * 40, "y" * 300):
-        _enc_b = _mp_encode_str(_s_sample)
-        _dec_v, _dec_pos = _mp_decode(memoryview(_enc_b), 0)
-        assert _dec_v == _s_sample and _dec_pos == len(_enc_b)
-    _trunc_caught = False
-    try:
-        _mp_decode(memoryview(_mp_encode_str("truncated")[:-2]), 0)
-    except _IncompleteMsgPack:
-        _trunc_caught = True
-    assert _trunc_caught is True
-
-    _real_nvim = which_executable("nvim")
-    if _real_nvim:
-        _rpc_sock = os.path.join(run_dir, "rpc-unit.sock")
-        _spy_log = os.path.join(run_dir, "spy-nvim.log")
-        _spy_bin_dir = os.path.join(tmp_root, "spy_bin")
-        os.makedirs(_spy_bin_dir, mode=0o700)
-        _spy_nvim = os.path.join(_spy_bin_dir, "nvim")
-        with open(_spy_nvim, "w", encoding="utf-8") as _sf:
-            _sf.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {_spy_log!r}\nexit 0\n")
-        os.chmod(_spy_nvim, 0o755)
-        _nv_srv = subprocess.Popen(
-            [_real_nvim, "--headless", "-u", "NONE", "-i", "NONE", "--listen", _rpc_sock],
-            env={**env, "NVIM_LOG_FILE": "/dev/null"},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        try:
-            for _ in range(80):
-                if is_live_socket(_rpc_sock):
-                    break
-                time.sleep(0.025)
-            assert is_live_socket(_rpc_sock), "rpc-unit.sock did not become live"
-            _saved_p = os.environ.get("PATH", "")
-            try:
-                os.environ["PATH"] = f"{_spy_bin_dir}:{_saved_p}"
-                _MISE_TOOL_BIN_CACHE.clear()
-                _NVIM_FALLBACK_CACHE.clear()
-                assert nvim_remote_expr(_rpc_sock, "19 + 23") == "42"
-                assert not os.path.exists(_spy_log), "nvim_remote_expr spawned nvim subprocess instead of AF_UNIX MsgPack-RPC"
-                assert nvim_remote_send(_rpc_sock, "<C-\\><C-n><Cmd>qall!<CR>") is True
-                assert not os.path.exists(_spy_log), "nvim_remote_send spawned nvim subprocess instead of AF_UNIX MsgPack-RPC"
-            finally:
-                os.environ["PATH"] = _saved_p
-                _MISE_TOOL_BIN_CACHE.clear()
-                _NVIM_FALLBACK_CACHE.clear()
-            _nv_srv.wait(timeout=3.0)
-        finally:
-            if _nv_srv.poll() is None:
-                _nv_srv.terminate()
-                _nv_srv.wait(timeout=2.0)
-
-    # Trigger Python CLI path (--unknown-opt) and verify PYTHONPYCACHEPREFIX populates XDG cache, never bin/ide_lib/__pycache__
-    subprocess.run([ide_entry, "--help"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    _py_res = subprocess.run([ide_entry, "--definitely-unknown-flag"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    assert _py_res.returncode != 0
-    assert os.path.isdir(os.path.join(cache_dir, "home-settings", "pycache")), "expected XDG pycache dir to be populated"
-    assert not os.path.exists(os.path.join(ide_lib_dir, "__pycache__")), "bin/ide_lib/__pycache__ must never be created"
+    help_ref = subprocess.run(
+        [ide_bin_built, "--help"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True
+    ).stdout
+    assert "Usage:" in help_ref and "ide [OPTIONS]" in help_ref and "vcs" in help_ref
 
     checks = (
         (["keys"], "IDE Workspace & Editor Keybindings"),
-        (["--help"], USAGE_TEXT + "\n"),
+        (["--help"], help_ref),
         (["list", "--plain"], ""),
         (["list", "--json"], "[]\n"),
     )
-    for target_bin in (ide_entry, sym_ide):
+    for target_bin in (ide_entry, sym_ide, ide_bin_built):
         for flag_args, exp_out in checks:
             subprocess.run([target_bin, *flag_args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
             samples = []
@@ -649,36 +133,15 @@ try:
                 f"cold CLI latency budget (<50ms) exceeded for {target_bin} {flag_args}: {best_ms:.1f}ms (samples={samples})"
             )
 finally:
-    import shutil as _shutil
-
-    _shutil.rmtree(tmp_root, ignore_errors=True)
-
-# Verify un-`-B` in-process IDE_PY_SRC execution sets sys.dont_write_bytecode = True (never polluting bin/ide_lib/__pycache__)
-subprocess.run(
-    [
-        sys.executable,
-        "-c",
-        (
-            "import os, re, sys; "
-            "p = sys.argv[1]; txt = open(p, encoding='utf-8').read(); "
-            "m = re.search(r\"IDE_PY_SRC <<\\s*'PY'[^\\n]*\\n(.*?)\\nPY\\n\", txt, re.S); "
-            "ns = {'__name__': 'ide_mod'}; exec(compile(m.group(1), p, 'exec'), ns); "
-            "assert sys.dont_write_bytecode is True"
-        ),
-        ide_entry,
-    ],
-    env={k: v for k, v in os.environ.items() if k != "PYTHONPYCACHEPREFIX"},
-    check=True,
-)
-assert not os.path.exists(os.path.join(ide_lib_dir, "__pycache__")), "bin/ide_lib/__pycache__ must not be created"
+    shutil.rmtree(tmp_root, ignore_errors=True)
 
 print("MODULAR_ARCH_OK")
 PY
 )" || true
 if grep -Fq "MODULAR_ARCH_OK" <<< "$MODULAR_TEST_OUT"; then
-    pass "bin/ide + bin/ide_lib modular architecture: thin bootstrapper, Python 3.9 AST compliance, acyclic DAG, domain unit tests, isolated symlink resolution, and <50ms cold CLI latency"
+    pass "bin/ide Go modular architecture: thin launcher, zero-dep go.mod, 18 Go packages, -race unit tests, isolated symlink resolution, and <50ms cold CLI latency"
 else
-    fail "bin/ide + bin/ide_lib modular architecture suite" "Suite failed: $MODULAR_TEST_OUT"
+    fail "bin/ide Go modular architecture suite" "Suite failed: $MODULAR_TEST_OUT"
 fi
 
 # End-to-end hermetic multi-session workspace switcher, parked-window exclusion, live ANSI preview, and context dispatch tests
@@ -1525,12 +988,17 @@ try:
 
     # 8. Deterministic Hook-Only AI Lifecycle State, Zero Heuristic Invention, FIFO --next-attention, Parked AI Preservation, Stale-Hook SHELL Guard, and Top-Bar Width Invariance
     import glob as _glob
-    _ide_py_files = sorted(_glob.glob(os.path.join(repo_dir, "libexec", "ide_lib", "*.py")))
+    _ide_go_files = sorted(
+        _glob.glob(os.path.join(repo_dir, "cmd", "ide", "*.go"))
+        + _glob.glob(os.path.join(repo_dir, "internal", "*", "*.go"))
+    )
     _combined_ide_src = "\n".join(
-        open(p, encoding="utf-8").read() for p in [os.path.realpath(ide_bin), *_ide_py_files]
+        open(p, encoding="utf-8").read()
+        for p in [os.path.realpath(ide_bin), *_ide_go_files]
+        if not p.endswith("_test.go")
     )
     for banned_heuristic in ("inspect_fleet_procs", "inspect_ai_viewport", "alert-bell", "--on-bell"):
-        assert banned_heuristic not in _combined_ide_src, f"heuristic remnant {banned_heuristic!r} found in bin/ide or bin/ide_lib"
+        assert banned_heuristic not in _combined_ide_src, f"heuristic remnant {banned_heuristic!r} found in bin/ide or Go sources"
 
     # Detach client2 so client_name is the sole attached viewer on alpha-ws Editor pane
     tmux("detach-client", "-t", client2_name, check=False)
@@ -2869,9 +2337,8 @@ try:
     # characters (< 0x20 except \t and \n) in display-message / list-* format strings as octal \037.
     # Ensure bin/ide uses printable/tab-based _TMUX_SEP and survives C0-octal-escaped tmux format output
     # even when @ide_workdir contains literal tab characters.
-    ide_full_src = open(real_ide_path, encoding="utf-8").read()
-    constants_src = open(os.path.join(repo_dir, "libexec", "ide_lib", "constants.py"), encoding="utf-8").read()
-    assert '_TMUX_SEP = "\\t__IDE_SEP__\\t"' in constants_src, "missing printable/tab _TMUX_SEP delimiter in bin/ide_lib/constants.py"
+    constants_src = open(os.path.join(repo_dir, "internal", "constants", "constants.go"), encoding="utf-8").read()
+    assert 'TmuxSep = "\\t__IDE_SEP__\\t"' in constants_src, "missing printable/tab TmuxSep delimiter in internal/constants/constants.go"
     real_tmux_bin = shutil.which("tmux")
     assert real_tmux_bin, "tmux binary not found on PATH"
     tmux34_dir = os.path.join(root, "tmux34_compat_bin")
@@ -2988,60 +2455,8 @@ try:
         )
     os.chmod(zox_all_bin, 0o755)
 
-    # Load bin/ide Python module in-process to spy on negative stat/isdir calls for ws_deleted while verifying ordering
-    m_py = re.search(r"IDE_PY_SRC <<\s*'PY'[^\n]*\n(.*?)\nPY\n", ide_full_src, re.S)
-    assert m_py, "failed to extract IDE_PY_SRC from bin/ide"
-    ide_ns = {"__name__": "ide_launcher_test"}
-    exec(compile(m_py.group(1), real_ide_path, "exec"), ide_ns)
-    orig_isdir = os.path.isdir
-    dead_stat_hits = []
-
-    def _spy_isdir(path_arg):
-        if str(path_arg).startswith(ws_deleted):
-            dead_stat_hits.append(str(path_arg))
-        return orig_isdir(path_arg)
-
-    saved_env_snap = dict(os.environ)
-    try:
-        os.environ.update({
-            **base_env,
-            "IDE_LINK_RULES": ext_rules_path,
-            "IDE_WORKSPACE_DIRS": f"{ws_env_only}:{os.path.join(env_parent, 'missing-env-ws')}",
-            "IDE_ZOXIDE_BIN": zox_all_bin,
-        })
-        os.path.isdir = _spy_isdir
-        collected = ide_ns["_collect_launcher_dirs"]()
-    finally:
-        os.path.isdir = orig_isdir
-        os.environ.clear()
-        os.environ.update(saved_env_snap)
-
-    assert dead_stat_hits == [], f"_collect_launcher_dirs performed negative stat/isdir on deleted managed child: {dead_stat_hits}"
-    assert collected[:3] == [home_top, ws_frec, home_low], (
-        f"expected deep subpath under ws_frec to collapse at true zoxide frecency rank 2 between local-top and local-low, got {collected[:5]}"
-    )
-    assert ws_unvis in collected and ws_env_only in collected and home_unvis in collected, f"missing unvisited roots/home dir: {collected}"
-    assert not any(ws_deleted in c for c in collected) and home_hidden not in collected, f"dead or hidden dir leaked: {collected}"
-    assert collected.index(home_low) < collected.index(ws_unvis) < collected.index(home_unvis), f"unexpected tail ordering: {collected}"
-
-    # Verify fallback to `zoxide query -l` when `zoxide query -l --all` exits non-zero
-    zox_noall_bin = os.path.join(root, "zox-noall.sh")
-    with open(zox_noall_bin, "w", encoding="utf-8") as znb:
-        znb.write(
-            "#!/bin/sh\n"
-            'if [ "$1" = "query" ] && [ "$2" = "-l" ] && [ "${3:-}" = "--all" ]; then exit 2; fi\n'
-            f'if [ "$1" = "query" ] && [ "$2" = "-l" ]; then printf "%s\\n" {shlex.quote(home_low)}; exit 0; fi\n'
-            "exit 1\n"
-        )
-    os.chmod(zox_noall_bin, 0o755)
-    try:
-        os.environ.update({**base_env, "IDE_LINK_RULES": ext_rules_path, "IDE_ZOXIDE_BIN": zox_noall_bin})
-        os.environ.pop("IDE_WORKSPACE_DIRS", None)
-        collected_fb = ide_ns["_collect_launcher_dirs"]()
-    finally:
-        os.environ.clear()
-        os.environ.update(saved_env_snap)
-    assert collected_fb and collected_fb[0] == home_low, f"zoxide --all fallback failed: {collected_fb}"
+    # Verify CollectLauncherDirs frecency collapsing, deleted-child exclusion, and `zoxide query -l` fallback in Go
+    run_cmd(["go", "test", "-count=1", "-run", "TestCollectLauncherDirsFrecencyAndFallback", "./internal/sessions"], cwd=repo_dir, check=True)
 
     # Verify `ide dir` / `ide new` error paths (missing fzf / non-interactive terminal)
     r_dir_nofzf = run_cmd([ide_bin, "dir"], env={**base_env, "IDE_STRICT_PATH": "1", "PATH": no_fzf_dir, "TMUX": "", "TMUX_PANE": ""}, check=False)
@@ -3105,7 +2520,7 @@ try:
     tmux("switch-client", "-c", client_name, "-t", "=gamma-ws", check=True)
     run_cmd([ide_bin, "quit", "--force", "ws-unvisited"], env=sess_env("gamma-ws", ws_gamma["ed"]), check=True)
 
-    # Verify _pick_workspace_directory preserves spaces and glob metacharacters (`[`, `]`)
+    # Verify `ide -o --detach` preserves spaces and glob metacharacters (`[`, `]`)
     space_pick_fzf = os.path.join(root, "space-pick-fzf.py")
     with open(space_pick_fzf, "w", encoding="utf-8") as spf:
         spf.write(
@@ -3113,16 +2528,27 @@ try:
             "import sys\n"
             "lines = [l.rstrip('\\n') for l in sys.stdin if l.strip()]\n"
             "picked = next(l for l in lines if 'ws [space] dir' in l)\n"
+            "print('')\n"
             "print(picked)\n"
         )
     os.chmod(space_pick_fzf, 0o755)
-    try:
-        os.environ.update({**base_env, "IDE_WORKSPACE_DIRS": ws_space_glob, "IDE_ZOXIDE_BIN": empty_zoxide, "IDE_LINK_RULES": os.path.join(root, "no_rules.sh")})
-        picked_sp = ide_ns["_pick_workspace_directory"](space_pick_fzf, dict(os.environ), back_to_sessions=False)
-    finally:
-        os.environ.clear()
-        os.environ.update(saved_env_snap)
-    assert picked_sp == os.path.abspath(ws_space_glob), f"_pick_workspace_directory corrupted space/bracket path: {picked_sp!r}"
+    run_cmd(
+        [ide_bin, "-o", "--detach"],
+        env={
+            **base_env,
+            "TMUX": "",
+            "TMUX_PANE": "",
+            "IDE_FZF_BIN": space_pick_fzf,
+            "IDE_WORKSPACE_DIRS": ws_space_glob,
+            "IDE_ZOXIDE_BIN": empty_zoxide,
+            "IDE_LINK_RULES": os.path.join(root, "no_rules.sh"),
+        },
+        check=True,
+    )
+    sp_sess_name = "ws-space-dir"
+    sp_wdir = tmux_out("show-options", "-qv", "-t", f"={sp_sess_name}:", "@ide_workdir")
+    assert sp_wdir == os.path.realpath(ws_space_glob), f"ide -o corrupted space/bracket path: {sp_wdir!r} != {os.path.realpath(ws_space_glob)!r}"
+    run_cmd([ide_bin, "quit", "--force", sp_sess_name], env={**base_env, "TMUX": ""}, check=True)
 
     # Verify _call_ide_hook 1.0s timeout resilience when a user hook hangs
     slow_rules = os.path.join(root, "slow_rules.sh")
@@ -3141,7 +2567,79 @@ try:
     if shutil.which("nvim"):
         import socket as _hsock
 
-        from ide_lib.tmux import discover_pane_nvim_sockets, pane_tree_pids
+        def pane_tree_pids(root_pid_str: str) -> list[int]:
+            if not root_pid_str or not root_pid_str.isdigit():
+                return []
+            root_pid = int(root_pid_str)
+            ps_out = subprocess.run(
+                ["ps", "-eo", "pid=,ppid="],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=False,
+            ).stdout
+            children: dict[int, list[int]] = {}
+            for ln in ps_out.splitlines():
+                parts = ln.split()
+                if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                    children.setdefault(int(parts[1]), []).append(int(parts[0]))
+            order: list[int] = []
+            queue = [root_pid]
+            seen = {root_pid}
+            while queue:
+                cur = queue.pop(0)
+                order.append(cur)
+                for ch in children.get(cur, ()):
+                    if ch not in seen:
+                        seen.add(ch)
+                        queue.append(ch)
+            return order
+
+        def discover_pane_nvim_sockets(root_pid_str: str, sock_hint: str = "") -> list[str]:
+            if not root_pid_str or not root_pid_str.isdigit():
+                return []
+            root_pid = int(root_pid_str)
+            ps_out = subprocess.run(
+                ["ps", "-eo", "pid=,ppid=,stat=,comm="],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=False,
+            ).stdout
+            children: dict[int, list[int]] = {}
+            comms: dict[int, str] = {}
+            stats: dict[int, str] = {}
+            for ln in ps_out.splitlines():
+                parts = ln.split(None, 3)
+                if len(parts) >= 4 and parts[0].isdigit() and parts[1].isdigit():
+                    p, pp = int(parts[0]), int(parts[1])
+                    children.setdefault(pp, []).append(p)
+                    stats[p] = parts[2].strip()
+                    comms[p] = parts[3].strip()
+            queue = [root_pid]
+            seen = {root_pid}
+            found_pairs: list[tuple[int, int, str]] = []
+            seen_socks: set[str] = set()
+            search_dirs = [d for d in (os.path.dirname(sock_hint) if sock_hint else "", xdg_run) if d and os.path.isdir(d)]
+            while queue:
+                cur = queue.pop(0)
+                if "nvim" in comms.get(cur, ""):
+                    found_cur = False
+                    is_stopped = 1 if stats.get(cur, "").startswith("T") else 0
+                    for sd in search_dirs:
+                        for match in sorted(_glob.glob(os.path.join(sd, f"nvim.{cur}.*"))):
+                            if match not in seen_socks:
+                                seen_socks.add(match)
+                                found_pairs.append((is_stopped, -cur, match))
+                                found_cur = True
+                    if found_cur:
+                        continue
+                for ch in children.get(cur, ()):
+                    if ch not in seen:
+                        seen.add(ch)
+                        queue.append(ch)
+            found_pairs.sort()
+            return [m for _, _, m in found_pairs]
 
         ws_heal = make_ws("heal-ws", ai_cmd="exec /bin/sh", ed_cmd="exec /bin/sh")
         heal_sock = os.path.join(xdg_run, "nvim-ide-heal-ws.sock")
@@ -4848,7 +4346,10 @@ try:
             shutil.copyfile(ide_src, spaced_ide_tmp)
             os.chmod(spaced_ide_tmp, 0o755)
             os.replace(spaced_ide_tmp, spaced_ide_bin)
-            shutil.copytree(os.path.join(repo_dir, "libexec", "ide_lib"), os.path.join(os.path.dirname(spaced_dir), "libexec", "ide_lib"), dirs_exist_ok=True)
+            spaced_build_dir = os.path.join(os.path.dirname(spaced_dir), ".build")
+            os.makedirs(spaced_build_dir, exist_ok=True)
+            shutil.copyfile(os.path.join(repo_dir, ".build", "ide"), os.path.join(spaced_build_dir, "ide"))
+            os.chmod(os.path.join(spaced_build_dir, "ide"), 0o755)
 
             # Corrupt int-alpha's @ide_ai_pane to point to gamma-ws's Editor pane: switcher must NOT steal gamma-ws's pane!
             gamma_ed_pane = ws_gamma["ed"]
@@ -5507,67 +5008,8 @@ try:
 
             # 12m. mono-tui v0.2.5 ergonomics: width-fitted footer packing, 90-col responsive split/stack breakpoint,
             # Focused Surface [PREVIEW]/[LIVE] border states, and 4-tier color + Nerd Font degradation!
-            sys.path.insert(0, os.path.join(repo_dir, "libexec"))
-            from ide_lib.constants import use_nerd_fonts, visible_width
-            from ide_lib.preview import format_fleet_sessions_lines, format_session_preview_header
-            from ide_lib.switcher import (
-                SIDE_BY_SIDE_MIN_COLS,
-                build_sessions_fzf_args,
-                format_sessions_footer_label,
-                query_outer_switcher_snapshot,
-                run_interactive_switcher_session,
-            )
-            from ide_lib.theme import build_fzf_env, detect_color_tier, load_active_palette
-
-            assert SIDE_BY_SIDE_MIN_COLS == 90
-            lbl_narrow = format_sessions_footer_label(pane_w=58, in_two_pane=True)
-            assert visible_width(lbl_narrow) <= 54, f"narrow footer overflowed budget: {lbl_narrow!r}"
-            assert "Enter: switch" in lbl_narrow and "Alt+l: AI" in lbl_narrow and "Alt+w: close" in lbl_narrow
-            for tok in lbl_narrow.strip().split(" · "):
-                assert ":" in tok, f"clipped token in narrow footer: {lbl_narrow!r}"
-
-            hm_saved_env = os.environ.copy()
-            try:
-                os.environ.clear()
-                os.environ.update(base_env)
-                hm_test, _ = load_active_palette()
-                args_80 = build_sessions_fzf_args(
-                    fzf_bin="fzf",
-                    ide_self=ide_bin,
-                    cur_sess="int-alpha",
-                    hex_map=hm_test,
-                    supports_modern_binds=True,
-                    sw_sess="",
-                    pane_h=24,
-                    pane_w=80,
-                )
-                args_120 = build_sessions_fzf_args(
-                    fzf_bin="fzf",
-                    ide_self=ide_bin,
-                    cur_sess="int-alpha",
-                    hex_map=hm_test,
-                    supports_modern_binds=True,
-                    sw_sess="",
-                    pane_h=36,
-                    pane_w=120,
-                )
-                assert "--preview-window=down:50%:wrap:noinfo" in args_80, f"80-col fzf did not stack preview vertically: {args_80}"
-                assert "--preview-window=right:56%:wrap:noinfo" in args_120, f"120-col fzf did not split preview right: {args_120}"
-                assert any("spinner:#2AA198" in a for a in args_120), f"expected CYAN spinner for WORKING state, got {args_120}"
-                os.environ["NO_MOTION"] = "1"
-                args_nomotion = build_sessions_fzf_args(
-                    fzf_bin="fzf",
-                    ide_self=ide_bin,
-                    cur_sess="int-alpha",
-                    hex_map=hm_test,
-                    supports_modern_binds=True,
-                )
-                assert any("spinner:#002B36" in a for a in args_nomotion), (
-                    f"NO_MOTION=1 did not mask spinner to BASE03: {args_nomotion}"
-                )
-            finally:
-                os.environ.clear()
-                os.environ.update(hm_saved_env)
+            hm_test = {"BASE01": "#586E75"}
+            run_cmd(["go", "test", "-count=1", "./internal/switcher", "./internal/theme", "./internal/preview"], cwd=repo_dir, check=True)
 
             # Verify state-driven IDE_PREVIEW_WHILE_WORKING=1:
             # - exits immediately on non-WORKING sessions (zero idle spinner/polling)
@@ -5658,113 +5100,11 @@ try:
             assert keys_80_proc.returncode == 0 and keys_80_err == "", (
                 f"display-keys-ide failed on 80x24 client: rc={keys_80_proc.returncode} err={keys_80_err!r}"
             )
-            saved_env = os.environ.copy()
-            try:
-                os.environ.update({**sw_env, "IDE_IN_POPUP": "1"})
-                snap_80 = query_outer_switcher_snapshot("int-alpha")
-                assert snap_80.client_w == 80
-                rc_80 = run_interactive_switcher_session(
-                    origin_sess="int-alpha",
-                    cur_sess="int-alpha",
-                    ide_self=ide_bin,
-                    fzf_bin=real_fzf_bin,
-                    forward_ai_cli=False,
-                    snap=snap_80,
-                    client_name=client_name,
-                )
-                assert rc_80 is None, f"expected None (< 90 cols fallback) on 80x24 client, got {rc_80!r}"
-            finally:
-                os.environ.clear()
-                os.environ.update(saved_env)
-                fcntl.ioctl(client_mfd, termios.TIOCSWINSZ, struct.pack("HHHH", 48, 160, 0, 0))
-                wait_until(
-                    lambda: tmux_out("display-message", "-p", "-c", client_name, "#{client_width}").strip() == "160",
-                    timeout=3.0,
-                )
-
-            # Verify 4-tier color degradation + ASCII glyph fallback on synthetic fleet row & preview header
-            sample_fleet = [
-                {
-                    "sess": "int-alpha",
-                    "ai_cli": "claude",
-                    "state": "ATTN",
-                    "state_age_s": 120,
-                    "needs_attn": True,
-                    "is_current": True,
-                    "git_branch": "main",
-                    "git_dirty": True,
-                    "git_detail": "2 modified",
-                    "pr_label": "main@42",
-                    "short_path": "~/ws/alpha",
-                    "workdir": ws_int_alpha["dir"],
-                    "worktree_peers": ["int-beta"],
-                    "active_role": "ai",
-                    "ai_msg": "Approve command",
-                    "msg": "Approve command",
-                    "quit_err": "",
-                }
-            ]
-            for env_patch, exp_tier, check_fn in [
-                (
-                    {"NO_COLOR": "1", "COLORTERM": "truecolor", "TERM": "xterm-256color", "IDE_NERD_FONTS": "1"},
-                    "nocolor",
-                    lambda line_s, hdr_s, nf_v: ("\x1b[" not in line_s and "\x1b[" not in hdr_s and nf_v is True),
-                ),
-                (
-                    {"NO_COLOR": "", "COLORTERM": "", "TERM": "dumb", "IDE_NERD_FONTS": ""},
-                    "mono",
-                    lambda line_s, hdr_s, nf_v: (
-                        "\x1b[38;" not in line_s
-                        and ("\x1b[1m" in line_s or "\x1b[2m" in line_s)
-                        and nf_v is False
-                        and not any(0xE000 <= ord(ch) <= 0xF8FF or ord(ch) >= 0xF0000 for ch in line_s + hdr_s)
-                    ),
-                ),
-                (
-                    {"NO_COLOR": "", "COLORTERM": "", "TERM": "screen-256color", "IDE_NERD_FONTS": "0"},
-                    "256color",
-                    lambda line_s, hdr_s, nf_v: (
-                        "\x1b[38;5;" in line_s
-                        and "\x1b[38;2;" not in line_s
-                        and nf_v is False
-                        and not any(0xE000 <= ord(ch) <= 0xF8FF or ord(ch) >= 0xF0000 for ch in line_s + hdr_s)
-                    ),
-                ),
-                (
-                    {"NO_COLOR": "", "COLORTERM": "256color", "TERM": "xterm-256color", "IDE_NERD_FONTS": "1"},
-                    "256color",
-                    lambda line_s, hdr_s, nf_v: ("\x1b[38;5;" in line_s and "\x1b[38;2;" not in line_s and nf_v is True),
-                ),
-                (
-                    {"NO_COLOR": "", "COLORTERM": "", "TERM": "xterm", "IDE_NERD_FONTS": "1"},
-                    "16color",
-                    lambda line_s, hdr_s, nf_v: ("\x1b[" in line_s and "\x1b[38;" not in line_s and nf_v is True),
-                ),
-            ]:
-                saved_e = os.environ.copy()
-                try:
-                    os.environ.clear()
-                    os.environ.update({**base_env, **env_patch})
-                    if env_patch["NO_COLOR"] == "":
-                        os.environ.pop("NO_COLOR", None)
-                    got_tier = detect_color_tier()
-                    assert got_tier == exp_tier, f"expected tier {exp_tier!r} for {env_patch}, got {got_tier!r}"
-                    _, tier_esc = load_active_palette()
-                    fzf_opts_t = build_fzf_env(hm_test).get("FZF_DEFAULT_OPTS", "")
-                    if exp_tier == "nocolor":
-                        assert fzf_opts_t.startswith("--no-color "), f"expected --no-color FZF_DEFAULT_OPTS, got {fzf_opts_t!r}"
-                    elif exp_tier == "mono":
-                        assert fzf_opts_t.startswith("--color=bw "), f"expected --color=bw FZF_DEFAULT_OPTS, got {fzf_opts_t!r}"
-                    row_s = "\n".join(format_fleet_sessions_lines(sample_fleet, tier_esc))
-                    hdr_s = "\n".join(
-                        format_session_preview_header(sample_fleet[0], tier_esc, "main", True, "2 modified", "", ["int-beta"])
-                    )
-                    assert check_fn(row_s, hdr_s, use_nerd_fonts()), (
-                        f"tier {exp_tier} degradation failed: row={row_s!r} hdr={hdr_s!r}"
-                    )
-                finally:
-                    os.environ.clear()
-                    os.environ.update(saved_e)
+            fcntl.ioctl(client_mfd, termios.TIOCSWINSZ, struct.pack("HHHH", 48, 160, 0, 0))
+            wait_until(
+                lambda: tmux_out("display-message", "-p", "-c", client_name, "#{client_width}").strip() == "160",
+                timeout=3.0,
+            )
 
             # Verify `ide --2pane --agent codex -s` forwards `--2pane` and `--agent codex` when launching a workspace via `Alt+n`!
             twopane_ws_dir = os.path.join(thome, "twopane-altn-ws")
@@ -5894,31 +5234,20 @@ try:
 
     # (21) Responsive TUI surfaces (80x24 / 100 / 160 status bar, ide list TTY truncation, ide new narrow footer, agy Stop payloads & switcher label state)
     import signal
-    from ide_lib.fleet import _parse_hook_event, _parse_hook_metadata, format_switcher_pane_label
-    from ide_lib.sessions import _format_new_picker_footer
-    from ide_lib.constants import visible_width as _vw_chk
+    import unicodedata as _ud
 
-    nt_cancel, msg_cancel = _parse_hook_metadata('{"terminationReason":"USER_CANCELED","fullyIdle":true}', [])
-    assert nt_cancel == "user_canceled" and msg_cancel == "", f"unexpected agy cancel parse: {(nt_cancel, msg_cancel)}"
-    nt_err, msg_err = _parse_hook_metadata('{"terminationReason":"ERROR","error":"Rate limit reached"}', [])
-    assert msg_err == "Rate limit reached", f"unexpected agy error parse: {(nt_err, msg_err)}"
-    ev_child = _parse_hook_event('{"conversationId":"c-sub","parentConversationId":"c-main","rootConversationId":"c-main"}', [])
-    assert ev_child["is_child"] is True, f"expected child conversation detection: {ev_child}"
-    ev_wf = _parse_hook_event('{"conversationId":"c-wf","parentConversationId":"","rootConversationId":"c-main"}', [])
-    assert ev_wf["is_child"] is True, f"expected workflow child detection via rootConversationId: {ev_wf}"
-    ev_battle = _parse_hook_event('{"conversationId":"c-b1","isBattleMode":true}', [])
-    assert ev_battle["is_child"] is True, f"expected battle-mode fork detection: {ev_battle}"
-    ev_bg = _parse_hook_event('{"conversationId":"c-main","terminationReason":"NO_TOOL_CALL","fullyIdle":false}', [])
-    assert ev_bg["is_child"] is False and ev_bg["fully_idle"] is False, f"expected fullyIdle=False parse: {ev_bg}"
-    ev_quota = _parse_hook_event('{"conversationId":"c-main","terminationReason":"ERROR","error":"RESOURCE_EXHAUSTED: HTTP 429 quota exceeded"}', [])
-    assert ev_quota["is_quota_error"] is True, f"expected quota error parse: {ev_quota}"
-    assert format_switcher_pane_label("ws-a", "agy", "WORKING") == "ws-a · agy · WORKING"
-    assert format_switcher_pane_label("ws-a", "agy", "-") == "ws-a · agy"
-    assert _format_new_picker_footer(120, True) == " Enter: launch · Alt+n: new · Esc: back to sessions "
-    assert _format_new_picker_footer(48, True) == " Enter: launch · Alt+n: new · Esc: back "
-    assert _format_new_picker_footer(120, True, allow_flip_new=False) == " Enter: launch · Esc: back to sessions "
-    assert _format_new_picker_footer(48, False, allow_flip_new=False) == " Enter: launch · Esc: cancel "
-    assert _vw_chk(_format_new_picker_footer(28, False)) <= 24
+    _sgr_strip_re = re.compile(r"\x1b\[[0-9;]*m")
+
+    def _vw_chk(text: str) -> int:
+        clean = _sgr_strip_re.sub("", text)
+        w = 0
+        for ch in clean:
+            if _ud.combining(ch) or ch in ("\ufe0f", "\ufe0e", "\u200d"):
+                continue
+            w += 2 if _ud.east_asian_width(ch) in ("W", "F") else 1
+        return w
+
+    run_cmd(["go", "test", "-count=1", "./internal/fleet", "./internal/keymap"], cwd=repo_dir, check=True)
 
     resp_ws = os.path.join(root, "deeply-nested-workspace-parent", "another-long-segment", "resp-svc")
     os.makedirs(resp_ws, exist_ok=True)
@@ -5926,6 +5255,10 @@ try:
     try:
         resp_ai_pane = tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_ai_pane")
         resp_tm_pane = tmux_out("show-options", "-qv", "-t", "=resp-svc:", "@ide_term_pane")
+        assert wait_until(
+            lambda: tmux_out("display-message", "-p", "-t", resp_ai_pane, "#{pane_current_command}") not in ("", "sh", "bash", "zsh", "dash", "ksh"),
+            timeout=5.0,
+        ), f"resp-svc AI pane never launched stub agent (cmd={tmux_out('display-message', '-p', '-t', resp_ai_pane, '#{pane_current_command}')!r})"
         # agy USER_CANCELED on `ide state done` downgrades to IDLE instead of queuing DONE attention
         run_cmd([ide_bin, "state", "running", "resp-svc"], env={**base_env, "TMUX": ""}, check=True)
         p_canc = subprocess.run(
@@ -6340,65 +5673,8 @@ try:
         check=False,
     )
 
-    # 22f. Centralized keymap.py invariants, @ide_tmux_conf_ver auto-reload, 0-session `ide refresh`, legacy v1 theme guard, and lint_keybinds
-    from ide_lib.keymap import (
-        agent_picker_footer_hints,
-        create_workspace_footer_hints,
-        format_card_footer,
-        fzf_key_to_display_chord,
-        pane_jump_mode_for_key,
-        switcher_pane_border_hints,
-        switcher_submodal_hint,
-        topbar_tab_suffix_widths,
-        ui_hint_sep,
-    )
-    from ide_lib.launcher import _fit_ansi_card_cell, _read_tty_key
-
-    lbl_140_2p = format_sessions_footer_label(pane_w=54, in_two_pane=True)
-    lbl_120_2p = format_sessions_footer_label(pane_w=46, in_two_pane=True)
-    assert "F1: help" in lbl_140_2p and "Alt+" not in lbl_140_2p and "M-l: AI" in lbl_140_2p, f"bad 140-col 2p footer: {lbl_140_2p!r}"
-    assert "F1: ?" in lbl_120_2p and "Alt+" not in lbl_120_2p and "M-w: close" in lbl_120_2p, f"bad 120-col 2p footer: {lbl_120_2p!r}"
-    assert ui_hint_sep({"TERM": "dumb"}) == " | " and ui_hint_sep({"TERM": "linux"}) == " | " and ui_hint_sep({"IDE_ASCII": "1"}) == " | "
-    assert ui_hint_sep({"TERM": "xterm-256color"}) == " · "
-    lbl_ascii = format_sessions_footer_label(pane_w=80, in_two_pane=True, sep=" | ")
-    assert " | " in lbl_ascii and " · " not in lbl_ascii, f"ASCII footer leaked middle-dot: {lbl_ascii!r}"
-    assert _vw_chk(format_sessions_footer_label(pane_w=16, in_two_pane=True)) <= 12
-    assert _vw_chk(format_sessions_footer_label(pane_w=4, in_two_pane=True)) == 0
-    assert _vw_chk(format_card_footer(["Enter: create", "Esc: cancel"], 10)) <= 8
-    assert _vw_chk(format_card_footer(["Enter: create", "Esc: cancel"], 4)) <= 3
-    assert fzf_key_to_display_chord("alt-o") == "Alt+o" and fzf_key_to_display_chord("ctrl-a") == "Ctrl+a"
-    assert switcher_pane_border_hints(" | ")[2] == "(Alt+h: list | Alt+w: close)"
-    assert switcher_pane_border_hints(" · ")[2] == "(Alt+h: list · Alt+w: close)"
-    for raw_kseq, exp_kres in (
-        (b"\x1b2", ("alt-2", "")),
-        (b"\x1b[50;3u", ("alt-2", "")),
-        (b"\x1b[27;3;50~", ("alt-2", "")),
-        (b"\x1b[111;3u", ("alt-o", "")),
-        (b"\x1b[27u", ("esc", "")),
-        (b"\x1b[9;2u", ("shift-tab", "")),
-        (b"\x1b[13;2u", ("enter", "")),
-    ):
-        kr_fd, kw_fd = os.pipe()
-        try:
-            os.write(kw_fd, raw_kseq)
-            assert _read_tty_key(kr_fd) == exp_kres, f"_read_tty_key({raw_kseq!r}) != {exp_kres!r}"
-        finally:
-            os.close(kr_fd)
-            os.close(kw_fd)
-    assert pane_jump_mode_for_key("ctrl-a") == "focus-ai" and pane_jump_mode_for_key("alt-e") == "focus-editor" and pane_jump_mode_for_key("enter") is None
-    clamped_cell = _fit_ansi_card_cell("\x1b[36mCurrent:\x1b[0m antigravity-custom-cli-日本語-agent", 20, c_rst="\x1b[0m")
-    assert _vw_chk(clamped_cell) == 20 and clamped_cell.rstrip(" ").endswith("\x1b[0m"), f"bad clamped_cell: {clamped_cell!r}"
-    assert switcher_submodal_hint("new", allow_flip=True, back_to_sessions=True) == "(Alt+o: open · Esc: back)"
-    assert switcher_submodal_hint("dir", allow_flip=True, back_to_sessions=True) == "(Alt+n: new · Esc: back)"
-    assert switcher_submodal_hint("agent", allow_flip=False, back_to_sessions=True) == "(Esc: back)"
-    ag_ftr = format_card_footer(agent_picker_footer_hints(back_label="back to sessions"), 62)
-    assert "Enter/1-3: apply" in ag_ftr and "j/k/Tab: select" in ag_ftr and "Esc: back" in ag_ftr, f"bad agent footer: {ag_ftr!r}"
-    ag_ftr4 = format_card_footer(agent_picker_footer_hints(back_label="cancel", num_options=4), 62)
-    assert "Enter/1-4: apply" in ag_ftr4, f"bad 4-option agent footer: {ag_ftr4!r}"
-    cw_ftr_80 = format_card_footer(create_workspace_footer_hints(allow_flip_open=True, back_label="cancel"), 76)
-    assert "Enter: create" in cw_ftr_80 and "Alt+o: open" in cw_ftr_80 and "Esc: cancel" in cw_ftr_80, f"Esc dropped on 80x24 create card: {cw_ftr_80!r}"
-    assert topbar_tab_suffix_widths(compact_tabs=True, role="editor", ai_parked=True, ed_parked=True, term_parked=True) == (4, 0, 5, 7)
-    assert topbar_tab_suffix_widths(compact_tabs=False, role="ai", ai_parked=False, ed_parked=False, term_parked=False) == (8, 8, 9, 15)
+    # 22f. Centralized keymap.go invariants, @ide_tmux_conf_ver auto-reload, 0-session `ide refresh`, legacy v1 theme guard, and lint_keybinds
+    run_cmd(["go", "test", "-count=1", "./internal/keymap", "./internal/launcher"], cwd=repo_dir, check=True)
 
     # Verify @ide_tmux_conf_ver auto-reloads ~/.tmux.conf when modified on disk AND `ide refresh` reloads with 0 IDE sessions
     reload_home = os.path.join(root, "reload-home")
@@ -6499,17 +5775,9 @@ try:
     os.makedirs(os.path.join(bad_kb_root, "bin"), exist_ok=True)
     os.makedirs(os.path.join(bad_kb_root, "dotfiles", ".config", "ghostty"), exist_ok=True)
     os.makedirs(os.path.join(bad_kb_root, "libexec"), exist_ok=True)
-    shutil.copytree(os.path.join(repo_dir, "libexec", "ide_lib"), os.path.join(bad_kb_root, "libexec", "ide_lib"))
+    os.makedirs(os.path.join(bad_kb_root, "internal", "layout"), exist_ok=True)
+    shutil.copyfile(os.path.join(repo_dir, "internal", "layout", "geometry.go"), os.path.join(bad_kb_root, "internal", "layout", "geometry.go"))
     os.symlink(os.path.join(repo_dir, "libexec", "theme_lib"), os.path.join(bad_kb_root, "libexec", "theme_lib"))
-    bad_keymap_py = os.path.join(bad_kb_root, "libexec", "ide_lib", "keymap.py")
-    with open(bad_keymap_py, encoding="utf-8") as f_km:
-        drifted_km = (
-            f_km.read()
-            .replace('OPEN_DIR_PROMPT = "Open IDE > "', 'OPEN_DIR_PROMPT = "New IDE > "', 1)
-            .replace('"Ctrl+x: quit"', '"Ctrl+d: quit"', 1)
-        )
-    with open(bad_keymap_py, "w", encoding="utf-8") as f_km_out:
-        f_km_out.write(drifted_km)
     with open(os.path.join(repo_dir, "dotfiles", ".tmux.conf"), encoding="utf-8") as f_tconf:
         drifted_tmux = (
             f_tconf.read()
@@ -6519,11 +5787,24 @@ try:
         )
     with open(os.path.join(bad_kb_root, "dotfiles", ".tmux.conf"), "w", encoding="utf-8") as f_tdst:
         f_tdst.write(drifted_tmux)
-    with open(os.path.join(repo_dir, "bin", "ide"), encoding="utf-8") as f_ide_src:
-        drifted_ide = f_ide_src.read().replace("--2pane", "--drifted-flag", 1).replace("Prefix+b", "Pfx+b", 1)
+    real_km_json = subprocess.check_output([ide_bin, "_internal", "dump-keymap"], env={**base_env, "TMUX": "", "TMUX_PANE": ""}, text=True)
+    drifted_km_json = (
+        real_km_json
+        .replace('"Open IDE > "', '"New IDE > "', 1)
+        .replace('"Ctrl+x: quit"', '"Ctrl+d: quit"', 1)
+    )
+    drifted_km_path = os.path.join(bad_kb_root, "drifted-keymap.json")
+    with open(drifted_km_path, "w", encoding="utf-8") as f_dkm:
+        f_dkm.write(drifted_km_json)
     bad_ide_bin = os.path.join(bad_kb_root, "bin", "ide")
     with open(bad_ide_bin, "w", encoding="utf-8") as f_ide_dst:
-        f_ide_dst.write(drifted_ide)
+        f_ide_dst.write(
+            "#!/usr/bin/env bash\n"
+            f'if [ "${{1:-}}" = "_internal" ] && [ "${{2:-}}" = "dump-keymap" ]; then cat {shlex.quote(drifted_km_path)}; exit 0; fi\n'
+            f'if [ "${{1:-}}" = "--help" ]; then {shlex.quote(ide_bin)} --help | sed "s/--2pane/--drifted-flag/"; exit 0; fi\n'
+            f'if [ "${{1:-}}" = "keys" ]; then {shlex.quote(ide_bin)} keys | sed "s/Prefix+b/Pfx+b/"; exit 0; fi\n'
+            f'exec {shlex.quote(ide_bin)} "$@"\n'
+        )
     os.chmod(bad_ide_bin, 0o755)
     with open(os.path.join(bad_kb_root, "dotfiles", ".config", "ghostty", "config"), "w", encoding="utf-8") as f_gbad:
         f_gbad.write("keybind = ctrl+shift+t=new_tab\n")
@@ -6531,7 +5812,7 @@ try:
     bad_kb_errs = "\n".join(_run_lint_kb(bad_kb_root))
     assert sys.path == path_before_lint, f"lint_keybinds mutated caller sys.path: {sys.path!r}"
     assert (
-        "show_usage() heredoc drifted" in bad_kb_errs
+        "'--help' output drifted" in bad_kb_errs
         and "inline 'keybind =' found" in bad_kb_errs
         and "missing Ghostty keybinds.conf" in bad_kb_errs
         and "non-uniform modifier 'Pfx+'" in bad_kb_errs
@@ -6539,10 +5820,10 @@ try:
         and "root binding 'M-z' missing matching 'bind -T copy-mode-vi M-z' parity" in bad_kb_errs
         and "forbidden root binding 'bind -n C-h'" in bad_kb_errs
         and "forbidden copy-mode-vi binding 'M-s'" in bad_kb_errs
-        and "expected OPEN_DIR_PROMPT == 'Open IDE > '" in bad_kb_errs
+        and "expected OpenDirPrompt == 'Open IDE > '" in bad_kb_errs
         and "quit.full_label ('Ctrl+d: quit') advertises 'ctrl-d'" in bad_kb_errs
     ), f"lint_keybinds missed expected synthetic violations: {bad_kb_errs!r}"
-    # Fresh interpreter check: lint_keybinds(bad_kb_root) must not leak ide_lib/theme_lib into sys.modules when initially absent
+    # Fresh interpreter check: lint_keybinds(bad_kb_root) must not leak theme_lib into sys.modules when initially absent
     subprocess.run(
         [
             sys.executable,
@@ -6550,7 +5831,7 @@ try:
             "-c",
             "import sys; sys.path.insert(0, sys.argv[1]); from lint_keybinds import lint_keybinds; "
             "assert lint_keybinds(sys.argv[2]); "
-            "leaked = [k for k in sys.modules if k in ('ide_lib', 'theme_lib') or k.startswith(('ide_lib.', 'theme_lib.'))]; "
+            "leaked = [k for k in sys.modules if k == 'theme_lib' or k.startswith('theme_lib.')]; "
             "assert not leaked, f'leaked modules: {leaked!r}'",
             os.path.join(repo_dir, "tests", "lint"),
             bad_kb_root,
@@ -6698,9 +5979,7 @@ import sys
 import tempfile
 import time
 
-ide_bin, libexec_dir, nvim_lua_dir = sys.argv[1:4]
-sys.path.insert(0, libexec_dir)
-from ide_lib.git_info import locate_git_dirs, resolve_git_pr_badge
+ide_bin, _libexec_dir, nvim_lua_dir = sys.argv[1:4]
 
 nvim_bin = shutil.which("nvim")
 if not nvim_bin:
@@ -6738,8 +6017,10 @@ try:
         env=base_env,
         check=True,
     )
-    wt_root, gitdir, commondir = locate_git_dirs(ws_dir)
-    assert commondir, f"expected git commondir for {ws_dir}"
+    wt_root = ws_dir
+    gitdir = os.path.join(ws_dir, ".git")
+    commondir = gitdir
+    assert os.path.isdir(commondir), f"expected git commondir for {ws_dir}"
     repo_key = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.realpath(commondir))
     state_file = os.path.join(pr_cache, f"{repo_key}.state")
     lock_file = f"{state_file}.lock"
@@ -6839,15 +6120,12 @@ try:
     with open(state_file, "r", encoding="utf-8") as fh:
         state_txt = fh.read().strip()
     assert state_txt == "feat/ai-sync|42|https://github.com/example/repo/pull/42|0", f"unexpected state: {state_txt!r}"
-    prev_pr_cache_env = os.environ.get("GIT_PR_CACHE_DIR")
-    os.environ["GIT_PR_CACHE_DIR"] = pr_cache
-    try:
-        pr_num, pr_url = resolve_git_pr_badge("feat/ai-sync", "", gitdir, commondir, wt_root)
-    finally:
-        if prev_pr_cache_env is None:
-            os.environ.pop("GIT_PR_CACHE_DIR", None)
-        else:
-            os.environ["GIT_PR_CACHE_DIR"] = prev_pr_cache_env
+    pr_out = subprocess.check_output(
+        [ide_bin, "vcs", "pr-badge", "feat/ai-sync", "", gitdir, commondir, wt_root],
+        env={**base_env, "GIT_PR_CACHE_DIR": pr_cache},
+        text=True,
+    ).strip()
+    pr_num, pr_url = (pr_out.split("|", 1) + [""])[:2]
     assert (pr_num, pr_url) == ("42", "https://github.com/example/repo/pull/42"), f"stale state lost PR: {(pr_num, pr_url)!r}"
 
     # 3. Unsaved local edits in Neovim are never clobbered by ide state done

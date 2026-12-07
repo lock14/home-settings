@@ -152,12 +152,12 @@ test_functions() {
             (cd "$SCRIPT_DIR" && exec nvim --clean --headless --listen "$bg_nvim_sock" </dev/null >/dev/null 2>&1) &
             local bg_nvim_pid=$!
             wait_for_nvim_socket "$bg_nvim_sock" 30 || true
-            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s bg_sess -c "$SCRIPT_DIR" "sleep 30"
+            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s bg_sess -c "$SCRIPT_DIR" "sleep 120"
             local bg_pane
             bg_pane="$(TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux list-panes -t '=bg_sess:' -F '#{pane_id}' | head -n 1)"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=bg_sess:' @ide_socket "$bg_nvim_sock"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=bg_sess:' @ide_initial_root "$SCRIPT_DIR/setup/modules"
-            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux new-session -d -s fg_sess -c "/tmp" "sleep 30"
+            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux new-session -d -s fg_sess -c "/tmp" "sleep 120"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=fg_sess:' @ide_socket "$multisess_dir/wrong-fg.sock"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=fg_sess:' @ide_initial_root "/tmp"
             local tmux_env
@@ -1352,9 +1352,9 @@ EOF
 printf '%s\n' "\$*" >> "$v_ed_log"
 EOF
             chmod +x "$v_test_dir/bin/nvim"
-            TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s v_ed_zsh -c "$v_test_dir/repo" "sleep 30"
+            TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s v_ed_zsh -c "$v_test_dir/repo" "sleep 120"
             local v_ed_p="$(TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux display-message -p -t '=v_ed_zsh:' '#{pane_id}')"
-            local v_tm_p="$(TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux split-window -v -P -F '#{pane_id}' -t '=v_ed_zsh:' -c "$v_test_dir/repo" "sleep 30")"
+            local v_tm_p="$(TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux split-window -v -P -F '#{pane_id}' -t '=v_ed_zsh:' -c "$v_test_dir/repo" "sleep 120")"
             TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux set-option -p -t "$v_ed_p" @ide_role "editor"
             TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux set-option -p -t "$v_tm_p" @ide_role "term"
             TMUX_TMPDIR="$v_tmux_dir" XDG_RUNTIME_DIR="$v_tmux_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=v_ed_zsh:' @ide_editor_pane "$v_ed_p"

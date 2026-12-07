@@ -1,5 +1,9 @@
 .DEFAULT_GOAL := help
-.PHONY: install system uninstall sync-themes lint test test-system-setup test-dotfiles test-bin test-theme test-ide-fleet test-env test-zsh test-completions test-vim test-fonts check help
+.PHONY: build install system uninstall sync-themes format format-check tidy-check lint test bench test-go test-py test-system-setup test-dotfiles test-bin test-theme test-ide-fleet test-env test-zsh test-completions test-vim test-fonts check clean help
+
+## build: Compile native Go CLI binaries into .build/ (zero external dependencies).
+build:
+	@mkdir -p .build && env -u GOROOT go build -trimpath -o .build/ide ./cmd/ide
 
 ## install: Install dotfiles, bin utilities, fonts, plugins, and user tools (user-space, no sudo).
 install:
@@ -17,19 +21,52 @@ uninstall:
 sync-themes:
 	@./bin/theme --sync-assets
 
-## lint: Run syntax validation, ShellCheck, Python AST, and documentation hygiene checks.
+## format: Format all Go source files under cmd/ and internal/ with gofmt -s.
+format:
+	@gofmt -s -w cmd internal
+
+## format-check: Verify Go source files under cmd/ and internal/ are formatted cleanly.
+format-check:
+	@unformatted="$$(gofmt -s -l cmd internal)"; \
+	if [ -n "$$unformatted" ]; then \
+		echo "The following Go files are not formatted with 'gofmt -s':"; \
+		printf '%s\n' "$$unformatted"; \
+		echo "Run 'make format' locally."; \
+		exit 1; \
+	fi
+
+## tidy-check: Verify go.mod is valid, zero-dependency, and clean with zero diff.
+tidy-check:
+	@env -u GOROOT go mod verify
+	@env -u GOROOT go mod tidy
+	@git diff --exit-code -- go.mod
+	@if [ -f go.sum ]; then echo "Error: unexpected go.sum (repo must remain zero third-party Go deps)" >&2; exit 1; fi
+
+## lint: Run syntax validation, ShellCheck, Python AST/pyright, gofmt/go vet/revive, and documentation hygiene checks.
 lint:
 	@./tests/lint.sh
 
-## test: Run unit and integration test suites in parallel.
+## test: Run all 12 unit and integration test suites in parallel.
 test:
 	@./tests/run.sh
 
-test-system-setup test-dotfiles test-bin test-theme test-ide-fleet test-env test-zsh test-completions test-vim test-fonts:
+## bench: Run Go performance benchmarks with allocation tracking.
+bench:
+	@env -u GOROOT go test -run='^$$' -bench=. -benchmem ./...
+
+test-go test-py test-system-setup test-dotfiles test-bin test-theme test-ide-fleet test-env test-zsh test-completions test-vim test-fonts:
 	@./tests/run.sh $(@:test-%=%)
 
-## check: Run both lint and test suites.
-check: lint test
+## check: Run formatting, module hygiene, static analysis, path hygiene audit, and all 12 test suites.
+check: format-check tidy-check lint test
+	@if grep -rnE '(/home/|/Users/)[a-zA-Z0-9_-]+' cmd/ internal/ libexec/ setup/ bin/ | grep -v '/home/user'; then \
+		echo "Error: Hardcoded personal home path detected above." >&2; \
+		exit 1; \
+	fi
+
+## clean: Remove local build artifacts.
+clean:
+	@rm -rf .build
 
 ## help: Show available make targets.
 help:

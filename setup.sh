@@ -33,7 +33,13 @@ if [ ! -d "$SCRIPT_DIR/dotfiles" ] || [ ! -f "$SCRIPT_DIR/.mise.toml" ]; then
         git clone "$REPO_URL" "$TARGET_DIR"
     else
         echo "  Updating repository at $TARGET_DIR..."
-        git -C "$TARGET_DIR" pull --rebase origin main || true
+        if [ -n "$(git -C "$TARGET_DIR" status --porcelain 2>/dev/null || true)" ]; then
+            echo "  Warning: $TARGET_DIR has local changes; skipping automatic git pull --rebase." >&2
+        elif ! git -C "$TARGET_DIR" pull --rebase origin main; then
+            git -C "$TARGET_DIR" rebase --abort >/dev/null 2>&1 || true
+            echo "Error: Failed to update $TARGET_DIR cleanly (rebase aborted). Resolve repository state and retry." >&2
+            exit 1
+        fi
     fi
 
     chmod +x "$TARGET_DIR/setup.sh"
@@ -47,6 +53,8 @@ fi
 . "$SCRIPT_DIR/setup/lib/os.sh"
 # shellcheck source=/dev/null
 . "$SCRIPT_DIR/setup/lib/symlink.sh"
+# shellcheck source=/dev/null
+. "$SCRIPT_DIR/setup/lib/args.sh"
 
 # Default configurations
 export ACTION="install"
@@ -104,176 +112,6 @@ Execution Options:
   -n, --dry-run           Preview actions without modifying the system
   -h, --help              Show this help message and exit
 EOF
-}
-
-require_opt_arg() {
-    local flag="$1"
-    local val="${2:-}"
-    local hint="$3"
-    if [ -z "$val" ] || [[ "$val" == -* ]]; then
-        echo "Error: $flag requires $hint" >&2
-        exit 1
-    fi
-}
-
-append_csv_unique() {
-    local current="$1"
-    local item="$2"
-    case ",$current," in
-        *,"$item",*) printf '%s' "$current" ;;
-        ",,") printf '%s' "$item" ;;
-        *) printf '%s' "$current,$item" ;;
-    esac
-}
-
-parse_db_list() {
-    local raw="$1" tok
-    local -a items=()
-    IFS=',' read -r -a items <<< "$raw"
-    [ "${#items[@]}" -gt 0 ] || {
-        echo "Error: --db requires at least one engine (postgres, mariadb, all, or none)" >&2
-        exit 1
-    }
-    for tok in "${items[@]}"; do
-        tok="${tok#"${tok%%[![:space:]]*}"}"
-        tok="${tok%"${tok##*[![:space:]]}"}"
-        case "$tok" in
-            none)
-                DB_CHOICE="none"
-                ;;
-            all)
-                SKIP_DB=false
-                DB_CHOICE="all"
-                ;;
-            postgres)
-                SKIP_DB=false
-                case "$DB_CHOICE" in
-                    none|postgres) DB_CHOICE="postgres" ;;
-                    *) DB_CHOICE="all" ;;
-                esac
-                ;;
-            mariadb)
-                SKIP_DB=false
-                case "$DB_CHOICE" in
-                    none|mariadb) DB_CHOICE="mariadb" ;;
-                    *) DB_CHOICE="all" ;;
-                esac
-                ;;
-            *)
-                echo "Error: '$tok' is not a supported --db engine (expected: postgres, mariadb, all, or none)" >&2
-                exit 1
-                ;;
-        esac
-    done
-}
-
-parse_gui_list() {
-    local raw="$1" tok
-    local -a items=()
-    IFS=',' read -r -a items <<< "$raw"
-    [ "${#items[@]}" -gt 0 ] || {
-        echo "Error: --gui requires an app list (all, none, ghostty, chrome, code, intellij, intellij-ultimate)" >&2
-        exit 1
-    }
-    for tok in "${items[@]}"; do
-        tok="${tok#"${tok%%[![:space:]]*}"}"
-        tok="${tok%"${tok##*[![:space:]]}"}"
-        case "$tok" in
-            none)
-                INSTALL_GHOSTTY=false
-                INSTALL_CHROME=false
-                INSTALL_APPS=false
-                IDE_NAMES=""
-                IDE_NAME="none"
-                ;;
-            all)
-                INSTALL_GHOSTTY=true
-                INSTALL_CHROME=true
-                INSTALL_APPS=true
-                if [ -z "$IDE_NAMES" ]; then
-                    IDE_NAMES="code"
-                    IDE_NAME="code"
-                fi
-                ;;
-            ghostty)
-                INSTALL_GHOSTTY=true
-                ;;
-            chrome)
-                INSTALL_CHROME=true
-                ;;
-            code|intellij|intellij-ultimate)
-                INSTALL_APPS=true
-                IDE_NAMES="$(append_csv_unique "$IDE_NAMES" "$tok")"
-                IDE_NAME="${IDE_NAMES%%,*}"
-                ;;
-            *)
-                echo "Error: '$tok' is not a supported --gui app (expected: all, none, ghostty, chrome, code, intellij, intellij-ultimate)" >&2
-                exit 1
-                ;;
-        esac
-    done
-}
-
-parse_skip_list() {
-    local raw="$1" tok
-    local -a items=()
-    IFS=',' read -r -a items <<< "$raw"
-    [ "${#items[@]}" -gt 0 ] || {
-        echo "Error: --skip requires one or more stage names" >&2
-        exit 1
-    }
-    for tok in "${items[@]}"; do
-        tok="${tok#"${tok%%[![:space:]]*}"}"
-        tok="${tok%"${tok##*[![:space:]]}"}"
-        case "$tok" in
-            packages)    SKIP_PACKAGES=true ;;
-            db)          SKIP_DB=true; DB_CHOICE="none" ;;
-            dotfiles)    SKIP_DOTFILES=true ;;
-            bin)         SKIP_BIN=true ;;
-            fonts)       SKIP_FONTS=true ;;
-            tools)       SKIP_TOOLS=true ;;
-            nvim)        SKIP_NVIM=true ;;
-            vim)         SKIP_VIM=true ;;
-            zsh)         SKIP_ZSH=true ;;
-            bash)        SKIP_BASH=true ;;
-            completions) SKIP_COMPLETIONS=true ;;
-            terminal)    SKIP_TERMINAL=true ;;
-            hooks)       SKIP_HOOKS=true ;;
-            *)
-                echo "Error: Unknown --skip stage '$tok' (expected: packages, db, dotfiles, bin, fonts, tools, nvim, vim, zsh, bash, completions, terminal, hooks)" >&2
-                exit 1
-                ;;
-        esac
-    done
-}
-
-parse_uninstall_list() {
-    local raw="$1" tok
-    local -a items=()
-    IFS=',' read -r -a items <<< "$raw"
-    [ "${#items[@]}" -gt 0 ] || {
-        echo "Error: --uninstall requires a target (all, dotfiles, fonts, or bin)" >&2
-        exit 1
-    }
-    for tok in "${items[@]}"; do
-        tok="${tok#"${tok%%[![:space:]]*}"}"
-        tok="${tok%"${tok##*[![:space:]]}"}"
-        case "$tok" in
-            all)
-                UNINSTALL_TARGETS="all"
-                return 0
-                ;;
-            dotfiles|fonts|bin)
-                if [ "$UNINSTALL_TARGETS" != "all" ]; then
-                    UNINSTALL_TARGETS="$(append_csv_unique "$UNINSTALL_TARGETS" "$tok")"
-                fi
-                ;;
-            *)
-                echo "Error: Unknown --uninstall target '$tok' (expected: all, dotfiles, fonts, or bin)" >&2
-                exit 1
-                ;;
-        esac
-    done
 }
 
 # Parse CLI arguments
@@ -432,9 +270,10 @@ if [ "$SKIP_USER" = false ]; then
     [ "$SKIP_FONTS" = false ] && "$SCRIPT_DIR/setup/modules/30-fonts.sh"
     [ "$SKIP_TOOLS" = false ] && "$SCRIPT_DIR/setup/modules/40-mise.sh"
 
-    # Expose Mise shims and Elan toolchain binaries on PATH for Neovim sync and shell completions
+    # Expose Mise shims and Elan toolchain binaries on PATH for Go builds, Neovim sync, and shell completions
     prepend_path "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims" "$ELAN_HOME/bin"
 
+    [ "$SKIP_BIN" = false ] && "$SCRIPT_DIR/setup/modules/45-go-bins.sh"
     [ "$SKIP_NVIM" = false ] && "$SCRIPT_DIR/setup/modules/50-nvim.sh"
     "$SCRIPT_DIR/setup/modules/60-shell.sh"
     [ "$SKIP_TERMINAL" = false ] && "$SCRIPT_DIR/setup/modules/70-terminal.sh"

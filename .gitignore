@@ -16,3 +16,4 @@ nvim.log
 
 # Caches
 .cache/
+.build/

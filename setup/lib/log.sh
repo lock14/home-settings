@@ -108,6 +108,21 @@ file_byte_size() {
     fi
 }
 
+# Return lowercase SHA-256 hex digest of a regular file, or empty when unavailable.
+file_sha256() {
+    local p="$1"
+    [ -f "$p" ] || return 1
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$p" | awk '{print tolower($1)}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$p" | awk '{print tolower($1)}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 "$p" | awk '{print tolower($NF)}'
+    else
+        return 1
+    fi
+}
+
 # Copy src to dest via an atomic sibling temporary file so open inodes stay intact.
 atomic_copy_file() {
     local src="$1"

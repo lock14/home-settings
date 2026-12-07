@@ -4960,6 +4960,66 @@ PY
                 fail "Neovim solarized.images live tmux =session lifecycle" "Expected 'OK', got '$IMG_TMUX_OUT'"
             fi
         fi
+
+        # Headless snacks.nvim API surface guard test (verifies M.check_snacks_api + graceful api_mismatch degradation)
+        IMG_API_TMP="$(mktemp -d)"
+        cat <<'EOF' > "$IMG_API_TMP/check_api_guard.lua"
+local repo_nvim = vim.env.HS_TEST_NVIM_DIR
+vim.opt.rtp:prepend(repo_nvim)
+
+local notifications = {}
+vim.notify = function(msg, level)
+    table.insert(notifications, { msg = tostring(msg), level = level })
+end
+
+-- Seed 7 valid mock submodules and break one required method (`snacks.image.buf._attach`) + omit `snacks.image.util`
+local noop = function() end
+package.loaded["snacks.image"] = { setup = noop, supports = noop, supports_file = noop, config = { doc = { inline = true } } }
+package.loaded["snacks.image.terminal"] = { envs = function() return {} end, size = function() return {} end, request = noop }
+package.loaded["snacks.image.placement"] = { state = noop, close = noop, update = noop, clean = noop }
+package.loaded["snacks.image.image"] = { new = noop, send = noop }
+package.loaded["snacks.image.inline"] = { new = noop }
+package.loaded["snacks.image.doc"] = { find_visible = noop }
+package.loaded["snacks.image.buf"] = { attach = noop } -- intentionally missing _attach
+package.loaded["snacks.image.util"] = nil
+package.preload["snacks.image.util"] = function() error("simulated upstream removal") end
+
+local imgs = require("solarized.images")
+local ok_api, mismatches = imgs.check_snacks_api()
+assert(ok_api == false, "expected check_snacks_api() == false on broken mocks")
+local joined = table.concat(mismatches, "; ")
+assert(joined:find("snacks.image.buf._attach", 1, true), "missing buf._attach mismatch: " .. joined)
+assert(joined:find("snacks.image.util (missing)", 1, true), "missing util mismatch: " .. joined)
+
+-- install(), repeated install(), on_reload(), and refresh() must all degrade cleanly with a single warning
+imgs.install()
+imgs.install()
+imgs.on_reload()
+imgs.refresh()
+
+local st = imgs.state()
+assert(st.state == "api_mismatch", "expected state=api_mismatch, got " .. tostring(st.state))
+assert(st.supported == false, "expected supported=false")
+assert(st.probed == true, "expected probed=true")
+assert(type(st.api_mismatch) == "string" and st.api_mismatch:find("snacks.image.buf._attach", 1, true), "missing runtime.api_mismatch")
+assert(#notifications == 1, "expected exactly 1 warning notification, got " .. tostring(#notifications))
+assert(notifications[1].level == vim.log.levels.WARN, "expected WARN level notification")
+
+-- Restoring the complete contract makes check_snacks_api() succeed
+package.loaded["snacks.image.buf"]._attach = noop
+package.preload["snacks.image.util"] = nil
+package.loaded["snacks.image.util"] = { fit = noop }
+local ok_fixed, mismatches_fixed = imgs.check_snacks_api()
+assert(ok_fixed == true and #mismatches_fixed == 0, "expected check_snacks_api() == true once contract is satisfied")
+io.write("SNACKS_API_GUARD_OK\n")
+EOF
+        IMG_API_OUT="$(HS_TEST_NVIM_DIR="$SCRIPT_DIR/dotfiles/.config/nvim" run_nvim_headless -i NONE -u NONE -c "luafile $IMG_API_TMP/check_api_guard.lua" 2>&1 || true)"
+        rm -rf "$IMG_API_TMP"
+        if [[ "$IMG_API_OUT" == *"SNACKS_API_GUARD_OK"* ]]; then
+            pass "Neovim solarized.images M.check_snacks_api() catches missing/renamed snacks.image submodules and degrades cleanly to state=api_mismatch with a single warning"
+        else
+            fail "Neovim solarized.images API surface guard" "Expected SNACKS_API_GUARD_OK, got: $IMG_API_OUT"
+        fi
     fi
 else
     fail "Neovim init.lua missing" "Expected dotfiles/.config/nvim/init.lua"

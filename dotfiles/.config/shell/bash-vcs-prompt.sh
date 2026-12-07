@@ -290,6 +290,21 @@ _solarized_vcs_build_pr_url() {
         return 1
     fi
 
+    # Prefer the unified compiled Go resolver (`ide vcs pr-url`) when available,
+    # keeping the zero-dependency pure-Bash fallback below for bare SSH hosts.
+    if [ "${SOLARIZED_VCS_NO_GO:-0}" != "1" ] && command -v ide >/dev/null 2>&1; then
+        local go_url=""
+        if go_url="$(command ide vcs pr-url "$raw_url" "$pr_num" "$forge_hint" 2>/dev/null)" && [[ "$go_url" == https://* || "$go_url" == http://* ]]; then
+            REPLY="$go_url"
+            if [ -n "$out_var" ]; then
+                printf -v "$out_var" '%s' "$go_url"
+            else
+                printf '%s\n' "$go_url"
+            fi
+            return 0
+        fi
+    fi
+
     local scheme="https" rest="$raw_url"
     local has_scheme=0 is_http=0
     case "$rest" in

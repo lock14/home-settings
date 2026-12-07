@@ -8,12 +8,14 @@ REPO_DIR="$(cd "$TESTS_DIR/.." && pwd)"
 cd "$REPO_DIR"
 
 # Force 24-bit TrueColor and isolate tests from any caller tmux, Python cache, or IDE Editor RPC session
-unset TMUX TMUX_PANE NVIM_IDE_SOCKET NVIM_IDE_PANE IDE_SESSION PYTHONPYCACHEPREFIX
+unset TMUX TMUX_PANE NVIM_IDE_SOCKET NVIM_IDE_PANE IDE_SESSION PYTHONPYCACHEPREFIX GOROOT
 if [ -z "${COLORTERM:-}" ]; then
     export COLORTERM="truecolor"
 fi
 
 SUITE_SPECS=(
+    "go:bash:tests/test-go.sh"
+    "py:bash:tests/test-py.sh"
     "system-setup:bash:tests/test-system-setup.sh"
     "dotfiles:bash:tests/test-dotfiles.sh"
     "bin:bash:tests/test-bin.sh"
@@ -37,7 +39,7 @@ Options:
   -h, --help    Show this help message and exit
 
 Examples:
-  ./tests/run.sh                 # Run all 10 suites in parallel
+  ./tests/run.sh                 # Run all 12 suites in parallel
   ./tests/run.sh system-setup    # Run a single suite with live output
   ./tests/run.sh vim theme       # Run selected suites in parallel
 EOF
@@ -92,6 +94,34 @@ done
 
 if [ "${#SELECTED_SPECS[@]}" -eq 0 ]; then
     SELECTED_SPECS=("${SUITE_SPECS[@]}")
+fi
+
+# Pre-build native Go CLI once before launching suites so parallel workers never
+# race on cold auto-builds or test against a stale .build/ide binary.
+if [ -f "$REPO_DIR/go.mod" ]; then
+    GO_BIN="$(command -v go 2>/dev/null || true)"
+    if [ -z "$GO_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go" ]; then
+        GO_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go"
+    fi
+    if [ -n "$GO_BIN" ]; then
+        need_go_build=0
+        if [ ! -x "$REPO_DIR/.build/ide" ]; then
+            need_go_build=1
+        elif [ -n "$(find "$REPO_DIR/go.mod" "$REPO_DIR/cmd" "$REPO_DIR/internal" -type f -newer "$REPO_DIR/.build/ide" 2>/dev/null)" ]; then
+            need_go_build=1
+        fi
+        if [ "$need_go_build" -eq 1 ]; then
+            mkdir -p "$REPO_DIR/.build"
+            tmp_ide="$REPO_DIR/.build/.ide.$$.tmp"
+            if env -u GOROOT "$GO_BIN" build -trimpath -o "$tmp_ide" ./cmd/ide; then
+                chmod +x "$tmp_ide"
+                mv -f "$tmp_ide" "$REPO_DIR/.build/ide"
+            else
+                rm -f "$tmp_ide"
+                exit 1
+            fi
+        fi
+    fi
 fi
 
 if [ "${#SELECTED_SPECS[@]}" -eq 1 ]; then

@@ -13,6 +13,26 @@ echo "========================================"
 echo "Running Environment & Bash Tests"
 echo "========================================"
 
+_expand_ps1_for_test() {
+    if [ "${BASH_VERSINFO[0]:-0}" -gt 4 ] || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 4 ]; }; then
+        eval 'printf "%s" "${PS1@P}"'
+    else
+        python3 -c 'import re, sys; s = sys.argv[1]; print("UNESCAPED_INJECTION" if re.search(r"(?<!\\\\)\$\(", s) else s.replace("\\\\$", "$").replace("\\\\`", "`").replace("\\\\", "\\"), end="")' "$PS1"
+    fi
+}
+
+_run_timeout() {
+    local secs="$1"
+    shift
+    if command -v timeout >/dev/null 2>&1; then
+        timeout "$secs" "$@"
+    elif command -v gtimeout >/dev/null 2>&1; then
+        gtimeout "$secs" "$@"
+    else
+        "$@"
+    fi
+}
+
 # Test 1: Bash syntax checks
 echo -e "\n[1/4] Checking script syntax with 'bash -n'..."
 for f in "$SCRIPT_DIR/dotfiles/.bashrc-addendum" "$SCRIPT_DIR/dotfiles/.environment-variables" "$SCRIPT_DIR/dotfiles/.aliases" "$SCRIPT_DIR"/dotfiles/.config/shell/*.sh; do
@@ -297,6 +317,7 @@ fi
 
 # Test standalone server mode in a fresh empty HOME with zero sibling dotfiles
 STANDALONE_HOME=$(mktemp -d)
+STANDALONE_HOME="$(cd -P "$STANDALONE_HOME" && pwd)"
 (
     export HOME="$STANDALONE_HOME"
     unset EDITOR VISUAL COLORTERM LS_COLORS LSCOLORS HISTSIZE HISTFILESIZE HISTCONTROL LESS_TERMCAP_md LESS_TERMCAP_us GROFF_NO_SGR JQ_COLORS _ZO_ECHO _ZO_RESOLVE_SYMLINKS _ZO_FZF_OPTS SSH_CLIENT SSH_TTY SSH_CONNECTION
@@ -379,7 +400,7 @@ TFBROKEN
     tf_c14="$(PATH="/usr/bin:/bin"; unset COMP_LINE COMP_POINT; COMP_WORDS=(tf providers envs/prod -t); COMP_CWORD=3; _terraform_bash_complete; printf '%s' "${COMPREPLY[*]}")"
     tf_pty_ok="ok"
     if command -v python3 >/dev/null 2>&1; then
-        tf_pty_ok="$(TF_COMP_DIR="$TF_COMP_DIR" BASHRC_ADD="$SCRIPT_DIR/dotfiles/.bashrc-addendum" python3 - <<'PY'
+        tf_pty_ok="$(TF_COMP_DIR="$TF_COMP_DIR" BASHRC_ADD="$SCRIPT_DIR/dotfiles/.bashrc-addendum" TEST_BASH_BIN="$BASH" python3 - <<'PY'
 import fcntl, os, pty, select, struct, subprocess, termios, time
 
 wdir = os.environ["TF_COMP_DIR"]
@@ -402,7 +423,7 @@ def run_pty_group(extra_env, cases, init_cmd=""):
     mfd, sfd = pty.openpty()
     fcntl.ioctl(sfd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 200, 0, 0))
     proc = subprocess.Popen(
-        ["bash", "--noprofile", "--rcfile", rc_file, "-i"],
+        [os.environ.get("TEST_BASH_BIN") or "bash", "--noprofile", "--rcfile", rc_file, "-i"],
         stdin=sfd,
         stdout=sfd,
         stderr=sfd,
@@ -553,10 +574,10 @@ PY
             ver_out="$(TMUX="" NVIM_IDE_SOCKET="$bash_test_sock" v --version 2>/dev/null | head -n 1 || true)"
             bash_stale_srv="$STANDALONE_HOME/stale-srv-cwd"
             mkdir -p "$bash_stale_srv"
-            timeout 5 nvim --headless --server "$bash_test_sock" --remote-expr "luaeval('(function() vim.fn.chdir(\"$bash_stale_srv\"); vim.env.PWD = \"$SCRIPT_DIR\" end)()')" </dev/null >/dev/null 2>&1 || true
+            _run_timeout 5 nvim --headless --server "$bash_test_sock" --remote-expr "luaeval('(function() vim.fn.chdir(\"$bash_stale_srv\"); vim.env.PWD = \"$SCRIPT_DIR\" end)()')" </dev/null >/dev/null 2>&1 || true
             rmdir "$bash_stale_srv" 2>/dev/null || true
             (cd "$SCRIPT_DIR/setup/modules" && TMUX="" NVIM_IDE_SOCKET="$bash_test_sock" v +2 "00-packages.sh" >/dev/null 2>&1) || true
-            bash_remote_state="$(timeout 5 nvim --headless --server "$bash_test_sock" --remote-expr 'expand("%:p") . "|" . line(".") . "|" . luaeval("(vim.uv or vim.loop).cwd() or \"nil\"")' </dev/null 2>/dev/null || true)"
+            bash_remote_state="$(_run_timeout 5 nvim --headless --server "$bash_test_sock" --remote-expr 'expand("%:p") . "|" . line(".") . "|" . luaeval("(vim.uv or vim.loop).cwd() or \"nil\"")' </dev/null 2>/dev/null || true)"
             kill "$bash_nvim_pid" 2>/dev/null || true
             wait "$bash_nvim_pid" 2>/dev/null || true
             rm -f "$bash_test_sock"
@@ -577,23 +598,23 @@ PY
             (cd "$SCRIPT_DIR" && exec nvim --clean --headless --listen "$bg_nvim_sock" </dev/null >/dev/null 2>&1) &
             bg_nvim_pid=$!
             wait_for_nvim_socket "$bg_nvim_sock" 30 || true
-            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s bg_sess -c "$SCRIPT_DIR" "sleep 30"
+            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s bg_sess -c "$SCRIPT_DIR" "sleep 120"
             bg_pane="$(TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux list-panes -t '=bg_sess:' -F '#{pane_id}' | head -n 1)"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=bg_sess:' @ide_socket "$bg_nvim_sock"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=bg_sess:' @ide_initial_root "$SCRIPT_DIR/setup/modules"
-            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux new-session -d -s fg_sess -c "/tmp" "sleep 30"
+            TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux new-session -d -s fg_sess -c "/tmp" "sleep 120"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=fg_sess:' @ide_socket "$multisess_dir/wrong-fg.sock"
             TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux set-option -t '=fg_sess:' @ide_initial_root "/tmp"
             tmux_env="$(TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux display-message -p -t '=bg_sess:' '#{socket_path},#{pid},0')"
             (cd "$SCRIPT_DIR/setup/modules" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" NVIM_IDE_SOCKET="" IDE_SESSION="" v +3 "10-dotfiles.sh" >/dev/null 2>&1) || true
-            bg_remote_state="$(timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'expand("%:p") . "|" . line(".")' </dev/null 2>/dev/null || true)"
+            bg_remote_state="$(_run_timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'expand("%:p") . "|" . line(".")' </dev/null 2>/dev/null || true)"
             ext_check_file="$multisess_dir/ext-check.txt"
             printf 'before_edit\n' > "$ext_check_file"
             python3 -c 'import os, sys, time; t = time.time() - 10; os.utime(sys.argv[1], (t, t))' "$ext_check_file"
             (cd "$multisess_dir" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" NVIM_IDE_SOCKET="" IDE_SESSION="" v "$ext_check_file" >/dev/null 2>&1) || true
             printf 'after_edit\n' > "$ext_check_file"
             (cd "$multisess_dir" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" NVIM_IDE_SOCKET="" IDE_SESSION="" v >/dev/null 2>&1) || true
-            bg_checktime_line="$(timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'getline(1)' </dev/null 2>/dev/null || true)"
+            bg_checktime_line="$(_run_timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'getline(1)' </dev/null 2>/dev/null || true)"
             icd_reset_pwd="$(cd "$SCRIPT_DIR" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" IDE_INITIAL_ROOT="" IDE_SESSION="" icd --reset >/dev/null 2>&1 && pwd || true)"
             sid_reset_pwd="$(cd "$SCRIPT_DIR" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="${tmux_env%,0},\$0" TMUX_PANE="" IDE_INITIAL_ROOT="" IDE_SESSION="" icd --reset >/dev/null 2>&1 && pwd || true)"
             bad_pid_target="$(TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="${tmux_env%%,*},999999,0" TMUX_PANE="$bg_pane" _ide_tmux_target || echo "rejected")"
@@ -610,6 +631,7 @@ PY
     fi
 
     # Test Solarized Dark PS1 shelf prompt states (local vs SSH, clean vs dirty git, detached HEAD, non-git dir, TERM=linux fallback, exit status 0 vs non-zero)
+    export SOLARIZED_PROMPT_UID=1000
     cd "$STANDALONE_HOME"
     true
     _solarized_bash_prompt
@@ -645,7 +667,7 @@ PY
     git checkout -q -b 'feat/$(echo_INJECTED)'
     true
     _solarized_bash_prompt
-    ps1_branch_escaped="${PS1@P}"
+    ps1_branch_escaped="$(_expand_ps1_for_test)"
     git checkout -q main
     git branch -D 'feat/$(echo_INJECTED)' >/dev/null 2>&1
 
@@ -712,37 +734,37 @@ PY
     mock_os_release="$STANDALONE_HOME/mock-os-release"
 
     echo 'ID=ubuntu' > "$mock_os_release"
-    os_ubuntu=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_ubuntu=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=debian' > "$mock_os_release"
-    os_debian=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_debian=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=fedora' > "$mock_os_release"
-    os_fedora=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_fedora=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=arch' > "$mock_os_release"
-    os_arch=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_arch=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=rocky' > "$mock_os_release"
-    os_rocky=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_rocky=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=almalinux' > "$mock_os_release"
-    os_alma=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_alma=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=pop' > "$mock_os_release"
-    os_pop=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_pop=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=alpine' > "$mock_os_release"
-    os_alpine=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_alpine=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=nixos' > "$mock_os_release"
-    os_nixos=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_nixos=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     echo 'ID=custom_distro' > "$mock_os_release"
-    os_unknown=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_unknown=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     printf 'ID=elementary\nID_LIKE=ubuntu\n' > "$mock_os_release"
-    os_idlike=$(SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
+    os_idlike=$(OSTYPE=linux-gnu SOLARIZED_PROMPT_OS_RELEASE="$mock_os_release" _solarized_detect_os_icon)
 
     os_darwin=$(OSTYPE=darwin23 _solarized_detect_os_icon)
     os_freebsd=$(OSTYPE=freebsd14 _solarized_detect_os_icon)
@@ -935,7 +957,7 @@ EOF
         git config branch.feat/pr-link.prurl 'https://github.com/octocat/Hello-World/pull/108?q=$(echo_INJECTED)'
         true
         _solarized_bash_prompt
-        ps1_tier0_expanded="${PS1@P}"
+        ps1_tier0_expanded="$(_expand_ps1_for_test)"
         git config --unset branch.feat/pr-link.pr
         git config --unset branch.feat/pr-link.prurl
 
@@ -1028,7 +1050,7 @@ EOF
     cd "$MOCK_REPO"
 
     # Test interactive Bash PROMPT_COMMAND coexistence with zoxide/mise, exit status propagation, and stale working directory self-healing
-    interactive_out=$(HOME="$STANDALONE_HOME" _ZO_DATA_DIR="$STANDALONE_HOME/zoxide" bash --norc -i -c "
+    interactive_out=$(HOME="$STANDALONE_HOME" _ZO_DATA_DIR="$STANDALONE_HOME/zoxide" "$BASH" --norc -i -c "
         source '$SCRIPT_DIR/dotfiles/.bashrc-addendum'
         mkdir -p '$MOCK_REPO/stale-bws'
         cd '$MOCK_REPO/stale-bws'
@@ -1051,7 +1073,7 @@ EOF
        grep -Fq "HEALED=1" <<< "$interactive_out" && \
        grep -Fq "220;50;47m" <<< "$interactive_out" && \
        grep -Fq "133;153;0m" <<< "$interactive_out" && \
-       { ! command -v zoxide >/dev/null 2>&1 || grep -Fq "__zoxide_hook" <<< "$interactive_out"; } && \
+       { ! (cd "$MOCK_REPO" && HOME="$STANDALONE_HOME" zoxide init bash >/dev/null 2>&1) || grep -Fq "__zoxide_hook" <<< "$interactive_out"; } && \
        { ! command -v mise >/dev/null 2>&1 || grep -Fq "_mise_hook" <<< "$interactive_out"; }; then
         echo "PASS:Interactive .bashrc-addendum places _solarized_bash_prompt ahead of zoxide/mise PROMPT_COMMAND hooks, self-heals stale working directories, and propagates command exit status"
     else
@@ -1333,15 +1355,24 @@ EOF
         bad_apr_rc=0
         THEME_HOLIDAY_DATE=2026-04-31 theme --holiday --no-live >/dev/null 2>&1 || bad_apr_rc=\$?
         # Read-only XDG_CONFIG_HOME under interactive non-errexit mode must fail with exit 1 without false Applied output or state clobbering
-        mkdir -p '$TWOFILE_DIR/ro-xdg'
-        chmod 500 '$TWOFILE_DIR/ro-xdg'
+        # When running as root (e.g., Docker containers), chmod 500 does not block writes, so block with a regular file (ENOTDIR) instead.
+        if [ \"\$(id -u)\" -eq 0 ]; then
+            printf '' > '$TWOFILE_DIR/ro-xdg'
+            chmod 400 '$TWOFILE_DIR/ro-xdg'
+        else
+            mkdir -p '$TWOFILE_DIR/ro-xdg'
+            chmod 500 '$TWOFILE_DIR/ro-xdg'
+        fi
         set +e
         ro_set_out=\"\$(XDG_CONFIG_HOME='$TWOFILE_DIR/ro-xdg' theme --set nord --no-live 2>&1)\"
         ro_set_rc=\$?
         ro_create_out=\"\$(HOME_SETTINGS_USER_THEMES_DIR='$TWOFILE_DIR/ro-xdg/themes' theme --create nope-ro 2>&1)\"
         ro_create_rc=\$?
         set -e
-        chmod 700 '$TWOFILE_DIR/ro-xdg'
+        if [ -d '$TWOFILE_DIR/ro-xdg' ]; then
+            chmod 700 '$TWOFILE_DIR/ro-xdg'
+        fi
+        rm -rf '$TWOFILE_DIR/ro-xdg'
         ro_applied_leak=0
         [[ \"\$ro_set_out\" == *'Applied theme:'* || -n \"\${ro_create_out%%*cannot write*}\" && \"\$ro_create_rc\" -eq 0 ]] && ro_applied_leak=1
         ro_preserved=\"\${HOME_SETTINGS_THEME:-}\"
@@ -1962,9 +1993,9 @@ EOF
 printf '%s\n' "\$*" >> "$V_ED_LOG"
 EOF
             chmod +x "$V_TEST_DIR/bin/nvim"
-            TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s v_ed_bash -c "$V_TEST_DIR/repo" "sleep 30"
+            TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux -f /dev/null new-session -d -s v_ed_bash -c "$V_TEST_DIR/repo" "sleep 120"
             v_ed_p="$(TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux display-message -p -t '=v_ed_bash:' '#{pane_id}')"
-            v_tm_p="$(TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux split-window -v -P -F '#{pane_id}' -t '=v_ed_bash:' -c "$V_TEST_DIR/repo" "sleep 30")"
+            v_tm_p="$(TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux split-window -v -P -F '#{pane_id}' -t '=v_ed_bash:' -c "$V_TEST_DIR/repo" "sleep 120")"
             TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux set-option -p -t "$v_ed_p" @ide_role "editor"
             TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux set-option -p -t "$v_tm_p" @ide_role "term"
             TMUX_TMPDIR="$V_TMUX_DIR" XDG_RUNTIME_DIR="$V_TMUX_DIR" TMUX="" TMUX_PANE="" tmux set-option -t '=v_ed_bash:' @ide_editor_pane "$v_ed_p"

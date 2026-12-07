@@ -89,8 +89,18 @@ CHARACTER_SET=""
 # Append hyphen strictly last so tr treats it as a literal rather than a character range
 [ "$USE_SYMBOLS" -eq 1 ] && CHARACTER_SET="${CHARACTER_SET}${SYMBOLS}-"
 
-# Disable pipefail briefly because head -c closes the pipe once LENGTH bytes are read
-set +o pipefail
-< /dev/urandom LC_ALL=C tr -dc -- "$CHARACTER_SET" | head -c "$LENGTH"
-set -o pipefail
-echo
+# Read bounded chunks from /dev/urandom so tr always reaches EOF instead of
+# relying on SIGPIPE (which BSD tr on macOS ignores when inherited as SIG_IGN).
+PASSWORD=""
+CHUNK_BYTES=$((LENGTH * 32))
+if [ "$CHUNK_BYTES" -lt 4096 ]; then
+    CHUNK_BYTES=4096
+fi
+if [ "$CHUNK_BYTES" -gt 65536 ]; then
+    CHUNK_BYTES=65536
+fi
+while [ "${#PASSWORD}" -lt "$LENGTH" ]; do
+    CHUNK="$(head -c "$CHUNK_BYTES" /dev/urandom | LC_ALL=C tr -dc -- "$CHARACTER_SET")"
+    PASSWORD="${PASSWORD}${CHUNK}"
+done
+printf '%s\n' "${PASSWORD:0:$LENGTH}"

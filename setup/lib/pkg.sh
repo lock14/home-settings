@@ -187,13 +187,33 @@ resolve_ghostty_deb_suites() {
     local os_release="${GHOSTTY_OS_RELEASE:-/etc/os-release}"
     local distro_id="" distro_like="" ver_id="" ver_code="" ubu_ver="" ubu_code="" deb_code=""
     if [ -f "$os_release" ]; then
-        eval "$(
-            # shellcheck source=/dev/null
-            . "$os_release" 2>/dev/null || true
-            printf 'distro_id=%q\ndistro_like=%q\nver_id=%q\nver_code=%q\nubu_ver=%q\nubu_code=%q\ndeb_code=%q\n' \
-                "${ID:-}" "${ID_LIKE:-}" "${VERSION_ID:-}" "${VERSION_CODENAME:-}" \
-                "${UBUNTU_VERSION_ID:-}" "${UBUNTU_CODENAME:-}" "${DEBIAN_CODENAME:-}"
-        )"
+        local _or_line _or_k _or_v
+        while IFS= read -r _or_line || [ -n "$_or_line" ]; do
+            _or_line="${_or_line%$'\r'}"
+            case "$_or_line" in
+                ""|\#*) continue ;;
+                *=*) ;;
+                *) continue ;;
+            esac
+            _or_k="${_or_line%%=*}"
+            _or_v="${_or_line#*=}"
+            if [[ "$_or_v" == \"*\" ]]; then
+                _or_v="${_or_v#\"}"
+                _or_v="${_or_v%\"}"
+            elif [[ "$_or_v" == \'*\' ]]; then
+                _or_v="${_or_v#\'}"
+                _or_v="${_or_v%\'}"
+            fi
+            case "$_or_k" in
+                ID) distro_id="$_or_v" ;;
+                ID_LIKE) distro_like="$_or_v" ;;
+                VERSION_ID) ver_id="$_or_v" ;;
+                VERSION_CODENAME) ver_code="$_or_v" ;;
+                UBUNTU_VERSION_ID) ubu_ver="$_or_v" ;;
+                UBUNTU_CODENAME) ubu_code="$_or_v" ;;
+                DEBIAN_CODENAME) deb_code="$_or_v" ;;
+            esac
+        done < "$os_release"
     fi
 
     if [ -z "$deb_code" ]; then

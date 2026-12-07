@@ -7,7 +7,7 @@ TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$TESTS_DIR/.." && pwd)"
 cd "$REPO_DIR"
 
-unset TMUX TMUX_PANE NVIM_IDE_SOCKET NVIM_IDE_PANE IDE_SESSION PYTHONPYCACHEPREFIX
+unset TMUX TMUX_PANE NVIM_IDE_SOCKET NVIM_IDE_PANE IDE_SESSION PYTHONPYCACHEPREFIX GOROOT
 if [ -z "${COLORTERM:-}" ]; then
     export COLORTERM="truecolor"
 fi
@@ -189,19 +189,108 @@ if errors:
 PY
 
 if command -v shellcheck >/dev/null 2>&1; then
-    echo "Running shellcheck on bash/sh scripts..."
+    echo "Running shellcheck on bash/sh scripts (strict SC2154 on standalone executables)..."
     jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
     case "$jobs" in
         ''|*[!0-9]*|0) jobs=4 ;;
     esac
     [ "$jobs" -gt 8 ] && jobs=8
-    printf '%s\0' "${bash_files[@]}" | xargs -0 -n 1 -P "$jobs" shellcheck --severity=warning -e SC2148,SC2154
+
+    strict_sh_files=(setup.sh)
+    for sf in setup/lib/*.sh setup/modules/*.sh; do
+        [ -f "$sf" ] && strict_sh_files+=("$sf")
+    done
+    for bf in bin/*; do
+        [ -f "$bf" ] || continue
+        first=""
+        IFS= read -r first < "$bf" || first=""
+        case "$first" in
+            '#!'*python*) continue ;;
+        esac
+        strict_sh_files+=("$bf")
+    done
+
+    sourced_sh_files=(
+        dotfiles/.aliases
+        dotfiles/.bashrc-addendum
+        dotfiles/.environment-variables
+    )
+    for sf in tests/*.sh dotfiles/.config/shell/*.sh dotfiles/.config/shell/*/*.sh; do
+        [ -f "$sf" ] && sourced_sh_files+=("$sf")
+    done
+
+    printf '%s\0' "${strict_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" shellcheck --severity=warning -e SC2148
+    printf '%s\0' "${sourced_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" shellcheck --severity=warning -e SC2148,SC2154
 else
     echo "shellcheck not found in PATH (skipped shellcheck static analysis)."
 fi
 
 echo "Checking Python module and embedded AST syntax..."
 python3 -B "$TESTS_DIR/lint/lint_python.py" "$REPO_DIR"
+
+PYRIGHT_BIN="$(command -v pyright 2>/dev/null || true)"
+if [ -z "$PYRIGHT_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/pyright" ]; then
+    PYRIGHT_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/pyright"
+fi
+if [ -n "$PYRIGHT_BIN" ]; then
+    echo "Running pyright type checking..."
+    "$PYRIGHT_BIN" -p "$REPO_DIR/pyrightconfig.json"
+elif [ "${CI:-}" = "true" ] || [ "${STRICT_LINT:-0}" = "1" ]; then
+    echo "Error: pyright not found in PATH (required in CI / STRICT_LINT mode)." >&2
+    exit 1
+else
+    echo "pyright not found in PATH (skipped Python type checking)."
+fi
+
+GO_BIN="$(command -v go 2>/dev/null || true)"
+if [ -z "$GO_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go" ]; then
+    GO_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go"
+fi
+if [ -f "$REPO_DIR/go.mod" ]; then
+    if [ -n "$GO_BIN" ]; then
+        echo "Checking Go formatting (gofmt -s)..."
+        GOFMT_BIN="$(command -v gofmt 2>/dev/null || true)"
+        if [ -z "$GOFMT_BIN" ]; then
+            GOFMT_BIN="$(dirname "$GO_BIN")/gofmt"
+        fi
+        if [ -x "$GOFMT_BIN" ]; then
+            unfmt="$("$GOFMT_BIN" -s -l cmd internal)"
+            if [ -n "$unfmt" ]; then
+                echo "Error: Unformatted Go files (run 'make format'):" >&2
+                printf '%s\n' "$unfmt" >&2
+                exit 1
+            fi
+        fi
+
+        echo "Checking Go module integrity and go vet..."
+        env -u GOROOT "$GO_BIN" mod verify
+        env -u GOROOT "$GO_BIN" vet ./...
+
+        REVIVE_BIN="$(command -v revive 2>/dev/null || true)"
+        if [ -z "$REVIVE_BIN" ]; then
+            GO_PATH_DIR="$(env -u GOROOT "$GO_BIN" env GOPATH 2>/dev/null || true)"
+            if [ -n "$GO_PATH_DIR" ] && [ -x "$GO_PATH_DIR/bin/revive" ]; then
+                REVIVE_BIN="$GO_PATH_DIR/bin/revive"
+            elif [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/go/bin/revive" ]; then
+                REVIVE_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/go/bin/revive"
+            fi
+        fi
+        if [ -n "$REVIVE_BIN" ] && [ -f "$REPO_DIR/revive.toml" ]; then
+            echo "Running revive static analysis..."
+            env -u GOROOT "$REVIVE_BIN" -config "$REPO_DIR/revive.toml" -formatter friendly -set_exit_status ./...
+        elif [ "${CI:-}" = "true" ] || [ "${STRICT_LINT:-0}" = "1" ]; then
+            echo "Error: revive not found in PATH (required in CI / STRICT_LINT mode)." >&2
+            exit 1
+        else
+            echo "revive not found in PATH (skipped Go revive analysis)."
+        fi
+    elif [ "${CI:-}" = "true" ] || [ "${STRICT_LINT:-0}" = "1" ]; then
+        echo "Error: go not found in PATH (required in CI / STRICT_LINT mode)." >&2
+        exit 1
+    else
+        echo "go not found in PATH (skipped Go static analysis)."
+    fi
+fi
 
 echo "Checking documentation hygiene and links..."
 python3 -B "$TESTS_DIR/lint/lint_docs.py" "$REPO_DIR"

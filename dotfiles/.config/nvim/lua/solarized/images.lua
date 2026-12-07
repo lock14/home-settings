@@ -70,6 +70,7 @@ if type(S) ~= "table" then
         passthrough_ensured_pane = nil,
         standalone_probe_started = false,
         installed = false,
+        notified_api_mismatch = false,
     }
     _G._hs_snacks_image_ctx = S
 end
@@ -1142,19 +1143,58 @@ local function register_minifiles_autocmds()
     })
 end
 
+local SNACKS_API_CONTRACT = {
+    { mod = "snacks.image", key = "SnacksImg", fields = { setup = "function", supports = "function", supports_file = "function", config = "table" } },
+    { mod = "snacks.image.terminal", key = "Terminal", fields = { envs = "function", size = "function", request = "function" } },
+    { mod = "snacks.image.placement", key = "Placement", fields = { state = "function", close = "function", update = "function", clean = "function" } },
+    { mod = "snacks.image.image", key = "Image", fields = { new = "function", send = "function" } },
+    { mod = "snacks.image.inline", key = "Inline", fields = { new = "function" } },
+    { mod = "snacks.image.doc", key = "Doc", fields = { find_visible = "function" } },
+    { mod = "snacks.image.buf", key = "Buf", fields = { _attach = "function", attach = "function" } },
+    { mod = "snacks.image.util", key = "Util", fields = { fit = "function" } },
+}
+
+function M.check_snacks_api()
+    local mods = {}
+    local mismatches = {}
+    for _, spec in ipairs(SNACKS_API_CONTRACT) do
+        local ok, loaded = pcall(require, spec.mod)
+        if not ok or type(loaded) ~= "table" then
+            table.insert(mismatches, spec.mod .. " (missing)")
+        else
+            mods[spec.key] = loaded
+            for field, expected_type in pairs(spec.fields) do
+                local actual_type = type(loaded[field])
+                if actual_type ~= expected_type then
+                    table.insert(
+                        mismatches,
+                        string.format("%s.%s (expected %s, got %s)", spec.mod, field, expected_type, actual_type)
+                    )
+                end
+            end
+        end
+    end
+    table.sort(mismatches)
+    return #mismatches == 0, mismatches, mods
+end
+
 local function install_snacks_overrides()
-    local SnacksImg = require("snacks.image")
-    local Terminal = require("snacks.image.terminal")
-    local Placement = require("snacks.image.placement")
-    local Image = require("snacks.image.image")
-    local Inline = require("snacks.image.inline")
-    local Doc = require("snacks.image.doc")
-    local Buf = require("snacks.image.buf")
-    local Util = require("snacks.image.util")
+    local ok, mismatches, mods = M.check_snacks_api()
+    if not ok then
+        return false, mismatches
+    end
+    local SnacksImg = mods.SnacksImg
+    local Terminal = mods.Terminal
+    local Placement = mods.Placement
+    local Image = mods.Image
+    local Inline = mods.Inline
+    local Doc = mods.Doc
+    local Buf = mods.Buf
+    local Util = mods.Util
 
     if Terminal._hs_installed then
         register_minifiles_autocmds()
-        return
+        return true, {}
     end
     Terminal._hs_installed = true
 
@@ -1534,6 +1574,7 @@ local function install_snacks_overrides()
 
     SnacksImg.setup()
     register_minifiles_autocmds()
+    return true, {}
 end
 
 local function register_lifecycle_autocmds(trigger_initial)
@@ -1581,6 +1622,9 @@ local function register_lifecycle_autocmds(trigger_initial)
 end
 
 function M.refresh()
+    if runtime.state == "api_mismatch" then
+        return
+    end
     if runtime.mode == "tmux" and not is_headless() then
         probe_tmux_capabilities(true)
     end
@@ -1588,6 +1632,9 @@ end
 
 function M.on_reload()
     _G.refresh_home_settings_images = M.refresh
+    if runtime.state == "api_mismatch" then
+        return
+    end
     if S.installed then
         register_minifiles_autocmds()
         register_lifecycle_autocmds(false)
@@ -1619,9 +1666,25 @@ function M.install()
     runtime.probed = headless
     runtime.term_name = headless and "headless" or "unknown"
     runtime.clients_key = ""
+    runtime.api_mismatch = nil
     runtime.state = headless and "headless" or "init"
 
-    install_snacks_overrides()
+    local ok, mismatches = install_snacks_overrides()
+    if not ok then
+        runtime.supported = false
+        runtime.placeholders = false
+        runtime.probed = true
+        runtime.state = "api_mismatch"
+        runtime.api_mismatch = table.concat(mismatches, ", ")
+        if not S.notified_api_mismatch then
+            S.notified_api_mismatch = true
+            vim.notify(
+                "solarized.images: snacks.nvim API mismatch (" .. runtime.api_mismatch .. "); image overrides disabled",
+                vim.log.levels.WARN
+            )
+        end
+        return
+    end
     register_lifecycle_autocmds(true)
 end
 

@@ -1,6 +1,6 @@
 # IDE workspace, multiplexer, and portable shell architecture
 
-This specification defines the runtime mechanics of `bin/ide` (`libexec/ide_lib/`), `dotfiles/.tmux.conf`,
+This specification defines the runtime mechanics of `bin/ide` (`cmd/ide/` and `internal/`), `dotfiles/.tmux.conf`,
 `dotfiles/.config/nvim/lua/solarized/`, and portable Zsh and Bash integration.
 
 ## Single-window geometry and pane lifecycle
@@ -46,7 +46,7 @@ windows:
   window or pane commands (`show-options`, `set-option`, `display-message`, and `list-panes`).
 - **Editor RPC socket ownership**: Bind `@ide_socket` (`$XDG_RUNTIME_DIR/nvim-ide-<session>.sock`) strictly inside
   `@ide_editor_pane` (`@ide_role=editor`). `v()` `--listen`, `SolarizedIdeSocket` (`VimEnter`), and ephemeral
-  `nvim.<pid>.*` recovery in `libexec/ide_lib/nvim_rpc.py` never claim `@ide_socket` from `Shell`, `AI`, `:terminal`, or
+  `nvim.<pid>.*` recovery in `internal/nvimrpc/` never claim `@ide_socket` from `Shell`, `AI`, `:terminal`, or
   `:!` subshell editors.
 - **Workspace shutdown**: Close the Editor via stdlib `AF_UNIX` MsgPack-RPC `nvim_input` (`<C-\><C-n><Cmd>qall!<CR>`,
   with `--remote-send` fallback). Never remap native `:q`, `:wq`, `:qa`, or `:wqa`. Close workspaces via `:Q`, `:Quit`,
@@ -82,7 +82,7 @@ shell polling:
   - **Lazy live docking and batch triage**: Focusing the right pane via `Alt+l`, `Alt+a`, or mouse click lazily docks
     (`[LIVE]`) the live `@ide_ai_pane` via `swap-pane -d` under `flock`. Docking preserves geometry, `copy-mode`
     `scroll_position` (including `Alt+u`), and zoomed Editor `winsaveview()`, undocking cleanly on `Alt+h` or `Alt+w`.
-    Switcher bindings in `libexec/ide_lib/keymap.py` govern `Tab`, `Ctrl+y`, `Ctrl+o`, `Alt+r`, `Alt+n`, and `Alt+o`
+    Switcher bindings in `internal/keymap/keymap.go` govern `Tab`, `Ctrl+y`, `Ctrl+o`, `Alt+r`, `Alt+n`, and `Alt+o`
     alongside `F1`, `F5`, and `Ctrl+x` (which surfaces `@ide_quit_err` inline).
   - **Urgency queue**: `Alt+Shift+W` (`Prefix + W` or `Prefix + S`, `ide next`) jumps to the oldest `ATTN` blocker
     before unacknowledged `DONE` sessions in first-in, first-out order.
@@ -130,7 +130,7 @@ sessions:
 - **OSC 8 hyperlinks and jumplist marks**: `dotfiles/.tmux.conf` resets `set -g terminal-features ""`, enables
   `terminal-features '*:hyperlinks'` with `FORCE_HYPERLINK=1`, pins `MouseDown1Pane` to
   `select-pane -t = \; send-keys -M`, and routes `Ctrl+Click` and `Alt+Click` (`recover_split_osc8_href` in
-  `libexec/ide_lib/links.py`) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps`
+  `internal/links/links.go`) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps`
   edits so `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.
 - **Tree-sitter Markdown navigation, LSP provisioning, and capability-gated images**:
   - `lua/solarized/lsp.lua` pairs `.mise.toml` language servers (Python, TypeScript and JavaScript, Bash, YAML, JSON,

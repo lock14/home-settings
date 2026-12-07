@@ -270,9 +270,9 @@ print("OK")
 PY
 )"
 IDE_KEYS_DEFS=0
-for _ide_src_f in "$SCRIPT_DIR/bin/ide" "$SCRIPT_DIR"/libexec/ide_lib/*.py; do
+for _ide_src_f in "$SCRIPT_DIR/bin/ide" "$SCRIPT_DIR"/internal/keys/*.go; do
     [ -f "$_ide_src_f" ] || continue
-    _cnt="$(grep -Ec '^[[:space:]]*(show_keys_cheatsheet\(\)[[:space:]]*\{|def[[:space:]]+show_keys_cheatsheet\()' "$_ide_src_f" || true)"
+    _cnt="$(grep -Ec '^[[:space:]]*func[[:space:]]+Render\(' "$_ide_src_f" || true)"
     IDE_KEYS_DEFS=$((IDE_KEYS_DEFS + _cnt))
 done
 unset _ide_src_f _cnt
@@ -699,58 +699,11 @@ PY
         fi
         "$SCRIPT_DIR/bin/ide" quit --force app >/dev/null 2>&1 || true
 
-        # Verify scandir call cap (<= 128 directories visited) and exact 128-entry vs 129-entry per-dir cap on non-Git directory trees
-        scandir_cap_ok="$(python3 -B - "$SCRIPT_DIR/bin/ide" "$WIDE_DIR/deep_grid" "$WIDE_DIR" <<'PY'
-import importlib, os, pkgutil, re, sys
-sys.dont_write_bytecode = True
-ide_file, deep_dir, wide_base = sys.argv[1], sys.argv[2], sys.argv[3]
-ide_bin_dir = os.path.dirname(os.path.abspath(ide_file))
-ide_libexec_dir = os.path.join(os.path.dirname(ide_bin_dir), "libexec")
-for _pdir in (ide_libexec_dir, ide_bin_dir):
-    if _pdir not in sys.path:
-        sys.path.insert(0, _pdir)
-dir128 = os.path.join(wide_base, "exact_128")
-for i in range(128):
-    os.makedirs(os.path.join(dir128, f"sub_{i:03d}"), exist_ok=True)
-leaf128 = os.path.join(dir128, "sub_127", "exact128.txt")
-with open(leaf128, "w", encoding="utf-8") as fh:
-    fh.write("ok\n")
-
-resolve_fn = None
-ide_lib_dir = os.path.join(ide_libexec_dir, "ide_lib")
-if os.path.isdir(ide_lib_dir):
-    pkg = importlib.import_module("ide_lib")
-    resolve_fn = getattr(pkg, "resolve_workspace_file", None)
-    if resolve_fn is None:
-        for mod_info in pkgutil.iter_modules([ide_lib_dir]):
-            mod = importlib.import_module(f"ide_lib.{mod_info.name}")
-            resolve_fn = getattr(mod, "resolve_workspace_file", None)
-            if resolve_fn is not None:
-                break
-if resolve_fn is None:
-    txt = open(ide_file, encoding="utf-8").read()
-    m = re.search(r"IDE_PY_SRC <<\s*'PY'[^\n]*\n(.*?)\nPY\n", txt, re.S)
-    py_code = m.group(1) if m else txt
-    ns = {"__name__": "ide_mod", "__file__": ide_file}
-    os.environ.setdefault("IDE_BIN_DIR", ide_bin_dir)
-    exec(compile(py_code, ide_file, "exec"), ns)
-    resolve_fn = ns["resolve_workspace_file"]
-
-os.environ["TMUX"] = ""
-hit128 = resolve_fn("exact128.txt", dir128, "")
-orig_scandir = os.scandir
-calls = 0
-def spy_scandir(p):
-    global calls
-    calls += 1
-    return orig_scandir(p)
-os.scandir = spy_scandir
-if "scandir" in resolve_fn.__globals__:
-    resolve_fn.__globals__["scandir"] = spy_scandir
-res = resolve_fn("nonexistent_file.xyz", deep_dir, "")
-print("1" if (res == "" and 1 <= calls <= 128 and hit128 == leaf128) else f"calls={calls}:res={res}:hit128={hit128}")
-PY
-)"
+        # Verify 128-entry per-dir cap and 128-dir walk cap via Go unit test in internal/links
+        scandir_cap_ok="0"
+        if (cd "$SCRIPT_DIR" && go test -count=1 -run TestResolveWorkspaceFileScandirCap ./internal/links >/dev/null 2>&1); then
+            scandir_cap_ok="1"
+        fi
         exp_leaf="$(cd "$WIDE_DIR/top_005/work/inner" && pwd -P)/target_leaf.txt"
         if [ "$git_forks_non_git" = "0" ] && [ "$scandir_cap_ok" = "1" ] && \
            { ! command -v nvim >/dev/null 2>&1 || { [ "$opened_custom" = "$exp_leaf" ] && [ "$line_custom" = "2" ] && [ "$opened_scan" = "$exp_leaf" ] && [ "$line_scan" = "3" ]; }; }; then
@@ -1542,32 +1495,11 @@ SH
                 echo "FAIL:bin/ide Editor pane self-heal / untagged recovery:Expected recovered_term=$term_pane (got $recovered_term_pane, panes=$recovered_pane_cnt), 3 panes with healed Right Editor at left>0,top=0 (got panes=$healed_pane_cnt left=$healed_ed_left top=$healed_ed_top), and revived Editor active=$healed_ed_pane (got active=$revived_active_pane)"
             fi
 
-            # Verify resolve_nvim_bin numerical version sorting (0.11.0 chosen over 0.9.5 when multiple versions exist)
-            MISE_SORT_DIR="$(mktemp -d)"
-            mkdir -p "$MISE_SORT_DIR/mise/shims" "$MISE_SORT_DIR/mise/installs/neovim/0.9.5/bin" "$MISE_SORT_DIR/mise/installs/neovim/0.11.0/bin"
-            printf '#!/usr/bin/env bash\nexit 0\n' > "$MISE_SORT_DIR/mise/shims/nvim"
-            printf '#!/usr/bin/env bash\nexit 0\n' > "$MISE_SORT_DIR/mise/installs/neovim/0.9.5/bin/nvim"
-            printf '#!/usr/bin/env bash\nexit 0\n' > "$MISE_SORT_DIR/mise/installs/neovim/0.11.0/bin/nvim"
-            chmod +x "$MISE_SORT_DIR/mise/shims/nvim" "$MISE_SORT_DIR/mise/installs/neovim/0.9.5/bin/nvim" "$MISE_SORT_DIR/mise/installs/neovim/0.11.0/bin/nvim"
-            PY3_SORT_BIN="$(_hs_find_bin python3)"
-            [ -z "$PY3_SORT_BIN" ] && PY3_SORT_BIN="python3"
-            resolved_ver="$(PATH="$MISE_SORT_DIR/mise/shims:/usr/bin:/bin" "$PY3_SORT_BIN" - "$SCRIPT_DIR/bin/ide" <<'PYTEST'
-import sys, types
-with open(sys.argv[1], "r", encoding="utf-8") as f:
-    lines = f.read().splitlines()
-start = next(i for i, l in enumerate(lines) if "<<'PY'" in l) + 1
-end = next(i for i in range(start, len(lines)) if lines[i] == "PY")
-code = "\n".join(lines[start:end])
-mod = types.ModuleType("ide_mod")
-exec(compile(code, sys.argv[1], "exec"), mod.__dict__)
-print(mod.resolve_nvim_bin() or "")
-PYTEST
-)"
-            rm -rf "$MISE_SORT_DIR"
-            if [[ "$resolved_ver" == *"/0.11.0/bin/nvim" ]]; then
-                echo "PASS:bin/ide resolve_nvim_bin sorts mise neovim versions numerically (0.11.0 preferred over 0.9.5)"
+            # Verify ResolveNvimBin numerical version sorting (0.11.0 chosen over 0.9.5 when multiple versions exist)
+            if (cd "$SCRIPT_DIR" && go test -count=1 -run TestResolveNvimBinNumericSort ./internal/nvimrpc >/dev/null 2>&1); then
+                echo "PASS:bin/ide ResolveNvimBin sorts mise neovim versions numerically (0.11.0 preferred over 0.9.5)"
             else
-                echo "FAIL:bin/ide resolve_nvim_bin version sort:Expected */0.11.0/bin/nvim, got '$resolved_ver'"
+                echo "FAIL:bin/ide ResolveNvimBin version sort:TestResolveNvimBinNumericSort failed"
             fi
 
             "$SCRIPT_DIR/bin/ide" quit --force "ws_3pane_test" >/dev/null 2>&1

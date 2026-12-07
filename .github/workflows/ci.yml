@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [master, main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
   COLORTERM: truecolor
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -20,13 +27,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
       - name: Install test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh shellcheck
+          npm install -g pyright
+          go install github.com/mgechev/revive@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Run linting
-        run: make lint
+      - name: Run formatting, module hygiene, and strict lint
+        env:
+          STRICT_LINT: "1"
+        run: |
+          make format-check
+          make tidy-check
+          make lint
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 1b. Go Vulnerability Scan
+  # ─────────────────────────────────────────────────────────────────────────────
+  govulncheck:
+    name: Vulnerability Scan (govulncheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Run govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          go-version: 'stable'
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 2. Unit Tests
@@ -38,6 +75,10 @@ jobs:
       COLORTERM: truecolor
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
 
       - name: Install test dependencies
         env:
@@ -89,7 +130,7 @@ jobs:
       - name: Run unit tests
         env:
           GITHUB_TOKEN: ""
-        run: make test
+        run: make build && make test
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 3. Dotfiles & Makefile Lifecycle
@@ -174,11 +215,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
       - name: Install Zsh prerequisite on Ubuntu for user-space setup
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
+
+      - name: Ensure modern Bash on macOS for Bash unit tests
+        if: runner.os == 'macOS'
+        run: |
+          if [ ! -x /opt/homebrew/bin/bash ]; then
+            brew install bash
+          fi
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
 
       - name: Test CLI Validation
         run: |
@@ -196,6 +249,12 @@ jobs:
       - name: Run User Dotfiles Installation
         run: |
           ./setup.sh --user
+
+      - name: Run Portable Unit Tests
+        run: |
+          go test -race -shuffle=on -count=1 ./...
+          python3 -B -m unittest discover -s tests/py -v
+          ./tests/run.sh dotfiles env theme fonts system-setup
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 5. Fedora Container Setup
@@ -226,6 +285,11 @@ jobs:
         run: |
           ./setup.sh --os fedora --user
 
+      - name: Run Portable Unit Tests
+        run: |
+          python3 -B -m unittest discover -s tests/py -v
+          ./tests/run.sh dotfiles env system-setup
+
   # ─────────────────────────────────────────────────────────────────────────────
   # 6. CI Gatekeeper: Aggregated Status Check
   # ─────────────────────────────────────────────────────────────────────────────
@@ -234,6 +298,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - lint
+      - govulncheck
       - unit-tests
       - dotfiles-makefile
       - cross-platform-setup

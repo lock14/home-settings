@@ -1,7 +1,7 @@
 ---
 name: mono-tui-audit
 description: >-
-  Audits `home-settings` terminal UI code (`bin/ide`, `libexec/ide_lib/`, `dotfiles/.tmux.conf`,
+  Audits `home-settings` terminal UI code (`bin/ide`, `cmd/ide/`, `internal/`, `dotfiles/.tmux.conf`,
   `libexec/theme_lib/generators.py`, and `lua/solarized/ide.lua`) against the Monospace Design TUI (`mono-tui v0.2.5`)
   specification and `.agents/rules/monospace-tui.md`. Use when reviewing TUI changes, checking `80×24` layout and color
   degradation compliance, or diagnosing visual, scroll, and keyboard bugs.
@@ -9,7 +9,7 @@ description: >-
 
 # Monospace TUI audit skill
 
-Use this skill when auditing or reviewing `bin/ide`, `libexec/ide_lib/`, `libexec/theme_lib/generators.py`,
+Use this skill when auditing or reviewing `bin/ide`, `cmd/ide/`, `internal/`, `libexec/theme_lib/generators.py`,
 `dotfiles/.tmux.conf`, or `dotfiles/.config/nvim/lua/solarized/ide.lua` against the Monospace Design TUI
 (`mono-tui v0.2.5`) specification and `home-settings` project rules.
 
@@ -33,7 +33,7 @@ Use this skill when auditing or reviewing `bin/ide`, `libexec/ide_lib/`, `libexe
    - Confirm zero decorative emojis appear in `solarized-dark` or any classic daily driver theme.
    - Confirm `IDE_NERD_FONTS=0` and `TERM=dumb` omit PUA icons cleanly across `ide list`, `ide -s`,
      `ide _internal session-preview`, and `ide keys` (`[P1]`).
-   - Confirm `load_active_palette()` (`libexec/ide_lib/theme.py`) and `show_keys_cheatsheet()` (`bin/ide`) honor all
+   - Confirm `LoadActivePalette()` (`internal/theme/theme.go`) and `keys.Run()` (`internal/keys/`) honor all
      four capability tiers (`[OVERRIDE] §R3.2`, `§5.6`, and `§R7.1`): TrueColor, 256-color, 16-color, and monochrome SGR
      (`TERM=dumb` or `NO_COLOR`).
    - Confirm every status color pairs with a non-color text or symbol indicator (`§5.3`).
@@ -43,15 +43,15 @@ Use this skill when auditing or reviewing `bin/ide`, `libexec/ide_lib/`, `libexe
    - Confirm switcher panes render explicit `[PREVIEW]` versus `▸ ... [LIVE]` left-aligned top-border titles
      (`[OVERRIDE] §6.3` and `patterns.md` `Focused Surface`).
 3. **Width math, 80×24 responsiveness, and footer parity**:
-   - Confirm `SIDE_BY_SIDE_MIN_COLS = 90` (`libexec/ide_lib/switcher.py`) and `run_fzf_picker`
+   - Confirm `SideBySideMinCols = 90` (`internal/switcher/switcher.go`) and `run_fzf_picker`
      (`libexec/theme_lib/preview.py`) stack vertically below `90` columns (`[OVERRIDE] §1.6`).
-   - Confirm `format_sessions_footer_label` and `format_dir_picker_footer` (`libexec/ide_lib/keymap.py`) pack complete
+   - Confirm `FormatSessionsFooterLabel` and `FormatDirPickerFooter` (`internal/keymap/keymap.go`) pack complete
      `" · "`-separated hints (`" | "` on monochrome or ASCII terminals) within pane width (`[OVERRIDE] §1.4`, `§R4.11`).
    - Confirm top `tmux` chrome scales cleanly across `120`, `105`, and `95`-column tiers, while Neovim Telescope
      (`flex`) and `mini.files` adapt inside narrow split panes.
    - Confirm `ide keys` fits inside `108×34` (`<= 104×30` inner) on standard canvases and degrades to `<= 76×22` on
      `80×24` viewports (`[P2]`).
-   - Confirm width helpers (`visible_width`, `_expanded_cell_widths`, `trunc_visible`, and `trunc_ansi_line` using `…`
+   - Confirm width helpers (`VisibleWidth`, `TruncVisible`, and `TruncANSILine` using `…`
      per `[OVERRIDE] §R1.7`) preserve wide-character and tab alignment. Verify `theme --preview` stays rectangular
      (`visible_len == width`), styled lines end with `\033[0m`, and piped CLI output stays untruncated.
 4. **Keyboard layers, scroll smoothness, and zero-jank UI performance**:

@@ -29,8 +29,22 @@ if [ "$SKIP_ZSH" = false ]; then
         echo "  [DryRun] Adding source ~/.zshenv-addendum to ~/.zshenv and source ~/.zshrc-addendum to ~/.zshrc"
     else
         ZSH_DIR="${ZSH:-$HOME/.oh-my-zsh}"
+        OMZ_REPO_URL="https://github.com/ohmyzsh/ohmyzsh.git"
+        OMZ_PINNED_COMMIT="f8277e5043302a15094bedffcaca48e497fbcbac"
         if [ ! -d "$ZSH_DIR" ]; then
-            RUNZSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+            omz_tmp="${ZSH_DIR}.tmp.$$"
+            rm -rf "$omz_tmp"
+            mkdir -p "$omz_tmp"
+            if git -C "$omz_tmp" init -q && \
+               git -C "$omz_tmp" remote add origin "$OMZ_REPO_URL" && \
+               retry_cmd 3 2 git -C "$omz_tmp" fetch --depth=1 origin "$OMZ_PINNED_COMMIT" && \
+               git -C "$omz_tmp" checkout -q -B master FETCH_HEAD; then
+                mv "$omz_tmp" "$ZSH_DIR"
+            else
+                rm -rf "$omz_tmp"
+                echo "Error: Failed to install Oh-My-Zsh at commit $OMZ_PINNED_COMMIT" >&2
+                exit 1
+            fi
         fi
 
         ZSH_CUSTOM_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"

@@ -1,0 +1,112 @@
+package preview
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lock14/home-settings/internal/fleet"
+)
+
+func TestExpandedAndWrappedPreviewRows(t *testing.T) {
+	if got := AnsiVisibleWidth("\x1b[32mhello\x1b[0m", 8); got != 5 {
+		t.Fatalf("AnsiVisibleWidth = %d, want 5", got)
+	}
+	if got := AnsiVisibleWidth("a\tb", 8); got != 9 {
+		t.Fatalf("tab width = %d, want 9", got)
+	}
+	// 12 chars in 10 cols with 2-col wrap sign -> row 1: 10 chars, row 2: 2 (sign) + 2 = 4 -> 2 rows
+	if got := WrappedPreviewRows("123456789012", 10, 2, 8); got != 2 {
+		t.Fatalf("WrappedPreviewRows = %d, want 2", got)
+	}
+	// 20 chars in 10 cols with 2-col wrap sign -> row 1: 10, row 2: 2+8=10, row 3: 2+2 -> 3 rows
+	if got := WrappedPreviewRows("12345678901234567890", 10, 2, 8); got != 3 {
+		t.Fatalf("WrappedPreviewRows(20) = %d, want 3", got)
+	}
+}
+
+func TestCarrySGRPrefix(t *testing.T) {
+	lines := []string{
+		"\x1b[1;38;2;38;139;210mblue bold",
+		"still active",
+	}
+	got := CarrySGRPrefix(lines)
+	if got != "\x1b[1;38;2;38;139;210m" {
+		t.Fatalf("CarrySGRPrefix = %q, want bold+truecolor blue", got)
+	}
+	resetLines := append(lines, "done\x1b[0m")
+	if got := CarrySGRPrefix(resetLines); got != "" {
+		t.Fatalf("CarrySGRPrefix after reset = %q, want empty", got)
+	}
+}
+
+func TestSelectPreviewTailCarriesColorAndDropsTrailingBlanks(t *testing.T) {
+	raw := []string{
+		"\x1b[36mcyan header",
+		"line 2",
+		"line 3",
+		"line 4",
+		"   \x1b[0m  ",
+	}
+	tail := SelectPreviewTail(raw, []string{"hdr1", "hdr2"}, 4, 40, 0)
+	if len(tail) != 2 {
+		t.Fatalf("len(tail) = %d, want 2 (%v)", len(tail), tail)
+	}
+	if !strings.HasPrefix(tail[0], "\x1b[36m") {
+		t.Fatalf("expected carried cyan SGR prefix on %q", tail[0])
+	}
+	if tail[1] != "line 4" {
+		t.Fatalf("tail[1] = %q, want line 4", tail[1])
+	}
+}
+
+func TestResolveFzfWrapConfig(t *testing.T) {
+	t.Setenv("FZF_DEFAULT_OPTS_FILE", "")
+	t.Setenv("FZF_DEFAULT_OPTS", "--wrap-sign='>> ' --tabstop=4")
+	sw, ts := ResolveFzfWrapConfig()
+	if sw != 3 || ts != 4 {
+		t.Fatalf("ResolveFzfWrapConfig = (%d, %d), want (3, 4)", sw, ts)
+	}
+}
+
+func TestPipeHangupWatcherDetectsClosedReader(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close() }()
+	watcher := NewPipeHangupWatcher(int(w.Fd()), true)
+	defer watcher.Close()
+	if watcher.IsClosed() {
+		t.Fatal("pipe should not be closed while reader is open")
+	}
+	_ = r.Close()
+	if !watcher.WaitClosed(200 * time.Millisecond) {
+		t.Fatal("expected WaitClosed to detect closed reader")
+	}
+}
+
+func TestFormatFleetSessionsLines(t *testing.T) {
+	t.Setenv("IDE_NERD_FONTS", "0")
+	esc := map[string]string{
+		"BLUE": "", "CYAN": "", "GREEN": "", "ORANGE": "", "YELLOW": "",
+		"BASE0": "", "BASE01": "", "BASE1": "", "RESET": "",
+	}
+	entries := []fleet.Entry{
+		{
+			Sess: "proj-a", AICLI: "agy", State: "ATTN", StateLabel: "ATTN 2m",
+			NeedsAttn: true, ShortPath: "~/proj-a", GitBranch: "main", GitDirty: true,
+			WorktreePeers: []string{"proj-b"}, QuitErr: "Unsaved",
+		},
+	}
+	rows := FormatFleetSessionsLines(entries, esc, 100)
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(rows))
+	}
+	if !strings.HasPrefix(rows[0], "proj-a\t! proj-a") ||
+		!strings.Contains(rows[0], "[unsaved]") ||
+		!strings.Contains(rows[0], "main*") {
+		t.Fatalf("unexpected row format: %q", rows[0])
+	}
+}

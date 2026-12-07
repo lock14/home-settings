@@ -150,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     for pkg_base in (
         os.path.join(root_dir, "libexec"),
         os.path.join(root_dir, "tests", "lint"),
+        os.path.join(root_dir, "tests", "py"),
         os.path.join(root_dir, "bin"),
     ):
         if not os.path.isdir(pkg_base):

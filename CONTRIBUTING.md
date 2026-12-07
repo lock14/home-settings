@@ -11,14 +11,20 @@ suites locally. Every script enforces `set -euo pipefail` for fail-fast safety.
 
 | Target | Command | Purpose |
 | :--- | :--- | :--- |
+| Build Go CLIs | `make build` | Compile native zero-dependency Go binaries (`.build/ide`) from `cmd/` and `internal/` |
 | User install | `make install` | Install dotfiles, `bin/` utilities, fonts, plugins, and Mise tools without `sudo` (`./setup.sh --user`) |
 | Full system install | `make system` | Provision native OS packages and the user environment (`./setup.sh`, requires `sudo`) |
 | Uninstall | `make uninstall` | Remove managed symlinks, fonts, and binaries (`./setup.sh --uninstall`) |
 | Theme asset sync | `make sync-themes` | Regenerate `.tmTheme`, `btop`, Ghostty, standalone Vim and Bash tables, and doc catalogs from `colors/themes/*.theme` |
-| Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, doc and keybind parity, and theme sync |
-| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 10 domain suites (500+ assertions) |
-| Targeted suite | `make test-<suite>` | Run a single suite (`make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, or `make test-fonts`) |
-| Full verification | `make check` | Run both `make lint` and `make test` |
+| Go formatting | `make format` | Format all Go source files under `cmd/` and `internal/` with `gofmt -s` |
+| Format check | `make format-check` | Verify Go source files under `cmd/` and `internal/` match `gofmt -s` |
+| Module hygiene | `make tidy-check` | Verify `go.mod` is valid, tidy, and free of external dependencies |
+| Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, `pyright`, `gofmt`, `go vet`, `revive`, doc and keybind parity, and theme sync |
+| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 12 domain suites (Go `-race -shuffle=on`, Python, and shell integration assertions) |
+| Go benchmarks | `make bench` | Run Go micro-benchmarks with allocation tracking (`-benchmem`) |
+| Targeted suite | `make test-<suite>` | Run a single suite (`make test-go`, `make test-py`, `make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, or `make test-fonts`) |
+| Full verification | `make check` | Run `format-check`, `tidy-check`, `lint`, `test`, and personal path hygiene checks |
+| Clean artifacts | `make clean` | Remove local `.build/` compiled binaries |
 | Help | `make help` | Print available `Makefile` targets (default when running bare `make`) |
 
 ## Repository architecture and layout
@@ -31,13 +37,19 @@ home-settings/
 ├── setup.sh                         # Zero-prerequisite provisioning CLI and remote bootstrapper
 ├── Makefile                         # Declarative task runner (install, system, uninstall, lint, test, check)
 ├── .mise.toml                       # Mise toolchains (Java, Node, Go, Python, Rust, Lean 4, Terraform, CLIs)
+├── mise.lock                        # Lockfile pinning Mise tool versions across Linux and macOS targets
+├── go.mod                           # Zero-dependency Go module for native compiled CLI binaries
+├── revive.toml                      # Strict Go static analysis rules (20 rules, 120-column limit)
 ├── AGENTS.md                        # Core architecture invariants and agent workflow guide
 ├── CONTRIBUTING.md                  # Maintainer layout, Makefile targets, recipes, and PR standards
+│
+├── cmd/ide/                         # Compiled Go entrypoint for bin/ide (built into .build/ide)
+├── internal/                        # Zero-dependency Go packages backing bin/ide (layout, fleet, tmux, vcs, RPC, links)
 │
 ├── bin/                             # Pure standalone Unix utilities (symlinked 1:1 to ~/.local/bin/)
 │   ├── gen-passwd                   # Password generator with custom character sets
 │   ├── gnome-terminal-solarized     # GNOME Terminal TrueColor profile provisioner
-│   ├── ide                          # Tmux, Neovim, and AI Agent (agy, claude, codex) IDE workspace launcher
+│   ├── ide                          # Thin launcher executing compiled Go .build/ide workspace orchestrator
 │   ├── macos-terminal-solarized     # macOS Terminal.app TrueColor profile provisioner
 │   ├── repeat-until-success         # Command retry loop with configurable delay
 │   ├── sum                          # High-performance AWK number summation and stats
@@ -45,7 +57,6 @@ home-settings/
 │   └── update-system                # Cross-platform system package, Snap, Flatpak, and toolchain updater
 │
 ├── libexec/                         # Private Python 3.9+ packages backing bin/ utilities
-│   ├── ide_lib/                     # Domain package backing bin/ide (layout, fleet, tmux, git, RPC, links)
 │   └── theme_lib/                   # Domain package backing bin/theme and terminal profile provisioners
 │
 ├── setup/                           # Provisioning engine internals
@@ -110,7 +121,7 @@ home-settings/
     ├── sync-treesitter.lua          # Headless Tree-sitter parser installer reading treesitter.lua
     ├── lint/                        # Standalone Python 3.9+ documentation and AST linters
     ├── fixtures/sample-code/        # Polyglot sample files for bat, Vim, and Neovim syntax tests
-    └── test-*.{sh,zsh}              # 10 domain test suites (500+ assertions)
+    └── test-*.{sh,zsh}              # 12 domain test suites (500+ assertions)
 ```
 
 ## Common contributor workflows

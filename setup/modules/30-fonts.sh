@@ -74,6 +74,7 @@ fi
 # 3. Validate cached archive and download atomically only when a font is missing
 ARCHIVE_VERSION="v3.5.1"
 ARCHIVE_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${ARCHIVE_VERSION}/Meslo.tar.xz"
+ARCHIVE_SHA256="6b6624632dc6873dfb7681c3f818e7c01ab601ab707690b6440933bbe57e2b11"
 CACHED_ARCHIVE="$CACHE_DIR/Meslo-${ARCHIVE_VERSION}.tar.xz"
 MIN_ARCHIVE_BYTES=4500000
 MIN_FONT_BYTES=2500000
@@ -84,8 +85,17 @@ FONTS=(
     "MesloLGSNerdFontMono-BoldItalic.ttf"
 )
 
-if [ -f "$CACHED_ARCHIVE" ] && [ "$(file_byte_size "$CACHED_ARCHIVE")" -lt "$MIN_ARCHIVE_BYTES" ]; then
-    rm -f "$CACHED_ARCHIVE"
+archive_checksum_valid() {
+    local path="$1"
+    local actual=""
+    actual="$(file_sha256 "$path" 2>/dev/null || true)"
+    [ -n "$actual" ] && [ "$actual" = "$ARCHIVE_SHA256" ]
+}
+
+if [ -f "$CACHED_ARCHIVE" ]; then
+    if [ "$(file_byte_size "$CACHED_ARCHIVE")" -lt "$MIN_ARCHIVE_BYTES" ] || ! archive_checksum_valid "$CACHED_ARCHIVE"; then
+        rm -f "$CACHED_ARCHIVE"
+    fi
 fi
 
 need_download=0
@@ -98,6 +108,12 @@ done
 
 if [ "$need_download" -eq 1 ] && [ ! -s "$CACHED_ARCHIVE" ]; then
     atomic_download_url "$ARCHIVE_URL" "$CACHED_ARCHIVE"
+    if ! archive_checksum_valid "$CACHED_ARCHIVE"; then
+        actual_sha="$(file_sha256 "$CACHED_ARCHIVE" 2>/dev/null || echo "unavailable")"
+        rm -f "$CACHED_ARCHIVE"
+        echo "Error: SHA-256 checksum mismatch for $ARCHIVE_URL (expected $ARCHIVE_SHA256, got $actual_sha)" >&2
+        exit 1
+    fi
 fi
 
 # 4. Extract missing fonts into cache and install to target atomically (preserving open inodes)

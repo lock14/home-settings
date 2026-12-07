@@ -38,7 +38,7 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Never | No root `Ctrl+hjkl` traps, guessed tmux targets, polling chrome, or SSH display spoofing | Keep `Ctrl+hjkl` inside Neovim splits (`Alt+hjkl` universal), keep IDE panes in one `ide` window with `_ide_park_<role>` parking and `@ide_socket` RPC, and target `tmux` via exact `=NAME` or `=NAME:`. Isolate `TMUX_TMPDIR` tests, transition AI state via hooks only with zero `#(...)` polling, never remap `:q`/`:wq`/`:qa`/`:wqa`, never hot-reload live servers from setup modules, and never probe local `:0` displays over SSH (see [docs/ide-architecture.md](docs/ide-architecture.md)). |
 | Never | No feature accretion or typographic violations in docs | Integrate doc updates holistically into the 4-tier architecture and lookup tables without appending flat lists, bolding code or table keys, or using prose slashes, arrows, or Latin abbreviations (see [docs/writing-style.md](docs/writing-style.md)). |
 | Always | Portable `.vimrc` and zero-dependency `.bashrc-addendum` parity | Keep `dotfiles/.vimrc` single-file and keep `dotfiles/.bashrc-addendum` with `dotfiles/.config/shell/` free of Python and Zsh dependencies (supporting built-in themes, shelf version control prompt, inline `Ctrl+r` history drawer, and lone-file degradation). |
-| Always | Clean entrypoint, `setup/`, `libexec/`, and XDG modular boundaries | Keep `setup.sh`, `Makefile`, `bin/ide`, `bin/theme`, `init.lua`, and top-level dotfiles thin with `set -euo pipefail` idempotency. Place installer stages in `setup/modules/<NN>-<name>.sh`, Bash helpers in `setup/lib/*.sh`, and Neovim modules in `lua/solarized/*.lua`. Keep Python 3.9+ packages in `libexec/{ide_lib,theme_lib}/*.py` (`from __future__ import annotations`, XDG `PYTHONPYCACHEPREFIX`, zero `__pycache__`), Mise tools in `.mise.toml`, and Go paths in XDG `GOPATH` and `GOCACHE`. |
+| Always | Clean entrypoint, `cmd/`, `internal/`, `setup/`, `libexec/`, and XDG modular boundaries | Keep `setup.sh`, `Makefile`, `bin/ide`, `bin/theme`, `init.lua`, and top-level dotfiles thin with `set -euo pipefail` idempotency. Place zero-dependency Go `ide` packages in `cmd/ide/` and `internal/`, installer stages in `setup/modules/<NN>-<name>.sh`, Bash helpers in `setup/lib/*.sh`, and Neovim modules in `lua/solarized/*.lua`. Keep Python 3.9+ packages in `libexec/theme_lib/*.py` (`from __future__ import annotations`, XDG `PYTHONPYCACHEPREFIX`, zero `__pycache__`), Mise tools in `.mise.toml` and `mise.lock`, and Go paths in XDG `GOPATH` and `GOCACHE`. |
 
 ## 2. Component matrix and associated test suites
 
@@ -47,12 +47,13 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Provisioning CLI and task facade | `setup.sh` and `Makefile` | Orchestrator (`./setup.sh`, `curl \| bash`, `make`) | `tests/test-system-setup.sh` |
 | Installer libraries and stages | `setup/lib/*.sh` and `setup/modules/*.sh` (`00` through `99`) | Internal runtime for `setup.sh` and `bin/update-system` | `tests/test-system-setup.sh`, `tests/test-dotfiles.sh`, `tests/test-bin.sh` |
 | Standalone CLI utilities | `bin/*` (`gen-passwd`, `gnome-terminal-solarized`, `ide`, `macos-terminal-solarized`, `repeat-until-success`, `sum`, `theme`, `update-system`) | `$HOME/.local/bin/` | `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-ide-fleet.sh`, `tests/test-system-setup.sh` |
-| Internal Python CLI packages | `libexec/ide_lib/*.py` and `libexec/theme_lib/*.py` | Private repository packages imported by `bin/ide`, `bin/theme`, and terminal scripts | `tests/test-ide-fleet.sh`, `tests/test-theme.sh`, `tests/test-bin.sh` |
+| Compiled Go IDE packages | `go.mod`, `cmd/ide/`, and `internal/*/` | Zero-dependency compiled `.build/ide` binary backing `bin/ide` and `ide vcs` | `make test-go`, `tests/test-ide-fleet.sh`, `tests/test-bin.sh` |
+| Internal Python CLI packages | `libexec/theme_lib/*.py` | Private repository package imported by `bin/theme` and terminal scripts | `make test-py`, `tests/test-theme.sh`, `tests/test-bin.sh` |
 | Declarative dotfiles and shell runtime | `dotfiles/` and `dotfiles/.config/shell/*.{sh,zsh}` | `$HOME/` and `${XDG_CONFIG_HOME:-$HOME/.config}/` | `tests/test-dotfiles.sh`, `tests/test-env.sh`, `tests/test-zsh.zsh`, `tests/test-completions.sh` |
 | Neovim, Tree-sitter, and Vim | `dotfiles/.config/nvim/` (`init.lua`, `lua/solarized/*.lua`, `queries/`, `after/queries/`) and `dotfiles/.vimrc` | `${XDG_CONFIG_HOME:-$HOME/.config}/nvim/` and `$HOME/.vimrc` | `tests/test-vim.sh`, `tests/test-dotfiles.sh` |
 | Themes, terminal profiles, and `bat` grammars | `colors/themes/*.theme`, `colors/*.tmTheme`, `colors/gnome-terminal-solarized.dconf`, `colors/Solarized-Dark.terminal`, `syntaxes/*.sublime-syntax` | `${XDG_CONFIG_HOME:-$HOME/.config}/bat/`, `dconf`, `Terminal.app` | `tests/test-theme.sh`, `tests/test-dotfiles.sh`, `tests/test-env.sh` |
 | Polyglot toolchains and fonts | `.mise.toml` and `setup/modules/{30-fonts,40-mise}.sh` | `${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml` and XDG or macOS fonts | `tests/test-system-setup.sh`, `tests/test-fonts.sh` |
-| Monospace TUI rules and skills | `.agents/rules/monospace-tui.md`, `.agents/skills/mono-tui-design/`, `.agents/skills/mono-tui-audit/` | Scoped agent rules and `mono-tui v0.2.5` reference library governing `bin/ide`, `libexec/ide_lib/`, `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and `lua/solarized/{ide,plugins}.lua` | `tests/test-ide-fleet.sh`, `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-vim.sh`, `tests/lint/{lint_docs,lint_keybinds}.py` |
+| Monospace TUI rules and skills | `.agents/rules/monospace-tui.md`, `.agents/skills/mono-tui-design/`, `.agents/skills/mono-tui-audit/` | Scoped agent rules and `mono-tui v0.2.5` reference library governing `bin/ide`, `internal/{keymap,keys,launcher,layout,preview,switcher}/`, `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and `lua/solarized/{ide,plugins}.lua` | `tests/test-ide-fleet.sh`, `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-vim.sh`, `tests/lint/{lint_docs,lint_keybinds}.py` |
 | Test runners, static linters, and fixtures | `tests/run.sh`, `tests/lint.sh`, `tests/test-helper.sh`, `tests/lint/*.py`, `tests/fixtures/sample-code/*` | Verification and CI harness | All `tests/test-*.{sh,zsh}` |
 
 ## 3. Step-by-step task recipes for agents
@@ -106,7 +107,8 @@ Before concluding any task:
    ```
 
    Executes `./tests/lint.sh` across `zsh -n`, `bash -n`, `/bin/sh -n` (including `.tmux.conf` and `75-ai-hooks.sh`),
-   parallel `shellcheck`, and `tests/lint/{lint_python,lint_docs,lint_keybinds}.py`.
+   parallel `shellcheck`, `gofmt -s`, `go vet`, `revive`, `pyright`, and
+   `tests/lint/{lint_python,lint_docs,lint_keybinds}.py`.
 
 2. **Run the automated test suite**:
 
@@ -114,9 +116,9 @@ Before concluding any task:
    make test
    ```
 
-   Executes `./tests/run.sh` across all 10 domain suites (`system-setup`, `dotfiles`, `bin`, `theme`, `ide-fleet`,
-   `env`, `zsh`, `completions`, `vim`, and `fonts`). Pass a suite name such as `./tests/run.sh vim` during targeted
-   iteration.
+   Executes `./tests/run.sh` across all 12 domain suites (`go`, `py`, `system-setup`, `dotfiles`, `bin`, `theme`,
+   `ide-fleet`, `env`, `zsh`, `completions`, `vim`, and `fonts`). Pass a suite name such as `./tests/run.sh vim` during
+   targeted iteration.
 
 3. **Verify path hygiene and agent rule budget**: Inspect `git diff` to confirm zero personal paths or untracked
    artifacts exist. Keep `AGENTS.md` under 150 lines and 24 KB by placing deep subsystem prose in `docs/*.md` and
