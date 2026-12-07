@@ -1,5 +1,8 @@
 # home-settings
 
+[![CI](https://github.com/lock14/home-settings/actions/workflows/ci.yml/badge.svg)](https://github.com/lock14/home-settings/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 `home-settings` sets up a ready-to-use terminal, AI coding workspace, code editor, shell prompt, color themes, and
 developer runtimes in one command. It works across modern Unix workstations:
 
@@ -16,7 +19,8 @@ Install with the remote one-liner on a new machine, or clone the repository firs
 
 ### One-command install (new machines)
 
-Run the remote bootstrapper in Bash without cloning first:
+Run the remote bootstrapper in Bash without cloning first, or clone the repository below to inspect `setup.sh` and
+preview changes with `./setup.sh --dry-run` before running it:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lock14/home-settings/main/setup.sh | bash
@@ -117,7 +121,17 @@ Each guide below focuses on one stage of working with `home-settings`:
 ## Contributing and architecture
 
 Maintainers and contributors can find the repository directory map, `Makefile` verification targets, and extension
-recipes in [CONTRIBUTING.md](CONTRIBUTING.md). Deep design specifications live in
+recipes in [CONTRIBUTING.md](CONTRIBUTING.md). Community standards and private vulnerability reporting live in
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). Deep design specifications live in
 [docs/ide-architecture.md](docs/ide-architecture.md),
 [docs/color-architecture.md](docs/color-architecture.md), and
 [docs/writing-style.md](docs/writing-style.md).
+
+## License
+
+`home-settings` is licensed under the MIT License ([LICENSE](LICENSE)), except for the three verbatim `mono-tui`
+reference documents under `.agents/skills/mono-tui-design/references/` which remain licensed under CC BY-SA 4.0. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party license notices and palette attributions.
+
+This is a personal project. The views, code, and opinions expressed here are my own and do not represent those of my
+current or past employers.

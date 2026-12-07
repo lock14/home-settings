@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a new workflow, platform capability, theme, or CLI option
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow problem
+      description: Describe the friction or gap in your current workstation, shell, editor, or IDE workflow.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the expected behavior, flags, shortcuts, or defaults.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Target platforms
+      options:
+        - label: Debian-based Linux (Ubuntu, Debian, Pop!_OS)
+        - label: RHEL-based Linux (Fedora, RHEL, Rocky, Alma)
+        - label: macOS (Apple Silicon or Intel)

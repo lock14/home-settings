@@ -1,5 +1,6 @@
 %YAML 1.2
 ---
+# Adapted from sublimehq/Packages (MIT License). See THIRD_PARTY_NOTICES.md.
 # http://www.sublimetext.com/docs/3/syntax.html
 
 # The structure and lexicon of this syntax reflects the Go spec:
