@@ -446,6 +446,42 @@ _solarized_vcs_build_pr_url() {
     return 0
 }
 
+_solarized_vcs_resolve_commondir() {
+    local gd="$1"
+    local commondir="$gd"
+    if [ -r "$gd/commondir" ]; then
+        local common_line=""
+        IFS= read -r common_line < "$gd/commondir" || true
+        common_line="${common_line%$'\r'}"
+        common_line="${common_line%/}"
+        if [ -n "$common_line" ] && [ "$common_line" != "." ]; then
+            if [[ "$common_line" == /* ]]; then
+                commondir="$common_line"
+            else
+                local c_base="${gd%/}" c_rel="$common_line"
+                if [[ "$c_base" != /* ]]; then
+                    c_base="${PWD%/}/${c_base#./}"
+                fi
+                while [[ "$c_rel" == ../* || "$c_rel" == ".." ]]; do
+                    c_base="${c_base%/*}"
+                    [ -n "$c_base" ] || c_base="/"
+                    if [ "$c_rel" = ".." ]; then
+                        c_rel=""
+                    else
+                        c_rel="${c_rel#../}"
+                    fi
+                done
+                if [ -n "$c_rel" ]; then
+                    commondir="${c_base%/}/$c_rel"
+                else
+                    commondir="$c_base"
+                fi
+            fi
+        fi
+    fi
+    REPLY="$commondir"
+}
+
 # Asynchronous / callable PR/MR state discovery worker in Bash (Tier 1 Forge CLIs, Tier 2 git ls-remote
 # virtual PR refs with merged-PR guard, Tier 3 Bitbucket Cloud API, atomic cache state update).
 _solarized_vcs_refresh_pr_cache() {
@@ -507,29 +543,8 @@ _solarized_vcs_refresh_pr_cache() {
     fi
 
     if [ -z "$cache_file" ]; then
-        local commondir="$gitdir"
-        if [ -r "$gitdir/commondir" ]; then
-            local common_line=""
-            IFS= read -r common_line < "$gitdir/commondir" || true
-            common_line="${common_line%$'\r'}"
-            common_line="${common_line%/}"
-            if [ -n "$common_line" ] && [ "$common_line" != "." ]; then
-                if [[ "$common_line" == /* ]]; then
-                    commondir="$common_line"
-                else
-                    local c_base="${gitdir%/}" c_rel="$common_line"
-                    while [[ "$c_rel" == ../* || "$c_rel" == ".." ]]; do
-                        c_base="${c_base%/*}"
-                        if [ "$c_rel" = ".." ]; then
-                            c_rel=""
-                        else
-                            c_rel="${c_rel#../}"
-                        fi
-                    done
-                    [ -n "$c_rel" ] && commondir="$c_base/$c_rel" || commondir="$c_base"
-                fi
-            fi
-        fi
+        _solarized_vcs_resolve_commondir "$gitdir"
+        local commondir="$REPLY"
         local c_dir="${GIT_PR_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt}"
         local repo_key="${commondir//[^A-Za-z0-9._-]/_}"
         cache_file="$c_dir/${repo_key}.state"
@@ -754,8 +769,8 @@ _solarized_vcs_refresh_pr_cache() {
     if [ ! -d "$HOME" ] || [ ! -d "$cache_dir" ]; then
         return 0
     fi
-    local tmp_file="${cache_file}.tmp.$$"
-    {
+    local tmp_file="${cache_file}.tmp.$$.${BASHPID:-0}.$RANDOM"
+    if {
         if [ -r "$cache_file" ]; then
             local existing_line=""
             while IFS= read -r existing_line || [ -n "$existing_line" ]; do
@@ -766,7 +781,11 @@ _solarized_vcs_refresh_pr_cache() {
             done < "$cache_file"
         fi
         printf '%s|%s|%s|%s\n' "$branch" "${found_num:-NONE}" "$found_url" "$now"
-    } > "$tmp_file" 2>/dev/null && mv -f "$tmp_file" "$cache_file" 2>/dev/null || rm -f "$tmp_file" 2>/dev/null
+    } > "$tmp_file" 2>/dev/null; then
+        mv -f "$tmp_file" "$cache_file" 2>/dev/null || rm -f "$tmp_file" 2>/dev/null || true
+    else
+        rm -f "$tmp_file" 2>/dev/null || true
+    fi
     rm -f "${cache_file}.lock" 2>/dev/null || true
     return 0
 }
@@ -996,29 +1015,8 @@ _solarized_bash_prompt() {
 
             if [ -n "$raw_branch" ]; then
                 local vcs_host_icon="" pr_num="" pr_url=""
-                local commondir="$gitdir"
-                if [ -r "$gitdir/commondir" ]; then
-                    local common_line=""
-                    IFS= read -r common_line < "$gitdir/commondir" || true
-                    common_line="${common_line%$'\r'}"
-                    common_line="${common_line%/}"
-                    if [ -n "$common_line" ] && [ "$common_line" != "." ]; then
-                        if [[ "$common_line" == /* ]]; then
-                            commondir="$common_line"
-                        else
-                            local c_base="${gitdir%/}" c_rel="$common_line"
-                            while [[ "$c_rel" == ../* || "$c_rel" == ".." ]]; do
-                                c_base="${c_base%/*}"
-                                if [ "$c_rel" = ".." ]; then
-                                    c_rel=""
-                                else
-                                    c_rel="${c_rel#../}"
-                                fi
-                            done
-                            [ -n "$c_rel" ] && commondir="$c_base/$c_rel" || commondir="$c_base"
-                        fi
-                    fi
-                fi
+                _solarized_vcs_resolve_commondir "$gitdir"
+                local commondir="$REPLY"
 
                 local branch_remote="" first_remote_name="" branch_pr="" branch_pr_url="" merge_forge_hint=""
                 local -a remote_names=() remote_urls=() remote_forge_names=() remote_forge_vals=() insteadof_prefixes=() insteadof_bases=() seen_cfgs=()

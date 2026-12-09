@@ -106,14 +106,14 @@ prepend_existing_paths() {
     done
 }
 
-# Run in-place sed portably across GNU sed (Linux) and BSD sed (macOS).
+# Run in-place sed portably across GNU/BusyBox sed and BSD sed (macOS).
 sed_in_place() {
     local target_file="$1"
     shift
-    if [ "${OS:-}" = "macos" ]; then
-        sed -i '' "$@" "$target_file"
-    else
+    if sed --version >/dev/null 2>&1 || sed --help 2>&1 | grep -Fq "BusyBox"; then
         sed -i "$@" "$target_file"
+    else
+        sed -i '' "$@" "$target_file"
     fi
 }
 

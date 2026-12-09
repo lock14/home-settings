@@ -89,12 +89,41 @@ backup_existing_path() {
     local dst="$1"
     local base_bak bak idx=1
     base_bak="${dst}.bak.$(date +%s)"
+
+    if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+        local lock_dir="${dst}.hs-bak-lock"
+        local locked=0 tries=0
+        while [ "$tries" -lt 50 ]; do
+            if mkdir "$lock_dir" 2>/dev/null; then
+                locked=1
+                break
+            fi
+            tries=$((tries + 1))
+            sleep 0.05 2>/dev/null || sleep 1
+        done
+        bak="$base_bak"
+        while [ -e "$bak" ] || [ -L "$bak" ]; do
+            bak="${base_bak}.${idx}"
+            idx=$((idx + 1))
+        done
+        mv "$dst" "$bak"
+        if [ "$locked" -eq 1 ]; then
+            rmdir "$lock_dir" 2>/dev/null || true
+        fi
+        printf '%s\n' "$bak"
+        return 0
+    fi
+
+    # Atomically reserve a regular-file backup slot via noclobber before rename.
     bak="$base_bak"
-    while [ -e "$bak" ] || [ -L "$bak" ]; do
+    while ! ( set -C; : > "$bak" ) 2>/dev/null; do
         bak="${base_bak}.${idx}"
         idx=$((idx + 1))
     done
-    mv "$dst" "$bak"
+    if ! mv -f "$dst" "$bak"; then
+        rm -f "$bak"
+        return 1
+    fi
     printf '%s\n' "$bak"
 }
 

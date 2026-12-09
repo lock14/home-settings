@@ -9,9 +9,9 @@ alias gpushf='git push -u --force-with-lease origin HEAD'
 alias gpull='git pull --rebase --autostash'
 alias gup='git pull --rebase --autostash --prune'
 # shellcheck disable=SC2154
-alias gprune='git fetch --prune 2>/dev/null; target=$(git show-ref --verify --quiet refs/heads/main && echo main || (git show-ref --verify --quiet refs/heads/master && echo master || git rev-parse --abbrev-ref HEAD 2>/dev/null)); git branch --merged "$target" | sed "s/^[ *]*//" | grep -E -v "^(main|master|$target|$(git rev-parse --abbrev-ref HEAD 2>/dev/null))$" | while read -r b; do [ -n "$b" ] && git branch -d "$b"; done'
+alias gprune='git fetch --prune 2>/dev/null; target=$(git show-ref --verify --quiet refs/heads/main && echo main || (git show-ref --verify --quiet refs/heads/master && echo master || git rev-parse --abbrev-ref HEAD 2>/dev/null)); cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true); git branch --merged "$target" | sed "s/^[ *]*//" | grep -Fxv -e main -e master -e "$target" -e "${cur:-main}" | while read -r b; do [ -n "$b" ] && git branch -d "$b"; done'
 # shellcheck disable=SC2154
-alias gpurge='target=$(git show-ref --verify --quiet refs/heads/main && echo main || (git show-ref --verify --quiet refs/heads/master && echo master || git rev-parse --abbrev-ref HEAD 2>/dev/null)); git branch --format="%(refname:short)" | grep -E -v "^(main|master|$target|$(git rev-parse --abbrev-ref HEAD 2>/dev/null))$" | while read -r b; do [ -n "$b" ] && git branch -D "$b"; done'
+alias gpurge='target=$(git show-ref --verify --quiet refs/heads/main && echo main || (git show-ref --verify --quiet refs/heads/master && echo master || git rev-parse --abbrev-ref HEAD 2>/dev/null)); cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true); git branch --format="%(refname:short)" | grep -Fxv -e main -e master -e "$target" -e "${cur:-main}" | while read -r b; do [ -n "$b" ] && git branch -D "$b"; done'
 # shellcheck disable=SC2154
 alias guser-branch='b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); if [ -z "$b" ] || [ "$b" = "HEAD" ]; then echo "Error: not on a valid branch" >&2; false; elif [ "$b" = "main" ] || [ "$b" = "master" ] || [ "$b" = "trunk" ]; then echo "Error: refusing to prefix $b branch" >&2; false; else git branch -m "${USER:-$(whoami)}/$(echo "$b" | sed -E "s|^(${USER:-$(whoami)}/)+||")"; fi'
 

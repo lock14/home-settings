@@ -57,13 +57,28 @@ if [ "$SKIP_ZSH" = false ]; then
             "https://github.com/zsh-users/zsh-completions.git|$ZSH_CUSTOM_DIR/plugins/zsh-completions"
         )
         zsh_pids=()
+        _cleanup_zsh_clones() {
+            local p
+            for p in "${zsh_pids[@]:-}"; do
+                kill "$p" 2>/dev/null || true
+            done
+        }
+        trap _cleanup_zsh_clones EXIT INT TERM
         for spec in "${zsh_repos[@]}"; do
             sync_git_plugin_repo "${spec%%|*}" "${spec#*|}" &
             zsh_pids+=("$!")
         done
+        clone_rc=0
         for pid in "${zsh_pids[@]}"; do
-            wait "$pid"
+            if ! wait "$pid"; then
+                clone_rc=1
+            fi
         done
+        trap - EXIT INT TERM
+        if [ "$clone_rc" -ne 0 ]; then
+            echo "Error: Failed to synchronize one or more Oh-My-Zsh plugins/themes." >&2
+            exit 1
+        fi
 
         if [ ! -f "$HOME/.zshrc" ]; then
             if [ -f "$ZSH_DIR/templates/zshrc.zsh-template" ]; then
@@ -81,6 +96,20 @@ if [ "$SKIP_ZSH" = false ]; then
         sed_in_place "$HOME/.zshrc" 's|ZSH_THEME="robbyrussell"|ZSH_THEME="powerlevel10k/powerlevel10k"|g'
         sed_in_place "$HOME/.zshrc" 's|plugins=(git)|plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-completions)|g'
         sed_in_place "$HOME/.zshrc" -E 's/[[:space:]]*fzf-zsh-plugin//g'
+        if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ] && \
+           ! grep -Eq '^[[:space:]]*(zstyle[[:space:]]+['"'"'"]?:omz:update['"'"'"]?|DISABLE_AUTO_UPDATE=)' "$HOME/.zshrc" && \
+           grep -Eq '^[[:space:]]*([^#]*[;&|][[:space:]]*)?(source|\.)[[:space:]][^#]*oh-my-zsh\.sh' "$HOME/.zshrc"; then
+            tmp_zshrc="$(mktemp "$HOME/.zshrc.tmp.XXXXXX")"
+            cp -p "$HOME/.zshrc" "$tmp_zshrc" 2>/dev/null || true
+            awk -v q="'" '
+                !inserted && /^[[:space:]]*([^#]*[;&|][[:space:]]*)?(source|\.)[[:space:]][^#]*oh-my-zsh\.sh/ {
+                    print "zstyle " q ":omz:update" q " mode disabled"
+                    inserted = 1
+                }
+                { print }
+            ' "$HOME/.zshrc" > "$tmp_zshrc"
+            mv -f "$tmp_zshrc" "$HOME/.zshrc"
+        fi
         ensure_shell_rc_hook "$HOME/.zshenv" ".zshenv-addendum"
         ensure_shell_rc_hook "$HOME/.zshrc" ".zshrc-addendum"
     fi
@@ -109,7 +138,14 @@ fi
 
 # 4. Default Login Shell
 if [ "$SKIP_ZSH" = false ]; then
-    CURRENT_SHELL="$(getent passwd "${USER:-$(whoami)}" 2>/dev/null | cut -d: -f7 || echo "${SHELL:-}")"
+    target_user="${USER:-$(whoami)}"
+    CURRENT_SHELL=""
+    if command -v getent >/dev/null 2>&1; then
+        CURRENT_SHELL="$(getent passwd "$target_user" 2>/dev/null | cut -d: -f7 || true)"
+    elif [ "$OS" = "macos" ] && command -v dscl >/dev/null 2>&1; then
+        CURRENT_SHELL="$(dscl . -read "/Users/$target_user" UserShell 2>/dev/null | awk '{print $2; exit}' || true)"
+    fi
+    [ -n "$CURRENT_SHELL" ] || CURRENT_SHELL="${SHELL:-}"
     ZSH_BIN="$(command -v zsh 2>/dev/null || true)"
     if [ -n "$ZSH_BIN" ] && [ "$CURRENT_SHELL" != "$ZSH_BIN" ] && [ -t 0 ] && command -v chsh >/dev/null 2>&1; then
         echo "  Changing default login shell to Zsh ($ZSH_BIN)..."
