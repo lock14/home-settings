@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 from theme_lib.palette import ansi_palette_hex_list, resolve_single_theme
+from theme_lib.reload import atomic_write_bytes
 
 MACOS_ANSI_PLIST_KEYS: tuple[str, ...] = (
     "ANSIBlackColor",
@@ -226,9 +227,7 @@ def apply_macos_terminal_plist(
     prefs["Default Window Settings"] = label
     prefs["Startup Window Settings"] = label
 
-    plist_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(plist_path, "wb") as fh:
-        plistlib.dump(prefs, fh, fmt=plistlib.FMT_BINARY)
+    atomic_write_bytes(plist_path, plistlib.dumps(prefs, fmt=plistlib.FMT_BINARY), mode=0o600)
 
 
 def run_macos_helper_cli(argv: list[str]) -> int:

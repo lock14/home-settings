@@ -239,10 +239,7 @@ function M.extract_link_at_cursor()
     return nil, false
 end
 
-function M.resolve_custom_link_rule(word, cwd)
-    if not word or word == "" then
-        return nil
-    end
+local function custom_link_rules_path()
     local uv = vim.uv or vim.loop
     local xdg_cfg = vim.env.XDG_CONFIG_HOME
     if not xdg_cfg or xdg_cfg == "" then
@@ -256,7 +253,12 @@ function M.resolve_custom_link_rule(word, cwd)
     if not st or st.type ~= "file" then
         return nil
     end
-    local out = vim.fn.system({
+    return rules
+end
+
+local function build_custom_link_cmd(rules, word, cwd)
+    local uv = vim.uv or vim.loop
+    return {
         "bash",
         "-c",
         '. "$1" && declare -F ide_resolve_link >/dev/null && ide_resolve_link "$2" "$3"',
@@ -264,16 +266,65 @@ function M.resolve_custom_link_rule(word, cwd)
         rules,
         word,
         cwd or uv.cwd() or "",
-    })
-    if vim.v.shell_error ~= 0 or not out then
+    }
+end
+
+local function parse_custom_link_output(code, out)
+    if code ~= 0 or not out then
         return nil
     end
-    out = out:gsub("[\r\n]+$", "")
-    return out ~= "" and out or nil
+    local cleaned = out:gsub("[\r\n]+$", "")
+    return cleaned ~= "" and cleaned or nil
+end
+
+function M.resolve_custom_link_rule(word, cwd)
+    if not word or word == "" then
+        return nil
+    end
+    local rules = custom_link_rules_path()
+    if not rules then
+        return nil
+    end
+    local cmd = build_custom_link_cmd(rules, word, cwd)
+    if vim.system then
+        local res = vim.system(cmd, { text = true }):wait(2000)
+        return parse_custom_link_output(res and res.code or 1, res and res.stdout or nil)
+    end
+    local out = vim.fn.system(cmd)
+    return parse_custom_link_output(vim.v.shell_error, out)
+end
+
+local function resolve_custom_link_rule_async(word, cwd, on_done)
+    if not word or word == "" then
+        on_done(nil)
+        return
+    end
+    local rules = custom_link_rules_path()
+    if not rules then
+        on_done(nil)
+        return
+    end
+    local cmd = build_custom_link_cmd(rules, word, cwd)
+    if #vim.api.nvim_list_uis() == 0 or not vim.system then
+        on_done(M.resolve_custom_link_rule(word, cwd))
+        return
+    end
+    vim.system(cmd, { text = true }, vim.schedule_wrap(function(res)
+        on_done(parse_custom_link_output(res and res.code or 1, res and res.stdout or nil))
+    end))
+end
+
+local function resolve_ide_bin()
+    local cand = vim.fn.expand("$HOME/.local/bin/ide")
+    if vim.fn.executable(cand) == 1 then
+        return cand
+    end
+    local exe = vim.fn.exepath("ide")
+    return (exe ~= "") and exe or nil
 end
 
 local function open_external_url(url, base_dir)
-    if vim.env.TMUX and vim.env.TMUX ~= "" and ide_job_fn and vim.fn.executable(vim.fn.expand("$HOME/.local/bin/ide")) == 1 then
+    if vim.env.TMUX and vim.env.TMUX ~= "" and ide_job_fn and resolve_ide_bin() ~= nil then
         ide_job_fn("_internal", "open-link", url, url, base_dir)
     elseif vim.ui and vim.ui.open then
         vim.ui.open(url)
@@ -342,6 +393,22 @@ function M.follow_editor_link(at_mouse, fallback_tag)
         base_dir = uv.cwd()
     end
 
+    local function fallback_definition_or_tag()
+        if at_mouse or fallback_tag then
+            local has_lsp = vim.lsp
+                and vim.lsp.get_clients
+                and #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/definition" }) > 0
+            if has_lsp then
+                vim.lsp.buf.definition()
+                return true
+            elseif fallback_tag then
+                pcall(vim.cmd, "normal! \29")
+                return true
+            end
+        end
+        return false
+    end
+
     local target, is_md = M.extract_link_at_cursor()
     if target and target ~= "" then
         if target:sub(1, 1) == "#" and (is_md or vim.bo.filetype == "markdown") then
@@ -355,13 +422,17 @@ function M.follow_editor_link(at_mouse, fallback_tag)
         end
 
         if target:match("^https?://") then
-            local custom_target = M.resolve_custom_link_rule(target, base_dir)
-            if custom_target and custom_target:match("^file://") and open_local_file_target(custom_target, base_dir) then
-                return true
-            end
-            local open_url = (custom_target and custom_target:match("^https?://")) and custom_target or target
-            open_external_url(open_url, base_dir)
-            return true
+            local handled = false
+            resolve_custom_link_rule_async(target, base_dir, function(custom_target)
+                if custom_target and custom_target:match("^file://") and open_local_file_target(custom_target, base_dir) then
+                    handled = true
+                    return
+                end
+                local open_url = (custom_target and custom_target:match("^https?://")) and custom_target or target
+                open_external_url(open_url, base_dir)
+                handled = true
+            end)
+            return (#vim.api.nvim_list_uis() > 0) and true or handled
         end
 
         if is_md or vim.bo.filetype == "markdown" or target:match("^file://") or target:find("[/\\.]") then
@@ -369,32 +440,35 @@ function M.follow_editor_link(at_mouse, fallback_tag)
                 return true
             end
             if target:find("/") or target:match("^@?%d%d%d%d%d%d+$") then
-                local custom_target = M.resolve_custom_link_rule(target, base_dir)
-                if custom_target then
-                    if open_local_file_target(custom_target, base_dir) then
-                        return true
-                    elseif custom_target:match("^https?://") then
-                        open_external_url(custom_target, base_dir)
-                        return true
+                if #vim.api.nvim_list_uis() == 0 then
+                    local custom_target = M.resolve_custom_link_rule(target, base_dir)
+                    if custom_target then
+                        if open_local_file_target(custom_target, base_dir) then
+                            return true
+                        elseif custom_target:match("^https?://") then
+                            open_external_url(custom_target, base_dir)
+                            return true
+                        end
                     end
+                elseif custom_link_rules_path() then
+                    resolve_custom_link_rule_async(target, base_dir, function(custom_target)
+                        if custom_target then
+                            if open_local_file_target(custom_target, base_dir) then
+                                return
+                            elseif custom_target:match("^https?://") then
+                                open_external_url(custom_target, base_dir)
+                                return
+                            end
+                        end
+                        fallback_definition_or_tag()
+                    end)
+                    return true
                 end
             end
         end
     end
 
-    if at_mouse or fallback_tag then
-        local has_lsp = vim.lsp
-            and vim.lsp.get_clients
-            and #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/definition" }) > 0
-        if has_lsp then
-            vim.lsp.buf.definition()
-            return true
-        elseif fallback_tag then
-            pcall(vim.cmd, "normal! \29")
-            return true
-        end
-    end
-    return false
+    return fallback_definition_or_tag()
 end
 
 function M.setup(opts)

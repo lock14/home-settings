@@ -850,7 +850,7 @@ contexts:
 
     - match: '\b(import)\s+'
       captures:
-        1: keyword.control.c++
+        1: keyword.control.import.c++
       push:
         - meta_scope: meta.module.c++
         # Module name.
@@ -877,7 +877,7 @@ contexts:
 
     - match: '\b(module)(\s+)?'
       captures:
-        1: keyword.control.c++
+        1: keyword.control.import.module.c++
       push:
         - meta_scope: meta.module.c++
         # Module name.

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+from xml.sax.saxutils import escape as xml_escape
 
 from theme_lib.palette import (
     ALL_COLOR_KEYS,
@@ -73,6 +74,28 @@ def build_fzf_color_opts(
     )
 
 
+def _single_line_text(text: str) -> str:
+    """Collapse control and newline bytes to keep comments/headers single-line."""
+    return text.replace("\x00", "").replace("\r", " ").replace("\n", " ")
+
+
+def _shell_dq_escape(text: str) -> str:
+    """Escape text for safe interpolation inside double-quoted shell literals."""
+    cleaned = _single_line_text(text)
+    return (
+        cleaned.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("$", "\\$")
+        .replace("`", "\\`")
+    )
+
+
+def _shell_sq(text: str) -> str:
+    """Wrap text in a single-quoted shell literal safe across POSIX/Bash/Zsh."""
+    cleaned = _single_line_text(text)
+    return "'" + cleaned.replace("'", "'\"'\"'") + "'"
+
+
 def generate_tmtheme_text(base_tmtheme_text: str, theme: dict[str, str]) -> str:
     """Remap the canonical Solarized Dark .tmTheme XML into the target theme
     palette.
@@ -82,14 +105,14 @@ def generate_tmtheme_text(base_tmtheme_text: str, theme: dict[str, str]) -> str:
     out = pattern.sub(lambda m: replacements[m.group(0).upper()], base_tmtheme_text)
     return out.replace(
         "<string>Solarized-Dark-TrueColor</string>",
-        f"<string>{theme['BAT_THEME_NAME']}</string>",
+        f"<string>{xml_escape(_single_line_text(theme['BAT_THEME_NAME']))}</string>",
     )
 
 
 def generate_btop_theme_text(theme: dict[str, str]) -> str:
     """Generate a TrueColor btop .theme file for the given palette."""
     c = {k: v.lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
-    return f"""# {theme['THEME_LABEL']} TrueColor theme for btop
+    return f"""# { _single_line_text(theme['THEME_LABEL']) } TrueColor theme for btop
 # Matches the 16-color semantic palette architecture
 
 # Main background, empty for terminal default, need to be empty if you want transparent background
@@ -209,8 +232,9 @@ def generate_ghostty_config_text(theme: dict[str, str]) -> str:
         f"palette = {idx}={col}"
         for idx, col in enumerate(ansi_palette_hex_list(theme, lowercase=False))
     )
-    return f"""# Ghostty Terminal Configuration ({theme['THEME_LABEL']})
-theme = "{theme['GHOSTTY_THEME_NAME']}"
+    gt_name = _single_line_text(theme["GHOSTTY_THEME_NAME"]).replace("\\", "\\\\").replace('"', '\\"')
+    return f"""# Ghostty Terminal Configuration ({_single_line_text(theme['THEME_LABEL'])})
+theme = "{gt_name}"
 background = {theme['BASE03']}
 foreground = {theme['BASE0']}
 cursor-color = {theme['BASE0']}
@@ -243,19 +267,20 @@ def generate_btop_config_text(theme: dict[str, str], repo_dir: Path | None = Non
     """Generate btop.conf by updating color_theme on the repository baseline
     config.
     """
+    btop_name = _single_line_text(theme["BTOP_THEME_NAME"]).replace("\\", "\\\\").replace('"', '\\"')
     if repo_dir is not None:
         base_btop = repo_dir / "dotfiles" / ".config" / "btop" / "btop.conf"
         if base_btop.is_file():
             raw = base_btop.read_text(encoding="utf-8")
             return re.sub(
                 r'^color_theme\s*=\s*"[^"]*"',
-                f'color_theme = "{theme["BTOP_THEME_NAME"]}"',
+                lambda _m: f'color_theme = "{btop_name}"',
                 raw,
                 count=1,
                 flags=re.MULTILINE,
             )
-    return f"""# btop configuration ({theme['THEME_LABEL']} TrueColor)
-color_theme = "{theme['BTOP_THEME_NAME']}"
+    return f"""# btop configuration ({_single_line_text(theme['THEME_LABEL'])} TrueColor)
+color_theme = "{btop_name}"
 theme_background = true
 truecolor = true
 vim_keys = true
@@ -292,7 +317,7 @@ def generate_git_config_text(theme: dict[str, str]) -> str:
         minus_bg = c["MIX_RED"]
         minus_emph_bg = blend_hex(theme["RED"], theme["BASE03"], 0.30).lower()
     return f"""# Git configuration (XDG-compliant: ~/.config/git/config)
-# Configures delta as the default diff and log pager with authentic {theme['THEME_LABEL']} TrueColor styling
+# Configures delta as the default diff and log pager with authentic {_single_line_text(theme['THEME_LABEL'])} TrueColor styling
 
 [core]
     pager = delta
@@ -303,7 +328,7 @@ def generate_git_config_text(theme: dict[str, str]) -> str:
 [delta]
     navigate = true
     light = {light_val}
-    syntax-theme = {theme['BAT_THEME_NAME']}
+    syntax-theme = {_single_line_text(theme['BAT_THEME_NAME'])}
     line-numbers = true
     side-by-side = false
     commit-style = "{c['MAGENTA']}"
@@ -340,7 +365,7 @@ def generate_tealdeer_config_text(theme: dict[str, str]) -> str:
     cy_r, cy_g, cy_b = hex_to_rgb(theme["CYAN"])
     bl_r, bl_g, bl_b = hex_to_rgb(theme["BLUE"])
     mg_r, mg_g, mg_b = hex_to_rgb(theme["MAGENTA"])
-    return f"""# tealdeer (tldr) configuration — {theme['THEME_LABEL']} TrueColor
+    return f"""# tealdeer (tldr) configuration — {_single_line_text(theme['THEME_LABEL'])} TrueColor
 # Strict unbolded typography to prevent monospace glyph jitter
 
 [display]
@@ -388,14 +413,14 @@ def generate_active_theme_file_text(theme: dict[str, str]) -> str:
     shells.
     """
     lines = [
-        f"# Active Theme Snapshot: {theme['THEME_ID']}",
-        f'THEME_ID="{theme["THEME_ID"]}"',
-        f'THEME_LABEL="{theme["THEME_LABEL"]}"',
-        f'THEME_DESCRIPTION="{theme["THEME_DESCRIPTION"]}"',
-        f'THEME_MODE="{theme["THEME_MODE"]}"',
-        f'BAT_THEME_NAME="{theme["BAT_THEME_NAME"]}"',
-        f'BTOP_THEME_NAME="{theme["BTOP_THEME_NAME"]}"',
-        f'GHOSTTY_THEME_NAME="{theme["GHOSTTY_THEME_NAME"]}"',
+        f"# Active Theme Snapshot: {_single_line_text(theme['THEME_ID'])}",
+        f'THEME_ID="{_shell_dq_escape(theme["THEME_ID"])}"',
+        f'THEME_LABEL="{_shell_dq_escape(theme["THEME_LABEL"])}"',
+        f'THEME_DESCRIPTION="{_shell_dq_escape(theme["THEME_DESCRIPTION"])}"',
+        f'THEME_MODE="{_shell_dq_escape(theme["THEME_MODE"])}"',
+        f'BAT_THEME_NAME="{_shell_dq_escape(theme["BAT_THEME_NAME"])}"',
+        f'BTOP_THEME_NAME="{_shell_dq_escape(theme["BTOP_THEME_NAME"])}"',
+        f'GHOSTTY_THEME_NAME="{_shell_dq_escape(theme["GHOSTTY_THEME_NAME"])}"',
     ]
     for key in ALL_COLOR_KEYS:
         lines.append(f'{key}="{theme[key]}"')
@@ -530,15 +555,19 @@ def generate_theme_env_sh(theme: dict[str, str], repo_dir: Path | None = None) -
 
     hmeta = get_holiday_meta(theme)
     os_icon_line = (
-        f"export _HS_PROMPT_OS_ICON='{hmeta['icon']}'"
+        f"export _HS_PROMPT_OS_ICON={_shell_sq(hmeta['icon'])}"
         if hmeta
         else "unset _HS_PROMPT_OS_ICON"
     )
+    tid_dq = _shell_dq_escape(theme["THEME_ID"])
+    tmode_dq = _shell_dq_escape(theme["THEME_MODE"])
+    bat_dq = _shell_dq_escape(theme["BAT_THEME_NAME"])
+    tid_sq = _shell_sq(theme["THEME_ID"])
 
-    return f"""# Generated by bin/theme — Active Theme: {theme['THEME_ID']}
-export HOME_SETTINGS_THEME="{theme['THEME_ID']}"
-export HOME_SETTINGS_THEME_MODE="{theme['THEME_MODE']}"
-export BAT_THEME="{theme['BAT_THEME_NAME']}"
+    return f"""# Generated by bin/theme — Active Theme: {_single_line_text(theme['THEME_ID'])}
+export HOME_SETTINGS_THEME="{tid_dq}"
+export HOME_SETTINGS_THEME_MODE="{tmode_dq}"
+export BAT_THEME="{bat_dq}"
 export FZF_DEFAULT_OPTS='{fzf_str}'
 export EZA_COLORS="{eza_str}"
 export EXA_COLORS="$EZA_COLORS"
@@ -577,7 +606,7 @@ export _HS_PROMPT_FG_VIOLET='\\[\\e[38;2;{violet}m\\]'
 export _HS_PROMPT_FG_BLUE='\\[\\e[38;2;{blue}m\\]'
 export _HS_PROMPT_FG_CYAN='\\[\\e[38;2;{cyan}m\\]'
 export _HS_PROMPT_FG_GREEN='\\[\\e[38;2;{green}m\\]'
-export _HS_LOADED_THEME='{theme['THEME_ID']}'
+export _HS_LOADED_THEME={tid_sq}
 """
 
 
@@ -585,8 +614,9 @@ def generate_zsh_theme_text(theme: dict[str, str]) -> str:
     """Generate Zsh syntax-highlighting, autosuggestion, and zle_highlight
     styles.
     """
-    return f"""# Generated by bin/theme — Zsh Highlighting & Autosuggestions ({theme['THEME_ID']})
-typeset -g _HS_LOADED_THEME="{theme['THEME_ID']}"
+    tid_dq = _shell_dq_escape(theme["THEME_ID"])
+    return f"""# Generated by bin/theme — Zsh Highlighting & Autosuggestions ({_single_line_text(theme['THEME_ID'])})
+typeset -g _HS_LOADED_THEME="{tid_dq}"
 export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg={theme['BASE01']}"
 
 typeset -gA ZSH_HIGHLIGHT_STYLES
@@ -642,10 +672,30 @@ ZSH_HIGHLIGHT_STYLES[bracket-level-3]="fg={theme['BASE0']}"
 ZSH_HIGHLIGHT_STYLES[bracket-error]="fg={theme['RED']}"
 
 if zmodload zsh/pcre >/dev/null 2>&1; then
-    setopt rematchpcre
     ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets regexp)
     typeset -gA ZSH_HIGHLIGHT_REGEXP=()
     ZSH_HIGHLIGHT_REGEXP+=("(?<=[=\\s]|^)[0-9]+(\\.[0-9]+)?(?=[\\s;|<>&]|$)(?=(?:[^\\\"]*\\\"[^\\\"]*\\\")*[^\\\"]*$)(?=(?:[^']*'[^']*')*[^']*$)" "fg={theme['MAGENTA']}")
+    _hs_wrap_zsh_regexp_highlighter() {{
+        if (( $+functions[_zsh_highlight_highlighter_regexp_paint] )) && (( ! $+functions[_hs_orig_zsh_regexp_paint] )); then
+            functions[_hs_orig_zsh_regexp_paint]="${{functions[_zsh_highlight_highlighter_regexp_paint]}}"
+            _zsh_highlight_highlighter_regexp_paint() {{
+                emulate -L zsh
+                setopt extendedglob rematchpcre
+                _hs_orig_zsh_regexp_paint "$@"
+            }}
+        fi
+        if (( $+functions[_hs_orig_zsh_regexp_paint] )); then
+            typeset -ga precmd_functions
+            precmd_functions=(${{precmd_functions:#_hs_wrap_zsh_regexp_highlighter}})
+        fi
+    }}
+    _hs_wrap_zsh_regexp_highlighter
+    if (( ! $+functions[_hs_orig_zsh_regexp_paint] )); then
+        typeset -ga precmd_functions
+        if (( ${{precmd_functions[(I)_hs_wrap_zsh_regexp_highlighter]}} == 0 )); then
+            precmd_functions+=(_hs_wrap_zsh_regexp_highlighter)
+        fi
+    fi
 fi
 
 zle_highlight=(region:bg={theme['BASE02']} special:fg={theme['MAGENTA']} isearch:underline,fg={theme['BLUE']})
@@ -656,8 +706,8 @@ def generate_p10k_theme_text(theme: dict[str, str]) -> str:
     """Generate Powerlevel10k two-phase token palette remap for live Zsh reload.
     """
     hmeta_p10k = get_holiday_meta(theme)
-    holiday_icon = hmeta_p10k["icon"] if hmeta_p10k else ""
-    return f"""# Generated by bin/theme — Powerlevel10k Palette Remap ({theme['THEME_ID']})
+    holiday_icon_sq = _shell_sq(hmeta_p10k["icon"] if hmeta_p10k else "")
+    return f"""# Generated by bin/theme — Powerlevel10k Palette Remap ({_single_line_text(theme['THEME_ID'])})
 () {{
   typeset -gA _HS_P10K_BASE_SCALARS _HS_P10K_BASE_ARRAYS _HS_P10K_BASE_HEX
   local _hs_param _hs_val _hs_hex _hs_tok
@@ -754,8 +804,8 @@ def generate_p10k_theme_text(theme: dict[str, str]) -> str:
     done
     typeset -g "$_hs_param=$_hs_val"
   done
-  if [[ -n "{holiday_icon}" ]]; then
-    typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION='{holiday_icon}'
+  if [[ -n {holiday_icon_sq} ]]; then
+    typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION={holiday_icon_sq}
   else
     unset POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION
   fi
@@ -765,7 +815,8 @@ def generate_p10k_theme_text(theme: dict[str, str]) -> str:
 
 def _tmux_quote_value(val: str) -> str:
     """Wrap `val` in double quotes escaped for Tmux option assignment."""
-    return '"' + val.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
+    cleaned = _single_line_text(val)
+    return '"' + cleaned.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
 
 
 def generate_tmux_theme_text(theme: dict[str, str]) -> str:

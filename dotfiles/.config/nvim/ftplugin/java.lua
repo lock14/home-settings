@@ -73,7 +73,9 @@ elseif vim.fn.executable("jdtls") == 1 then
 else
     -- Search in Mason package directory if launcher script isn't linked yet
     local mason_pkg_dir = vim.fn.stdpath("data") .. "/mason/packages/jdtls"
-    local launcher_jar = vim.fn.glob(mason_pkg_dir .. "/plugins/org.eclipse.equinox.launcher_*.jar")
+    local launcher_jars = vim.fn.glob(mason_pkg_dir .. "/plugins/org.eclipse.equinox.launcher_*.jar", true, true)
+    table.sort(launcher_jars)
+    local launcher_jar = launcher_jars[1] or ""
     if launcher_jar ~= "" then
         local os_config = vim.fn.has("mac") == 1 and "config_mac" or "config_linux"
         cmd = {

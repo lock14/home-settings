@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 from theme_lib.generators import (
@@ -30,9 +31,38 @@ from theme_lib.generators import (
 )
 from theme_lib.palette import (
     ansi_palette_hex_list,
+    get_xdg_cache_home,
     get_xdg_config_home,
 )
 from theme_lib.sync import sync_managed_repo_assets
+
+
+def atomic_write_bytes(dst_path: Path, data: bytes, mode: int = 0o644) -> None:
+    """Atomically write bytes to dst_path via a sibling temporary file."""
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dst_path.name}.tmp.", dir=str(dst_path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, dst_path)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_text(
+    dst_path: Path,
+    text: str,
+    encoding: str = "utf-8",
+    mode: int = 0o644,
+) -> None:
+    """Atomically write text to dst_path via a sibling temporary file."""
+    atomic_write_bytes(dst_path, text.encode(encoding), mode=mode)
 
 
 def sync_symlink(src_path: Path, dst_path: Path) -> None:
@@ -40,9 +70,7 @@ def sync_symlink(src_path: Path, dst_path: Path) -> None:
     first.
     """
     dst_path.parent.mkdir(parents=True, exist_ok=True)
-    if dst_path.is_symlink():
-        dst_path.unlink()
-    elif dst_path.exists():
+    if not dst_path.is_symlink() and dst_path.exists():
         ts = int(time.time())
         bak = dst_path.parent / f"{dst_path.name}.bak.{ts}"
         idx = 1
@@ -50,7 +78,19 @@ def sync_symlink(src_path: Path, dst_path: Path) -> None:
             bak = dst_path.parent / f"{dst_path.name}.bak.{ts}.{idx}"
             idx += 1
         dst_path.rename(bak)
-    dst_path.symlink_to(src_path)
+    for attempt in range(32):
+        tmp_link = dst_path.parent / f".{dst_path.name}.tmp.{os.getpid()}.{attempt}"
+        try:
+            tmp_link.symlink_to(src_path)
+            try:
+                os.replace(tmp_link, dst_path)
+                return
+            except BaseException:
+                tmp_link.unlink(missing_ok=True)
+                raise
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"Could not allocate temporary symlink near {dst_path}")
 
 
 def emit_live_osc_sequences(theme: dict[str, str]) -> None:
@@ -158,8 +198,19 @@ def _try_nvim_socket_theme_reload(sock: Path, timeout: float = 1.5) -> bool:
             client.settimeout(timeout)
             client.connect(str(sock))
             client.sendall(req)
-            resp = client.recv(4096)
-            return bool(resp) and resp[0] == 0x94 and resp[1] == 0x01
+            resp = bytearray()
+            while len(resp) < 5:
+                chunk = client.recv(4096)
+                if not chunk:
+                    break
+                resp.extend(chunk)
+            return (
+                len(resp) >= 5
+                and resp[0] == 0x94
+                and resp[1] == 0x01
+                and resp[2] == 0x01
+                and resp[3] == 0xC0
+            )
     except OSError:
         return False
 
@@ -299,17 +350,15 @@ def _materialize_themed_app_dir(
                     sync_symlink(item, active_themes / item.name)
         custom_theme_path = active_themes / theme_filename
         if theme["SOURCE"] == "user" or not (repo_themes / theme_filename).is_file():
-            if custom_theme_path.is_symlink():
-                custom_theme_path.unlink()
-            custom_theme_path.write_text(theme_content, encoding="utf-8")
+            atomic_write_text(custom_theme_path, theme_content)
 
     for extra_name in extra_symlink_files:
         src_extra = repo_app_dir / extra_name
         if src_extra.is_file():
             sync_symlink(src_extra, active_app_dir / extra_name)
 
-    (active_app_dir / config_filename).write_text(config_content, encoding="utf-8")
-    if theme["THEME_ID"] == "solarized-dark" and repo_app_dir.is_dir():
+    atomic_write_text(active_app_dir / config_filename, config_content)
+    if theme["THEME_ID"] == "solarized-dark" and theme["SOURCE"] != "user" and repo_app_dir.is_dir():
         sync_symlink(repo_app_dir, xdg_app_dir)
     else:
         sync_symlink(active_app_dir, xdg_app_dir)
@@ -338,12 +387,10 @@ def _sync_bat_themes(theme: dict[str, str], repo_dir: Path, bat_themes_dir: Path
             need_rebuild = True
     else:
         base_tm = (colors_dir / "Solarized-Dark-TrueColor.tmTheme").read_text(encoding="utf-8")
-        if bat_theme_file.is_symlink():
-            bat_theme_file.unlink()
-        bat_theme_file.write_text(generate_tmtheme_text(base_tm, theme), encoding="utf-8")
+        atomic_write_text(bat_theme_file, generate_tmtheme_text(base_tm, theme))
         need_rebuild = True
 
-    cache_root = Path(os.environ.get("XDG_CACHE_HOME", str(Path(os.environ.get("HOME", str(Path.home()))) / ".cache")))
+    cache_root = get_xdg_cache_home()
     bat_cache_bin = cache_root / "bat" / "themes.bin"
     if not bat_cache_bin.is_file():
         need_rebuild = True
@@ -417,13 +464,13 @@ def apply_theme(
     active_dir.mkdir(parents=True, exist_ok=True)
 
     git_cfg_text = generate_git_config_text(theme)
-    (state_dir / "theme").write_text(f"{theme['THEME_ID']}\n", encoding="utf-8")
-    (state_dir / "active-theme.theme").write_text(generate_active_theme_file_text(theme), encoding="utf-8")
-    (state_dir / "theme-env.sh").write_text(generate_theme_env_sh(theme, repo_dir), encoding="utf-8")
-    (state_dir / "zsh-theme.zsh").write_text(generate_zsh_theme_text(theme), encoding="utf-8")
-    (state_dir / "p10k-theme.zsh").write_text(generate_p10k_theme_text(theme), encoding="utf-8")
-    (state_dir / "tmux-theme.conf").write_text(generate_tmux_theme_text(theme), encoding="utf-8")
-    (state_dir / "delta-theme.gitconfig").write_text(git_cfg_text, encoding="utf-8")
+    atomic_write_text(state_dir / "theme", f"{theme['THEME_ID']}\n")
+    atomic_write_text(state_dir / "active-theme.theme", generate_active_theme_file_text(theme))
+    atomic_write_text(state_dir / "theme-env.sh", generate_theme_env_sh(theme, repo_dir))
+    atomic_write_text(state_dir / "zsh-theme.zsh", generate_zsh_theme_text(theme))
+    atomic_write_text(state_dir / "p10k-theme.zsh", generate_p10k_theme_text(theme))
+    atomic_write_text(state_dir / "tmux-theme.conf", generate_tmux_theme_text(theme))
+    atomic_write_text(state_dir / "delta-theme.gitconfig", git_cfg_text)
 
     # 1. Ghostty
     _materialize_themed_app_dir(
@@ -461,13 +508,13 @@ def apply_theme(
     # 3. git / delta (keep cfg_dir / "git" physical for user ignore/attributes)
     active_git = active_dir / "git"
     active_git.mkdir(parents=True, exist_ok=True)
-    (active_git / "config").write_text(git_cfg_text, encoding="utf-8")
+    atomic_write_text(active_git / "config", git_cfg_text)
     git_cfg_dir = cfg_dir / "git"
     if git_cfg_dir.is_symlink():
         git_cfg_dir.unlink()
     git_cfg_dir.mkdir(parents=True, exist_ok=True)
     repo_git_cfg = repo_dir / "dotfiles" / ".config" / "git" / "config"
-    if theme["THEME_ID"] == "solarized-dark" and repo_git_cfg.is_file():
+    if theme["THEME_ID"] == "solarized-dark" and theme["SOURCE"] != "user" and repo_git_cfg.is_file():
         sync_symlink(repo_git_cfg, git_cfg_dir / "config")
     else:
         sync_symlink(active_git / "config", git_cfg_dir / "config")
