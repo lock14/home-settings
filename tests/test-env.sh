@@ -22,15 +22,7 @@ _expand_ps1_for_test() {
 }
 
 _run_timeout() {
-    local secs="$1"
-    shift
-    if command -v timeout >/dev/null 2>&1; then
-        timeout "$secs" "$@"
-    elif command -v gtimeout >/dev/null 2>&1; then
-        gtimeout "$secs" "$@"
-    else
-        "$@"
-    fi
+    run_with_timeout "$@"
 }
 
 # Test 1: Bash syntax checks
@@ -593,7 +585,8 @@ PY
         fi
 
         if command -v tmux >/dev/null 2>&1; then
-            multisess_dir="$(mktemp -d)"
+            multisess_dir="$(mktemp -d /tmp/hs-ms.XXXXXX)"
+            multisess_dir="$(cd -P "$multisess_dir" && pwd -P)"
             bg_nvim_sock="$multisess_dir/bg-nvim.sock"
             (cd "$SCRIPT_DIR" && exec nvim --clean --headless --listen "$bg_nvim_sock" </dev/null >/dev/null 2>&1) &
             bg_nvim_pid=$!
@@ -2042,7 +2035,7 @@ EOF
                             break
                         fi
                     done
-                    if [ -n "$v_ephem" ] && [ "$(NVIM_LOG_FILE=/dev/null bash -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 3 "$@"; else exec "$@"; fi' _ nvim --headless --server "$v_ephem" --remote-expr 'len(nvim_list_uis())' </dev/null 2>/dev/null || true)" = "1" ]; then
+                    if [ -n "$v_ephem" ] && [ "$(NVIM_LOG_FILE=/dev/null run_with_timeout 3 nvim --headless --server "$v_ephem" --remote-expr 'len(nvim_list_uis())' </dev/null 2>/dev/null || true)" = "1" ]; then
                         break
                     fi
                     sleep 0.05
@@ -2056,7 +2049,7 @@ EOF
                 ) || true
                 healed_state=""
                 if [ -S "$V_ED_SOCK" ]; then
-                    healed_state="$(NVIM_LOG_FILE=/dev/null bash -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 5 "$@"; else exec "$@"; fi' _ nvim --headless --server "$V_ED_SOCK" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
+                    healed_state="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$V_ED_SOCK" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
                 fi
                 if [ "$healed_state" != "heal_target.txt:2" ]; then
                     v_ed_listen_ok="heal_mismatch:$healed_state"
@@ -2070,7 +2063,7 @@ EOF
                         cd "$V_TEST_DIR/repo"
                         v +3 heal_target.txt >/dev/null 2>&1
                     ) || true
-                    sub_state="$(NVIM_LOG_FILE=/dev/null bash -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 5 "$@"; else exec "$@"; fi' _ nvim --headless --server "$V_ED_SOCK" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
+                    sub_state="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$V_ED_SOCK" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
                     if [ "$sub_state" != "heal_target.txt:3" ]; then
                         v_ed_listen_ok="subshell_heal_mismatch:$sub_state"
                     elif command -v timeout >/dev/null 2>&1; then
@@ -2100,7 +2093,7 @@ EOF
                 fi
             fi
             if [ -S "$V_ED_SOCK" ] && command -v nvim >/dev/null 2>&1; then
-                NVIM_LOG_FILE=/dev/null bash -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 2 "$@"; else exec "$@"; fi' _ nvim --headless --server "$V_ED_SOCK" --remote-send '<C-\><C-n><Cmd>qall!<CR>' </dev/null >/dev/null 2>&1 || true
+                NVIM_LOG_FILE=/dev/null run_with_timeout 2 nvim --headless --server "$V_ED_SOCK" --remote-send '<C-\><C-n><Cmd>qall!<CR>' </dev/null >/dev/null 2>&1 || true
             fi
             TMUX="" TMUX_PANE="" tmux -S "$V_TMUX_DIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
             rm -rf "$V_TMUX_DIR"

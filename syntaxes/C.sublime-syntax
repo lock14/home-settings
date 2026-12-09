@@ -1,6 +1,5 @@
 %YAML 1.2
 ---
-# Adapted from sublimehq/Packages (MIT License). See THIRD_PARTY_NOTICES.md.
 # http://www.sublimetext.com/docs/3/syntax.html
 name: C
 scope: source.c

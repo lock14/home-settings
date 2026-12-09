@@ -1078,7 +1078,6 @@ def main(argv: list[str] | None = None) -> int:
         "AGENTS.md",
         "SECURITY.md",
         "CODE_OF_CONDUCT.md",
-        "THIRD_PARTY_NOTICES.md",
         os.path.join(".github", "PULL_REQUEST_TEMPLATE.md"),
     ]
     agents_rules_dir = os.path.join(root_dir, ".agents", "rules")

@@ -311,7 +311,7 @@ class TestSocketSelfHeal(unittest.TestCase):
                         "name": pkg,
                         "description": pkg,
                         "homepage": "https://example.invalid",
-                        "licenses": ["MIT"],
+                        "licenses": [],
                         "languages": [],
                         "categories": ["LSP"],
                         "source": {"id": f"pkg:generic/{pkg}@1.0.0"},

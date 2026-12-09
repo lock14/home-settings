@@ -116,11 +116,11 @@ test_functions() {
             zsh_ver_out="$(TMUX="" NVIM_IDE_SOCKET="$test_sock" v --version 2>/dev/null | head -n 1 || true)"
             local zsh_stale_srv="/tmp/nvim-ide-zsh-stale-srv-$$"
             mkdir -p "$zsh_stale_srv"
-            timeout 5 nvim --headless --server "$test_sock" --remote-expr "luaeval('(function() vim.fn.chdir(\"$zsh_stale_srv\"); vim.env.PWD = \"$SCRIPT_DIR\" end)()')" </dev/null >/dev/null 2>&1 || true
+            run_with_timeout 5 nvim --headless --server "$test_sock" --remote-expr "luaeval('(function() vim.fn.chdir(\"$zsh_stale_srv\"); vim.env.PWD = \"$SCRIPT_DIR\" end)()')" </dev/null >/dev/null 2>&1 || true
             rmdir "$zsh_stale_srv" 2>/dev/null || true
             (cd "$SCRIPT_DIR/setup/modules" && TMUX="" NVIM_IDE_SOCKET="$test_sock" v +2 "00-packages.sh" >/dev/null 2>&1) || true
             local remote_state
-            remote_state="$(timeout 5 nvim --headless --server "$test_sock" --remote-expr 'expand("%:p") . "|" . line(".") . "|" . luaeval("(vim.uv or vim.loop).cwd() or \"nil\"")' </dev/null 2>/dev/null || true)"
+            remote_state="$(run_with_timeout 5 nvim --headless --server "$test_sock" --remote-expr 'expand("%:p") . "|" . line(".") . "|" . luaeval("(vim.uv or vim.loop).cwd() or \"nil\"")' </dev/null 2>/dev/null || true)"
             kill "$nvim_pid" 2>/dev/null || true
             wait "$nvim_pid" 2>/dev/null || true
             rm -f "$test_sock"
@@ -151,7 +151,8 @@ test_functions() {
 
         if command -v tmux >/dev/null 2>&1; then
             local multisess_dir
-            multisess_dir="$(mktemp -d)"
+            multisess_dir="$(mktemp -d /tmp/hs-ms.XXXXXX)"
+            multisess_dir="$(cd -P "$multisess_dir" && pwd -P)"
             local bg_nvim_sock="$multisess_dir/bg-nvim.sock"
             (cd "$SCRIPT_DIR" && exec nvim --clean --headless --listen "$bg_nvim_sock" </dev/null >/dev/null 2>&1) &
             local bg_nvim_pid=$!
@@ -168,7 +169,7 @@ test_functions() {
             tmux_env="$(TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="" TMUX_PANE="" tmux display-message -p -t '=bg_sess:' '#{socket_path},#{pid},0')"
             (cd "$SCRIPT_DIR/setup/modules" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" NVIM_IDE_SOCKET="" IDE_SESSION="" v +3 "10-dotfiles.sh" >/dev/null 2>&1) || true
             local bg_remote_state
-            bg_remote_state="$(timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'expand("%:p") . "|" . line(".")' </dev/null 2>/dev/null || true)"
+            bg_remote_state="$(run_with_timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'expand("%:p") . "|" . line(".")' </dev/null 2>/dev/null || true)"
             local ext_check_file="$multisess_dir/ext-check.txt"
             printf 'before_edit\n' > "$ext_check_file"
             python3 -c 'import os, sys, time; t = time.time() - 10; os.utime(sys.argv[1], (t, t))' "$ext_check_file"
@@ -176,7 +177,7 @@ test_functions() {
             printf 'after_edit\n' > "$ext_check_file"
             (cd "$multisess_dir" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" NVIM_IDE_SOCKET="" IDE_SESSION="" v >/dev/null 2>&1) || true
             local bg_checktime_line
-            bg_checktime_line="$(timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'getline(1)' </dev/null 2>/dev/null || true)"
+            bg_checktime_line="$(run_with_timeout 5 nvim --headless --server "$bg_nvim_sock" --remote-expr 'getline(1)' </dev/null 2>/dev/null || true)"
             local icd_reset_pwd
             icd_reset_pwd="$(cd "$SCRIPT_DIR" && TMUX_TMPDIR="$multisess_dir" XDG_RUNTIME_DIR="$multisess_dir" TMUX="$tmux_env" TMUX_PANE="$bg_pane" IDE_INITIAL_ROOT="" IDE_SESSION="" icd --reset >/dev/null 2>&1 && pwd || true)"
             local sid_reset_pwd
@@ -332,6 +333,7 @@ run_zsh_subtest test_git_integration
 echo "\n[5/5] Testing dotfiles/.zshrc-addendum..."
 test_addendum() {
     TEMP_HOME=$(mktemp -d)
+    TEMP_HOME="$(cd -P "$TEMP_HOME" && pwd -P)"
     trap 'rm -rf "$TEMP_HOME"' EXIT
 
     export HOME="$TEMP_HOME"
@@ -1400,7 +1402,7 @@ EOF
                 for _t in {1..80}; do
                     setopt local_options null_glob
                     local -a _ephems=("$v_tmux_dir"/nvim.*.0 "$v_tmux_dir"/nvim.*/nvim.*.0 "$v_tmux_dir"/nvim.*/*/nvim.*.0)
-                    if (( ${#_ephems[@]} > 0 )) && [ "$(NVIM_LOG_FILE=/dev/null sh -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 3 "$@"; else exec "$@"; fi' _ nvim --headless --server "${_ephems[1]}" --remote-expr 'len(nvim_list_uis())' </dev/null 2>/dev/null || true)" = "1" ]; then
+                    if (( ${#_ephems[@]} > 0 )) && [ "$(NVIM_LOG_FILE=/dev/null run_with_timeout 3 nvim --headless --server "${_ephems[1]}" --remote-expr 'len(nvim_list_uis())' </dev/null 2>/dev/null || true)" = "1" ]; then
                         break
                     fi
                     sleep 0.05
@@ -1414,7 +1416,7 @@ EOF
                 ) || true
                 local healed_state=""
                 if [ -S "$v_ed_sock" ]; then
-                    healed_state="$(NVIM_LOG_FILE=/dev/null sh -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 5 "$@"; else exec "$@"; fi' _ nvim --headless --server "$v_ed_sock" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
+                    healed_state="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$v_ed_sock" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
                 fi
                 if [ "$healed_state" != "heal_target.txt:2" ]; then
                     v_ed_listen_ok="heal_mismatch:$healed_state"
@@ -1428,7 +1430,7 @@ EOF
                         cd "$v_test_dir/repo"
                         v +3 heal_target.txt >/dev/null 2>&1
                     ) || true
-                    local sub_state="$(NVIM_LOG_FILE=/dev/null sh -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 5 "$@"; else exec "$@"; fi' _ nvim --headless --server "$v_ed_sock" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
+                    local sub_state="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$v_ed_sock" --remote-expr 'expand("%:t") . ":" . line(".")' </dev/null 2>/dev/null || true)"
                     if [ "$sub_state" != "heal_target.txt:3" ]; then
                         v_ed_listen_ok="subshell_heal_mismatch:$sub_state"
                     elif command -v timeout >/dev/null 2>&1; then
@@ -1458,7 +1460,7 @@ EOF
                 fi
             fi
             if [ -S "$v_ed_sock" ] && command -v nvim >/dev/null 2>&1; then
-                NVIM_LOG_FILE=/dev/null sh -c 'if command -v timeout >/dev/null 2>&1; then exec timeout 2 "$@"; else exec "$@"; fi' _ nvim --headless --server "$v_ed_sock" --remote-send '<C-\><C-n><Cmd>qall!<CR>' </dev/null >/dev/null 2>&1 || true
+                NVIM_LOG_FILE=/dev/null run_with_timeout 2 nvim --headless --server "$v_ed_sock" --remote-send '<C-\><C-n><Cmd>qall!<CR>' </dev/null >/dev/null 2>&1 || true
             fi
             TMUX="" TMUX_PANE="" tmux -S "$v_tmux_dir/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
             rm -rf "$v_tmux_dir"

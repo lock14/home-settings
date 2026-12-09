@@ -683,7 +683,8 @@ rm -rf "$FZF_LEGACY_BIN"
 
 # Verify live Neovim RPC hot-reload across both IDE sockets and standalone */nvim.*.0 sockets (hermetic: THEME_UPDATE_TERMINAL_PROFILE=0 TMUX="" THEME_NVIM_SOCKET_DIR)
 if command -v nvim >/dev/null 2>&1; then
-    LIVE_NVIM_SOCK_DIR="$THEME_TEST_HOME/nvim-sockets"
+    LIVE_NVIM_SOCK_DIR="$(mktemp -d /tmp/hs-th-nv.XXXXXX)"
+    register_cleanup_dir "$LIVE_NVIM_SOCK_DIR"
     mkdir -p "$LIVE_NVIM_SOCK_DIR/standalone-sub"
     LIVE_NVIM_SOCK="$LIVE_NVIM_SOCK_DIR/nvim-ide-theme-test.sock"
     STANDALONE_NVIM_SOCK="$LIVE_NVIM_SOCK_DIR/standalone-sub/nvim.42424.0"
@@ -695,8 +696,8 @@ if command -v nvim >/dev/null 2>&1; then
     STANDALONE_NVIM_PID=$!
     if wait_for_nvim_socket "$LIVE_NVIM_SOCK" 60 1 && wait_for_nvim_socket "$STANDALONE_NVIM_SOCK" 60 1; then
         THEME_UPDATE_TERMINAL_PROFILE=0 TMUX="" TMUX_PANE="" TMUX_TMPDIR="" THEME_NVIM_SOCKET_DIR="$LIVE_NVIM_SOCK_DIR" NVIM_IDE_SOCKET="" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --set catppuccin-mocha >/dev/null 2>&1
-        NVIM_LIVE_STATE="$(timeout 10 nvim --headless --server "$LIVE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
-        NVIM_STANDALONE_STATE="$(timeout 10 nvim --headless --server "$STANDALONE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
+        NVIM_LIVE_STATE="$(run_with_timeout 10 nvim --headless --server "$LIVE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
+        NVIM_STANDALONE_STATE="$(run_with_timeout 10 nvim --headless --server "$STANDALONE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
         if [ "$NVIM_LIVE_STATE" = "catppuccin-mocha:#1E1E2E:#CDD6F4" ] && [ "$NVIM_STANDALONE_STATE" = "catppuccin-mocha:#1E1E2E:#CDD6F4" ]; then
             pass "bin/theme hot-reloads both IDE and standalone (*/nvim.*.0) live Neovim servers over RPC (g:home_settings_theme=catppuccin-mocha, Normal=#CDD6F4 on #1E1E2E)"
         else

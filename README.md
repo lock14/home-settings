@@ -126,11 +126,5 @@ recipes in [CONTRIBUTING.md](CONTRIBUTING.md). Community standards and private v
 [docs/color-architecture.md](docs/color-architecture.md), and
 [docs/writing-style.md](docs/writing-style.md).
 
-## Third-party notices
-
-The three verbatim `mono-tui` reference documents under `.agents/skills/mono-tui-design/references/` remain licensed
-under CC BY-SA 4.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party license notices and palette
-attributions.
-
 This is a personal project. The views, code, and opinions expressed here are my own and do not represent those of my
 current or past employers.

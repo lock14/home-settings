@@ -2605,8 +2605,8 @@ EOF
         (cd "$SCRIPT_DIR" && exec env -u HOME_SETTINGS_THEME -u HOME_SETTINGS_THEME_FILE NVIM_TS_SKIP_AUTO_INSTALL=1 XDG_DATA_HOME="$ORIG_XDG_DATA_HOME" HOME="$NVIM_CMD_HOME" XDG_CONFIG_HOME="$NVIM_CMD_HOME/.config" XDG_CACHE_HOME="$NVIM_CMD_HOME/.cache-self" XDG_STATE_HOME="$NVIM_CMD_HOME/.state-self" NVIM_LOG_FILE="$NVIM_CMD_HOME/nvim-self.log" THEME_NVIM_SOCKET_DIR="$NVIM_SOCK_DIR" THEME_UPDATE_TERMINAL_PROFILE=0 TMUX="" TMUX_TMPDIR="" NVIM_IDE_SOCKET="" nvim --headless -i NONE -u "$NVIM_CMD_HOME/.config/nvim/init.lua" --listen "$SELF_SOCK" </dev/null >/dev/null 2>&1) &
         SELF_PID=$!
         if wait_for_nvim_socket "$PEER_SOCK" 60 1 && wait_for_nvim_socket "$SELF_SOCK" 60 1; then
-            SELF_CMD_OUT="$(timeout 20 nvim --headless --server "$SELF_SOCK" --remote-expr "luaeval('dofile(\"$NVIM_CMD_SCRIPT\")')" </dev/null 2>/dev/null || true)"
-            PEER_CMD_OUT="$(timeout 10 nvim --headless --server "$PEER_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . get(g:, 'terminal_color_4', '')" </dev/null 2>/dev/null || true)"
+            SELF_CMD_OUT="$(run_with_timeout 20 nvim --headless --server "$SELF_SOCK" --remote-expr "luaeval('dofile(\"$NVIM_CMD_SCRIPT\")')" </dev/null 2>/dev/null || true)"
+            PEER_CMD_OUT="$(run_with_timeout 10 nvim --headless --server "$PEER_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . get(g:, 'terminal_color_4', '')" </dev/null 2>/dev/null || true)"
             if [ "$SELF_CMD_OUT" = "COMP=true|BAD=true|SELF=true|LOCK=true" ] && \
                [ "$PEER_CMD_OUT" = "nord:#2E3440:#81A1C1" ] && \
                cmp -s "$LOCK_SNAP_THEME" "$SCRIPT_DIR/dotfiles/.config/nvim/lazy-lock.json"; then
@@ -3191,7 +3191,7 @@ try:
                 "name": pkg_name,
                 "description": pkg_name,
                 "homepage": "https://example.invalid",
-                "licenses": ["MIT"],
+                "licenses": [],
                 "languages": [],
                 "categories": ["LSP"],
                 "source": {"id": f"pkg:generic/{pkg_name}@1.0.0"},
