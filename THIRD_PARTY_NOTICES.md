@@ -1,13 +1,11 @@
 # Third-party notices and attributions
 
-`home-settings` is licensed under the MIT License ([LICENSE](LICENSE)), except for specific vendored reference
-documents governed by their own upstream license below. This file records third-party works bundled or adapted in this
-repository alongside upstream color palette credits.
+This file records third-party works bundled or adapted in `home-settings` alongside upstream color palette credits.
 
-## Vendored specifications excluded from the MIT License
+## Vendored specifications
 
 The three Monospace Design TUI specification documents below are included verbatim without modification for local
-design audits and remain governed by their upstream license rather than the repository MIT License:
+design audits and remain governed by their upstream license:
 
 - **Files**: `.agents/skills/mono-tui-design/references/standard.md`,
   `.agents/skills/mono-tui-design/references/rendering.md`, and `.agents/skills/mono-tui-design/references/patterns.md`.

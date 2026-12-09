@@ -1,7 +1,6 @@
 # home-settings
 
 [![CI](https://github.com/lock14/home-settings/actions/workflows/ci.yml/badge.svg)](https://github.com/lock14/home-settings/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 `home-settings` sets up a ready-to-use terminal, AI coding workspace, code editor, shell prompt, color themes, and
 developer runtimes in one command. It works across modern Unix workstations:
@@ -127,11 +126,11 @@ recipes in [CONTRIBUTING.md](CONTRIBUTING.md). Community standards and private v
 [docs/color-architecture.md](docs/color-architecture.md), and
 [docs/writing-style.md](docs/writing-style.md).
 
-## License
+## Third-party notices
 
-`home-settings` is licensed under the MIT License ([LICENSE](LICENSE)), except for the three verbatim `mono-tui`
-reference documents under `.agents/skills/mono-tui-design/references/` which remain licensed under CC BY-SA 4.0. See
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party license notices and palette attributions.
+The three verbatim `mono-tui` reference documents under `.agents/skills/mono-tui-design/references/` remain licensed
+under CC BY-SA 4.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party license notices and palette
+attributions.
 
 This is a personal project. The views, code, and opinions expressed here are my own and do not represent those of my
 current or past employers.

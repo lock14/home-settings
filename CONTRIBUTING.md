@@ -34,7 +34,6 @@ and automated tests:
 
 ```text
 home-settings/
-├── LICENSE                          # MIT License governing repository code and dotfiles
 ├── THIRD_PARTY_NOTICES.md           # Third-party license notices (CC BY-SA 4.0 mono-tui, MIT syntaxes, palettes)
 ├── SECURITY.md                      # Private vulnerability reporting and provisioner security boundaries
 ├── CODE_OF_CONDUCT.md               # Contributor Covenant v2.1 community standards
@@ -173,10 +172,9 @@ Before opening a pull request:
 4. Write imperative commit subjects targeting 50 characters (hard cap 72) with 72-column wrapped bodies, and keep pull
    request descriptions lean with `## Summary` and `## Verification` sections.
 
-## Code of conduct, security, and licensing
+## Code of conduct, security, and third-party notices
 
 Participation in this repository is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report suspected security
-vulnerabilities privately by following [SECURITY.md](SECURITY.md) rather than opening a public issue. Contributions to
-repository source code and documentation are accepted under the MIT License ([LICENSE](LICENSE)); third-party
-attributions and the CC BY-SA 4.0 scope for vendored `mono-tui` reference files are documented in
+vulnerabilities privately by following [SECURITY.md](SECURITY.md) rather than opening a public issue. Third-party
+attributions and the CC BY-SA 4.0 terms for vendored `mono-tui` reference files are documented in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
