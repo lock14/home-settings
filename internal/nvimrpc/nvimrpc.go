@@ -3,6 +3,7 @@
 package nvimrpc
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -317,28 +318,109 @@ func FormatEvalResult(val any) string {
 	}
 }
 
+func encodeArrayHeader(n int) []byte {
+	if n <= 15 {
+		return []byte{byte(0x90 | n)}
+	}
+	if n <= 0xFFFF {
+		var hdr [3]byte
+		hdr[0] = 0xDC
+		binary.BigEndian.PutUint16(hdr[1:], uint16(n))
+		return hdr[:]
+	}
+	var hdr [5]byte
+	hdr[0] = 0xDD
+	binary.BigEndian.PutUint32(hdr[1:], uint32(n))
+	return hdr[:]
+}
+
+func encodeValue(buf *bytes.Buffer, v any) {
+	switch val := v.(type) {
+	case nil:
+		buf.WriteByte(0xC0)
+	case bool:
+		if val {
+			buf.WriteByte(0xC3)
+		} else {
+			buf.WriteByte(0xC2)
+		}
+	case int:
+		encodeInt64(buf, int64(val))
+	case int64:
+		encodeInt64(buf, val)
+	case uint64:
+		if val <= math.MaxInt64 {
+			encodeInt64(buf, int64(val))
+		} else {
+			var b [9]byte
+			b[0] = 0xCF
+			binary.BigEndian.PutUint64(b[1:], val)
+			buf.Write(b[:])
+		}
+	case string:
+		buf.Write(EncodeStr(val))
+	case []string:
+		buf.Write(encodeArrayHeader(len(val)))
+		for _, item := range val {
+			buf.Write(EncodeStr(item))
+		}
+	case []any:
+		buf.Write(encodeArrayHeader(len(val)))
+		for _, item := range val {
+			encodeValue(buf, item)
+		}
+	default:
+		buf.Write(EncodeStr(fmt.Sprint(val)))
+	}
+}
+
+func encodeInt64(buf *bytes.Buffer, n int64) {
+	switch {
+	case n >= 0 && n <= 0x7F:
+		buf.WriteByte(byte(n))
+	case n >= -32 && n < 0:
+		buf.WriteByte(byte(n))
+	case n >= math.MinInt8 && n <= math.MaxInt8:
+		buf.Write([]byte{0xD0, byte(int8(n))})
+	case n >= math.MinInt16 && n <= math.MaxInt16:
+		var b [3]byte
+		b[0] = 0xD1
+		binary.BigEndian.PutUint16(b[1:], uint16(int16(n)))
+		buf.Write(b[:])
+	case n >= math.MinInt32 && n <= math.MaxInt32:
+		var b [5]byte
+		b[0] = 0xD2
+		binary.BigEndian.PutUint32(b[1:], uint32(int32(n)))
+		buf.Write(b[:])
+	default:
+		var b [9]byte
+		b[0] = 0xD3
+		binary.BigEndian.PutUint64(b[1:], uint64(n))
+		buf.Write(b[:])
+	}
+}
+
 // Call invokes method(params...) directly over an AF_UNIX Neovim MsgPack-RPC socket.
 func Call(sock, method string, params []string, timeout time.Duration) (Status, any) {
+	anyParams := make([]any, len(params))
+	for i, p := range params {
+		anyParams[i] = p
+	}
+	return CallAny(sock, method, anyParams, timeout)
+}
+
+// CallAny invokes method(params...) with structured MsgPack arguments over AF_UNIX.
+func CallAny(sock, method string, params []any, timeout time.Duration) (Status, any) {
 	if sock == "" {
 		return StatusConnErr, nil
 	}
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	var req []byte
-	req = append(req, 0x94, 0x00, 0x01) // [0 (request), 1 (msgid), method, params]
-	req = append(req, EncodeStr(method)...)
-	if len(params) <= 15 {
-		req = append(req, byte(0x90|len(params)))
-	} else {
-		var hdr [3]byte
-		hdr[0] = 0xDC
-		binary.BigEndian.PutUint16(hdr[1:], uint16(len(params)))
-		req = append(req, hdr[:]...)
-	}
-	for _, p := range params {
-		req = append(req, EncodeStr(p)...)
-	}
+	var req bytes.Buffer
+	req.Write([]byte{0x94, 0x00, 0x01}) // [0 (request), 1 (msgid), method, params]
+	req.Write(EncodeStr(method))
+	encodeValue(&req, params)
 
 	conn, err := net.DialTimeout("unix", sock, timeout)
 	if err != nil {
@@ -347,7 +429,7 @@ func Call(sock, method string, params []string, timeout time.Duration) (Status, 
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
-	if _, err := conn.Write(req); err != nil {
+	if _, err := conn.Write(req.Bytes()); err != nil {
 		return StatusConnErr, nil
 	}
 
@@ -358,14 +440,9 @@ func Call(sock, method string, params []string, timeout time.Duration) (Status, 
 		if n > 0 {
 			buf = append(buf, chunk[:n]...)
 			pos := 0
-			saved := 0
 			for pos < len(buf) {
-				saved = pos
 				msg, nextPos, decErr := Decode(buf, pos)
 				if errors.Is(decErr, errIncompleteMsgPack) {
-					if saved > 0 {
-						buf = buf[saved:]
-					}
 					break
 				}
 				if decErr != nil {
@@ -384,7 +461,8 @@ func Call(sock, method string, params []string, timeout time.Duration) (Status, 
 				}
 			}
 			if pos > 0 && pos <= len(buf) {
-				buf = buf[pos:]
+				rem := copy(buf, buf[pos:])
+				buf = buf[:rem]
 			}
 		}
 		if err != nil {

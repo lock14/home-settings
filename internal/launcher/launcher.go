@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/hooks"
@@ -58,32 +57,7 @@ func FitANSICardCell(content string, maxW int, cRst, ellipsis string) string {
 	if constants.VisibleWidth(content) <= maxW {
 		return constants.PadVisible(content, maxW)
 	}
-	ellW := constants.VisibleWidth(ellipsis)
-	budget := maxW - ellW
-	if budget < 0 {
-		budget = 0
-	}
-	var out strings.Builder
-	used := 0
-	pos := 0
-	for pos < len(content) {
-		if content[pos] == '\x1b' {
-			if m := constants.MatchSGRPrefix(content[pos:]); m != "" {
-				out.WriteString(m)
-				pos += len(m)
-				continue
-			}
-		}
-		r, sz := utf8.DecodeRuneInString(content[pos:])
-		cw := constants.CharCellWidth(r)
-		if used+cw > budget {
-			break
-		}
-		out.WriteRune(r)
-		used += cw
-		pos += sz
-	}
-	return constants.PadVisible(out.String()+ellipsis+cRst, maxW)
+	return constants.PadVisible(constants.TruncVisible(content, maxW, ellipsis)+cRst, maxW)
 }
 
 type cardChrome struct {

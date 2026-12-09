@@ -49,7 +49,7 @@ Agent and Editor RPC Commands:
 Utilities:
   keys                     Display interactive IDE keybinding cheatsheet (Alt+? or F1)
   monitor                  Launch system monitor with btop, htop, or top fallback (Alt+Shift+M)
-  vcs <summary|pr-url|stale> [DIR]
+  vcs <summary|pr-url|pr-badge|stale> [DIR]
                            Inspect Git and forge PR/MR status for prompts and status bars
 
 Without SESSION, session commands act only on the ide session of the calling pane
@@ -166,7 +166,7 @@ Display the 80x24-fitted Solarized Dark IDE keybinding cheatsheet.`,
 	"monitor": `Usage: ide monitor
 
 Launch an interactive system monitor with btop, htop, and top fallback.`,
-	"vcs": `Usage: ide vcs <summary [--json] | pr-url | stale> [DIR]
+	"vcs": `Usage: ide vcs <summary [--json] | pr-url | pr-badge | stale> [DIR]
 
 Inspect Git branch, dirty status, and 5-forge PR/MR metadata for shell prompts and status bars.`,
 }

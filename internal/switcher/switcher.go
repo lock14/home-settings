@@ -90,12 +90,12 @@ func MaybeReenterInTmuxPopup(
 	if clientNameHint != nil {
 		clientName = *clientNameHint
 	} else {
-		clientName = tc.ResolveActiveClient(firstNonEmpty(originSess, curSess))
+		clientName = tc.ResolveActiveClient(constants.FirstNonEmpty(originSess, curSess))
 		var rawCur string
 		if clientName != "" {
 			rawCur = tc.Out("display-message", "-p", "-c", clientName, "#{session_name}")
 		} else {
-			rawCur = firstNonEmpty(originSess, tc.Out("display-message", "-p", "#{session_name}"))
+			rawCur = constants.FirstNonEmpty(originSess, tc.Out("display-message", "-p", "#{session_name}"))
 		}
 		if PopupSessRe.MatchString(rawCur) {
 			if clientName != "" {
@@ -345,10 +345,10 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			"#{@ide_sw_slot_pane}", "#{@ide_sw_mode}", "#{@ide_sw_done}",
 		}, constants.TmuxSep))
 		if strings.Contains(rawAI, constants.TmuxSep) {
-			p := splitPadTrim(rawAI, constants.TmuxSep, 6)
+			p := constants.SplitPadTrim(rawAI, constants.TmuxSep, 6)
 			dp, ds, selS, sp, swM, swDone := p[0], p[1], p[2], p[3], p[4], p[5]
 			if swM != "new" && swDone != "1" {
-				wantS := firstNonEmpty(ds, selS)
+				wantS := constants.FirstNonEmpty(ds, selS)
 				if (dp == "" || !tc.PaneExists(dp)) && wantS != "" {
 					if dock.SessionIntoSwitcher(tc, swSess, wantS, nil) {
 						dp = strings.TrimSpace(
@@ -402,14 +402,14 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 		if !strings.Contains(rawFoc, constants.TmuxSep) {
 			return 0
 		}
-		p := splitPadTrim(rawFoc, constants.TmuxSep, 8)
+		p := constants.SplitPadTrim(rawFoc, constants.TmuxSep, 8)
 		actP, fzfP, dockedP, dockedS, selS, visitedAI, swMode, swDone := p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]
 		if swMode == "new" || swDone == "1" {
 			return 0
 		}
 		if dockedP != "" && !tc.PaneExists(dockedP) {
 			if undockedS := dock.UndockSwitcherSession(tc, swSess); undockedS != "" {
-				previewS := firstNonEmpty(selS, undockedS, dockedS)
+				previewS := constants.FirstNonEmpty(selS, undockedS, dockedS)
 				if previewS != "" && swMode == "sessions" {
 					preview.SyncSwitcherSlotPreview(tc, swSess, previewS, nil, "")
 				}
@@ -421,7 +421,7 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			return 0
 		}
 		if fzfP != "" && actP != fzfP {
-			wantS := firstNonEmpty(dockedS, selS)
+			wantS := constants.FirstNonEmpty(dockedS, selS)
 			if (dockedP == "" || !tc.PaneExists(dockedP)) && wantS != "" {
 				if dock.SessionIntoSwitcher(tc, swSess, wantS, nil) {
 					dockedP = strings.TrimSpace(
@@ -442,7 +442,7 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			if dockedP != "" {
 				undockedS = dock.UndockSwitcherSession(tc, swSess)
 			}
-			previewS := firstNonEmpty(selS, undockedS, dockedS)
+			previewS := constants.FirstNonEmpty(selS, undockedS, dockedS)
 			if previewS != "" && undockedS != "" {
 				preview.SyncSwitcherSlotPreview(tc, swSess, previewS, nil, "")
 			}

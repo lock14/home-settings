@@ -35,6 +35,13 @@ func TestParseOpenLinkArgs(t *testing.T) {
 	if h != "" || w != "" || c != sub || tgt != "sess-only" {
 		t.Fatalf("2-arg cwd+sess parse = (%q,%q,%q,%q)", h, w, c, tgt)
 	}
+	// Explicit flag forms (including empty --href= and single-quoted session name)
+	h, w, c, tgt = parseOpenLinkArgs([]string{
+		"--href=", "--word", "README.md", "--cwd=" + tmp, "--session=my'ws",
+	})
+	if h != "" || w != "README.md" || c != tmp || tgt != "my'ws" {
+		t.Fatalf("explicit flag parse = (%q,%q,%q,%q)", h, w, c, tgt)
+	}
 }
 
 func TestHelpAndDumpKeymap(t *testing.T) {
@@ -49,5 +56,76 @@ func TestHelpAndDumpKeymap(t *testing.T) {
 	}
 	if rc := run([]string{"--bogus-flag"}); rc != 1 {
 		t.Fatalf("unknown flag rc = %d, want 1", rc)
+	}
+}
+
+func TestCLIValidationAndVCS(t *testing.T) {
+	val, next, ok := extractOptValue([]string{"--agent=claude"}, 0, "--agent", "agent name")
+	if !ok || val != "claude" || next != 1 {
+		t.Fatalf("extractOptValue(=) = (%q, %d, %v)", val, next, ok)
+	}
+	val, next, ok = extractOptValue([]string{"--agent", "codex"}, 0, "--agent", "agent name")
+	if !ok || val != "codex" || next != 2 {
+		t.Fatalf("extractOptValue(space) = (%q, %d, %v)", val, next, ok)
+	}
+	if !normalizeAICLI("openai", true) || os.Getenv("IDE_AI_CLI") != "codex" {
+		t.Fatalf("normalizeAICLI(openai) failed: %q", os.Getenv("IDE_AI_CLI"))
+	}
+	if !looksLikeJSONObj(` {"ok":true} `) || looksLikeJSONObj("plain") {
+		t.Fatal("looksLikeJSONObj mismatch")
+	}
+
+	if rc := runList([]string{"--plain", "--json"}); rc != 1 {
+		t.Fatalf("runList conflict rc = %d, want 1", rc)
+	}
+	if rc := runList([]string{"--unknown"}); rc != 1 {
+		t.Fatalf("runList unknown rc = %d, want 1", rc)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if rc := runList([]string{"--json"}); rc != 0 {
+		t.Fatalf("runList no-tmux --json rc = %d, want 0", rc)
+	}
+	if rc := runList([]string{"--plain"}); rc != 0 {
+		t.Fatalf("runList no-tmux --plain rc = %d, want 0", rc)
+	}
+
+	if rc := runState(nil, nil); rc != 1 {
+		t.Fatalf("runState(empty) = %d, want 1", rc)
+	}
+	if rc := runState(nil, []string{"--message"}); rc != 1 {
+		t.Fatalf("runState(--message missing) = %d, want 1", rc)
+	}
+	if rc := runState(nil, []string{"--bad"}); rc != 1 {
+		t.Fatalf("runState(--bad) = %d, want 1", rc)
+	}
+	if rc := runAck(nil, []string{"--bad"}); rc != 1 {
+		t.Fatalf("runAck(--bad) = %d, want 1", rc)
+	}
+	if rc := runPR(nil, []string{"--bad"}); rc != 1 {
+		t.Fatalf("runPR(--bad) = %d, want 1", rc)
+	}
+	if rc := runPR(nil, []string{"a", "b"}); rc != 1 {
+		t.Fatalf("runPR(extra) = %d, want 1", rc)
+	}
+	if rc := runVCS([]string{"--help"}); rc != 0 {
+		t.Fatalf("runVCS(--help) = %d", rc)
+	}
+	if rc := runVCS([]string{"summary", "--json", t.TempDir()}); rc != 0 {
+		t.Fatalf("runVCS(summary --json) = %d", rc)
+	}
+	if rc := runVCS([]string{"pr-badge", "main", "", t.TempDir()}); rc != 0 {
+		t.Fatalf("runVCS(pr-badge) = %d", rc)
+	}
+	if rc := runVCS([]string{"pr-url", "https://github.com/org/repo.git", "42"}); rc != 0 {
+		t.Fatalf("runVCS(pr-url) = %d", rc)
+	}
+	if rc := runVCS([]string{"stale", t.TempDir()}); rc != 0 {
+		t.Fatalf("runVCS(stale) = %d", rc)
+	}
+	if rc := dispatchInternal([]string{"unknown-op"}); rc != 1 {
+		t.Fatalf("dispatchInternal(unknown) = %d, want 1", rc)
+	}
+	if rc := dispatchInternal(nil); rc != 1 {
+		t.Fatalf("dispatchInternal(empty) = %d, want 1", rc)
 	}
 }

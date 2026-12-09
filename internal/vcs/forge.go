@@ -628,7 +628,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 	if acc.firstRemoteName != "" {
 		firstRemoteURL = acc.remoteURLs[acc.firstRemoteName]
 	}
-	remoteURL := firstNonEmpty(acc.remoteURLs[remoteName], acc.remoteURLs["origin"], firstRemoteURL)
+	remoteURL := constants.FirstNonEmpty(acc.remoteURLs[remoteName], acc.remoteURLs["origin"], firstRemoteURL)
 	if remoteURL != "" && len(acc.insteadOf) > 0 {
 		bestPfx := ""
 		for pfx := range acc.insteadOf {
@@ -645,7 +645,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 	if acc.firstRemoteName != "" {
 		firstRemoteForge = acc.remoteForges[acc.firstRemoteName]
 	}
-	forgeHint := firstNonEmpty(
+	forgeHint := constants.FirstNonEmpty(
 		acc.remoteForges[remoteName],
 		acc.remoteForges["origin"],
 		firstRemoteForge,

@@ -43,6 +43,37 @@ func TestParseHookEventAndQuotaDetection(t *testing.T) {
 	if !truncated.IsQuotaError || truncated.ConversationID != "c2" {
 		t.Fatalf("expected regex fallback on truncated payload: %+v", truncated)
 	}
+
+	raw429 := `{"terminationReason":"ERROR","error":"Rate limit exceeded (429)","last-assistant-message":"Retry soon"`
+	rate429 := ParseHookEvent(raw429, nil)
+	if !rate429.IsQuotaError || rate429.Msg != "Retry soon" {
+		t.Fatalf("expected 429 + last-assistant-message fallback: %+v", rate429)
+	}
+	nonQuota429 := ParseHookEvent(`{"terminationReason":"ERROR","error":"Port 429 failed to bind"}`, nil)
+	if nonQuota429.IsQuotaError {
+		t.Fatalf("unexpected quota classification on non-rate-limit 429: %+v", nonQuota429)
+	}
+
+	for _, raw := range []string{
+		`{"last_assistant_message":"snake msg",`,
+		`{"summary":"sum msg",`,
+		`{"title":"title msg",`,
+	} {
+		if ev := ParseHookEvent(raw, nil); ev.Msg == "" {
+			t.Fatalf("expected fallback message extracted from %q", raw)
+		}
+	}
+
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pw.Close() }()
+	_, _ = pw.WriteString(`{"message":"partial"}`)
+	out := drainReaderWithTimeout(pr, 4096, 8192, 1024)
+	if !strings.Contains(out, "partial") {
+		t.Fatalf("drainReaderWithTimeout = %q", out)
+	}
 }
 
 func TestIsNonForegroundConversationFlock(t *testing.T) {
@@ -126,5 +157,122 @@ func TestSetAgentStateAndAckLifecycle(t *testing.T) {
 	}
 	if !foundSet {
 		t.Fatalf("expected @ide_ai_state approval and @ide_ai_attn 1 write, calls=%v", runner.calls)
+	}
+
+	// AckAISession + PrintList (plain & json) + QuerySnapshot + FormatSwitcherPaneLabel
+	tmp := t.TempDir()
+	sFields := make([]string, len(SessionFmtFields))
+	sFields[0] = "demo"
+	sFields[4] = "1"
+	sFields[9] = "agy"
+	sFields[10] = tmp
+	sFields[11] = tmp
+	sFields[12] = "done"
+	sFields[13] = "1"
+	sFields[17] = "Ready"
+	pFields := make([]string, len(PaneFmtFields))
+	pFields[0] = "demo"
+	pFields[1] = "@1"
+	pFields[2] = "ide"
+	pFields[3] = "%1"
+	pFields[4] = "1"
+	pFields[5] = "1"
+	pFields[6] = "1"
+	pFields[8] = "ai"
+	pFields[9] = tmp
+	pFields[10] = "agy"
+
+	listRunner := &mockTmuxRunner{
+		reply: func(args []string) (string, int) {
+			joined := strings.Join(args, " ")
+			switch args[0] {
+			case "has-session":
+				return "", 0
+			case "list-sessions":
+				if strings.Contains(joined, "SESS"+sep) {
+					return "SESS" + sep + strings.Join(sFields, sep) + "\n" +
+						"PANE" + sep + strings.Join(pFields, sep) + "\n", 0
+				}
+				return "demo\n", 0
+			case "display-message":
+				if strings.Contains(joined, "#{@ide_ai_state}") {
+					return strings.Join([]string{"done", "1", "100", "100", "Ready", "%1", "1", "agy"}, sep), 0
+				}
+				return "demo", 0
+			}
+			return "", 0
+		},
+	}
+	tcList := &tmux.Client{Runner: listRunner}
+	var outBuf bytes.Buffer
+	if rc := PrintList(tcList, &outBuf, true, false, false); rc != 0 || !strings.Contains(outBuf.String(), "demo") {
+		t.Fatalf("PrintList(plain) rc=%d out=%q", rc, outBuf.String())
+	}
+	outBuf.Reset()
+	rcJSON := PrintList(tcList, &outBuf, false, true, false)
+	if rcJSON != 0 || !strings.Contains(outBuf.String(), `"session": "demo"`) {
+		t.Fatalf("PrintList(json) rc=%d out=%q", rcJSON, outBuf.String())
+	}
+	outBuf.Reset()
+	if rc := PrintList(tcList, &outBuf, false, false, true); rc != 0 || !strings.Contains(outBuf.String(), "demo") {
+		t.Fatalf("PrintList(table) rc=%d out=%q", rc, outBuf.String())
+	}
+	if rc := AckAISession(tcList, []string{"demo"}, false, true, false); rc != 0 {
+		t.Fatalf("AckAISession = %d", rc)
+	}
+	if lbl := FormatSwitcherPaneLabel("demo", "agy", "ATTN"); !strings.Contains(lbl, "demo") {
+		t.Fatalf("FormatSwitcherPaneLabel = %q", lbl)
+	}
+	if badge := MapRawAIStateBadge("approval", "1"); badge == "" {
+		t.Fatal("expected non-empty MapRawAIStateBadge")
+	}
+}
+
+func TestClassifyFromSnapshotPreservesUnfocusedDoneAttention(t *testing.T) {
+	unfocusedRunner := &mockTmuxRunner{
+		reply: func(args []string) (string, int) {
+			if len(args) > 0 && args[0] == "list-clients" {
+				return "attached\n", 0
+			}
+			return "", 0
+		},
+	}
+	tcUnfocused := &tmux.Client{Runner: unfocusedRunner}
+	rawSess := []RawSession{{
+		Sess: "alpha-ws", IdeSess: "1", Attached: "1", IdeWin: "@1",
+		AIPane: "%1", EdPane: "%2", AICLI: "agy",
+		AIState: "done", AIAttn: "1", AIStateTS: "100", AIAttnTS: "100",
+	}}
+	panes := []PaneRow{{
+		Sess: "alpha-ws", WinID: "@1", WinName: "ide", PaneID: "%1",
+		PanePID: "101", PaneActive: "1", WinActive: "1", Role: "ai", Cmd: "agy",
+	}}
+
+	entries := ClassifyFromSnapshot(
+		tcUnfocused, rawSess, panes, false, "", 105, map[int]bool{101: true},
+	)
+	if len(entries) != 1 || entries[0].State != "DONE" || !entries[0].NeedsAttn {
+		t.Fatalf("expected DONE + NeedsAttn=true for unfocused attached client, got %+v", entries)
+	}
+	for _, c := range unfocusedRunner.calls {
+		if strings.Contains(strings.Join(c, " "), "@ide_ai_state idle") {
+			t.Fatalf("must not auto-ack unfocused attached client: %v", unfocusedRunner.calls)
+		}
+	}
+
+	focusedRunner := &mockTmuxRunner{
+		reply: func(args []string) (string, int) {
+			if len(args) > 0 && args[0] == "list-clients" {
+				return "attached,focused\n", 0
+			}
+			return "", 0
+		},
+	}
+	tcFocused := &tmux.Client{Runner: focusedRunner}
+	focusedEntries := ClassifyFromSnapshot(
+		tcFocused, rawSess, panes, false, "", 105, map[int]bool{101: true},
+	)
+	if len(focusedEntries) != 1 || focusedEntries[0].State != "IDLE" || focusedEntries[0].NeedsAttn {
+		t.Fatalf("expected IDLE + NeedsAttn=false for focused attached client, got %+v", focusedEntries)
 	}
 }

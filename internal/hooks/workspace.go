@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -237,9 +238,10 @@ func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactive
 		cmd.Env = append(os.Environ(), "IDE_WORKSPACE_PARENT="+parentDir)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
+		cmd.WaitDelay = 100 * time.Millisecond
 		if interactiveTTY {
 			cmd.Stdin = os.Stdin
-			cmd.Stderr = os.Stderr
+			cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 		} else {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.Cancel = func() error {
@@ -248,7 +250,6 @@ func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactive
 				}
 				return nil
 			}
-			cmd.WaitDelay = 100 * time.Millisecond
 			cmd.Stderr = &stderr
 		}
 

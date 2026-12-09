@@ -22,7 +22,7 @@ func FindSwitcherForClient(tc *tmux.Client, clientName string) string {
 		if !strings.Contains(ln, constants.TmuxSep) {
 			continue
 		}
-		p := splitPad(ln, constants.TmuxSep, 4)
+		p := constants.SplitPad(ln, constants.TmuxSep, 4)
 		if constants.IsSwitcherSessionName(strings.TrimSpace(p[0])) &&
 			strings.TrimSpace(p[1]) == "1" &&
 			strings.TrimSpace(p[2]) == clientName &&
@@ -39,8 +39,8 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 		return false
 	}
 	ok := false
-	WithSwitcherLock(swSess, "", func(deferred *[]os.Signal) {
-		if len(*deferred) > 0 || (cancelCheck != nil && cancelCheck()) {
+	WithSwitcherLock(swSess, "", func(hasSignal func() bool) {
+		if hasSignal() || (cancelCheck != nil && cancelCheck()) {
 			return
 		}
 		snapOut, rc := tc.Runner.Run(
@@ -101,12 +101,12 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 			ln = strings.TrimRight(ln, "\r")
 			switch {
 			case strings.HasPrefix(ln, swPfx):
-				swParts = splitPad(ln[len(swPfx):], constants.TmuxSep, 12)
+				swParts = constants.SplitPad(ln[len(swPfx):], constants.TmuxSep, 12)
 				for i := range swParts {
 					swParts[i] = strings.TrimSpace(swParts[i])
 				}
 			case strings.HasPrefix(ln, sessPfx):
-				sc := splitPad(ln[len(sessPfx):], constants.TmuxSep, 7)
+				sc := constants.SplitPad(ln[len(sessPfx):], constants.TmuxSep, 7)
 				if sn := strings.TrimSpace(sc[0]); sn != "" {
 					sessMeta[sn] = sMeta{
 						strings.TrimSpace(sc[1]), strings.TrimSpace(sc[2]), strings.TrimSpace(sc[3]),
@@ -114,7 +114,7 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 					}
 				}
 			case strings.HasPrefix(ln, panePfx):
-				parsePaneRow(splitPad(ln[len(panePfx):], constants.TmuxSep, 10))
+				parsePaneRow(constants.SplitPad(ln[len(panePfx):], constants.TmuxSep, 10))
 			}
 		}
 
@@ -196,7 +196,7 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 				}, constants.TmuxSep))
 				for _, ln2 := range strings.Split(out2, "\n") {
 					if ln2 != "" {
-						parsePaneRow(splitPad(ln2, constants.TmuxSep, 10))
+						parsePaneRow(constants.SplitPad(ln2, constants.TmuxSep, 10))
 					}
 				}
 			}
@@ -395,7 +395,7 @@ func CleanupSwitcherSession(tc *tmux.Client, swSess string) {
 	if !constants.IsSwitcherSessionName(swSess) {
 		return
 	}
-	WithSwitcherLock(swSess, "", func(_ *[]os.Signal) {
+	WithSwitcherLock(swSess, "", func(_ func() bool) {
 		snapOut, rc := tc.Runner.Run(
 			"display-message", "-p", "-t", "="+swSess+":",
 			strings.Join([]string{
@@ -427,12 +427,12 @@ func CleanupSwitcherSession(tc *tmux.Client, swSess string) {
 		for _, ln := range strings.Split(snapOut, "\n") {
 			ln = strings.TrimRight(ln, "\r")
 			if strings.HasPrefix(ln, swPfx) {
-				swParts = splitPad(ln[len(swPfx):], constants.TmuxSep, 10)
+				swParts = constants.SplitPad(ln[len(swPfx):], constants.TmuxSep, 10)
 				for i := range swParts {
 					swParts[i] = strings.TrimSpace(swParts[i])
 				}
 			} else if strings.HasPrefix(ln, panePfx) {
-				pc := splitPad(ln[len(panePfx):], constants.TmuxSep, 7)
+				pc := constants.SplitPad(ln[len(panePfx):], constants.TmuxSep, 7)
 				pid := strings.TrimSpace(pc[0])
 				if pid == "" {
 					continue
@@ -629,12 +629,4 @@ func SwitchOrAttachSession(tc *tmux.Client, targetSess, originSess, sockPath str
 	argv = append(argv, "attach-session", "-t", "="+targetSess)
 	_ = syscall.Exec(tmuxBin, argv, os.Environ())
 	return 0
-}
-
-func splitPad(s, sep string, n int) []string {
-	parts := strings.Split(s, sep)
-	for len(parts) < n {
-		parts = append(parts, "")
-	}
-	return parts[:n]
 }

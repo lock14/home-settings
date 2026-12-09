@@ -100,7 +100,7 @@ func CollectLauncherDirs() []string {
 					}
 				}
 
-				if !seen[norm] && isDir(norm) {
+				if !seen[norm] && constants.IsDir(norm) {
 					seen[norm] = true
 					dirs = append(dirs, norm)
 				}
@@ -121,10 +121,10 @@ func CollectLauncherDirs() []string {
 		absHome, _ = filepath.Abs(home)
 	}
 	wsParent := hooks.DefaultWorkspaceParent()
-	if wsParent != "" && wsParent != absHome && isDir(wsParent) {
+	if wsParent != "" && wsParent != absHome && constants.IsDir(wsParent) {
 		appendSortedSubdirs(wsParent, seen, &dirs)
 	}
-	if home != "" && isDir(home) {
+	if home != "" && constants.IsDir(home) {
 		appendSortedSubdirs(home, seen, &dirs)
 		if len(dirs) == 0 && absHome != "" {
 			dirs = append(dirs, absHome)
@@ -148,7 +148,7 @@ func appendSortedSubdirs(parent string, seen map[string]bool, dirs *[]string) {
 	for _, nm := range names {
 		cand := filepath.Join(parent, nm)
 		norm, _ := filepath.Abs(cand)
-		if !seen[norm] && isDir(cand) {
+		if !seen[norm] && constants.IsDir(cand) {
 			seen[norm] = true
 			*dirs = append(*dirs, norm)
 		}
@@ -368,7 +368,7 @@ func PickWorkspaceDirectory(
 	}
 	first, _, _ := strings.Cut(rawSel, "\x1f")
 	first = strings.TrimRight(first, "\r\n")
-	if first != "" && isDir(first) {
+	if first != "" && constants.IsDir(first) {
 		return first
 	}
 	return ""
@@ -407,7 +407,7 @@ func enterSwitcherNewMode(tc *tmux.Client, swSess, title, hint string) {
 }
 
 func resolvePopupOriginSession(tc *tmux.Client, explicitArg string) (string, string) {
-	candArg := firstNonEmpty(explicitArg, strings.TrimSpace(os.Getenv("IDE_ORIGIN_SESSION")))
+	candArg := constants.FirstNonEmpty(explicitArg, strings.TrimSpace(os.Getenv("IDE_ORIGIN_SESSION")))
 	resolvedArg := ""
 	if candArg != "" {
 		resolvedArg = tc.ResolveTargetSession(candArg)

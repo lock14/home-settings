@@ -326,12 +326,24 @@ func ClassifyWithOpts(tc *tmux.Client, opts ClassifyOpts) []Entry {
 
 // PopulateGit populates git_*, WorktreeRoot, and WorktreePeers across entries in place concurrently.
 func PopulateGit(entries []Entry) {
+	populateGitEntries(entries, "", 8)
+}
+
+func populateGitEntries(entries []Entry, gitOnlySess string, maxConc int) {
 	if len(entries) == 0 {
 		return
 	}
+	if maxConc <= 0 {
+		maxConc = 8
+	}
 	wdToIdxs := make(map[string][]int)
 	var uniqueWDs []string
+	var skipIdxs []int
 	for i := range entries {
+		if gitOnlySess != "" && entries[i].Sess != gitOnlySess {
+			skipIdxs = append(skipIdxs, i)
+			continue
+		}
 		wd := entries[i].Workdir
 		if _, seen := wdToIdxs[wd]; !seen {
 			uniqueWDs = append(uniqueWDs, wd)
@@ -341,10 +353,10 @@ func PopulateGit(entries []Entry) {
 	gitByWD := make(map[string]vcs.SummaryResult, len(uniqueWDs))
 	if len(uniqueWDs) == 1 {
 		gitByWD[uniqueWDs[0]] = vcs.Summary(uniqueWDs[0])
-	} else {
+	} else if len(uniqueWDs) > 1 {
 		var mu sync.Mutex
 		var wg sync.WaitGroup
-		sem := make(chan struct{}, 8)
+		sem := make(chan struct{}, maxConc)
 		for _, wd := range uniqueWDs {
 			wg.Add(1)
 			go func(dir string) {
@@ -360,25 +372,32 @@ func PopulateGit(entries []Entry) {
 		wg.Wait()
 	}
 	byWT := make(map[string][]int)
-	for wd, idxs := range wdToIdxs {
-		gRes := gitByWD[wd]
+	assignWT := func(i int, gRes vcs.SummaryResult) {
 		wtReal := gRes.WorktreeRoot
 		if wtReal != "" {
 			if rp, err := filepath.EvalSymlinks(wtReal); err == nil {
 				wtReal = rp
 			}
 		}
-		for _, i := range idxs {
-			entries[i].GitBranch = gRes.BranchBadge
-			entries[i].GitDirty = gRes.Dirty
-			entries[i].GitDetail = gRes.Detail
-			entries[i].GitPRURL = gRes.PRURL
-			entries[i].WorktreeRoot = wtReal
-			entries[i].WorktreePeers = []string{}
-			if wtReal != "" {
-				byWT[wtReal] = append(byWT[wtReal], i)
-			}
+		entries[i].GitBranch = gRes.BranchBadge
+		entries[i].GitDirty = gRes.Dirty
+		entries[i].GitDetail = gRes.Detail
+		entries[i].GitPRURL = gRes.PRURL
+		entries[i].WorktreeRoot = wtReal
+		entries[i].WorktreePeers = []string{}
+		if wtReal != "" {
+			byWT[wtReal] = append(byWT[wtReal], i)
 		}
+	}
+	for wd, idxs := range wdToIdxs {
+		gRes := gitByWD[wd]
+		for _, i := range idxs {
+			assignWT(i, gRes)
+		}
+	}
+	for _, i := range skipIdxs {
+		gd := vcs.LocateGitDirs(entries[i].Workdir)
+		assignWT(i, vcs.SummaryResult{BranchBadge: "-", Detail: "-", WorktreeRoot: gd.WorktreeRoot})
 	}
 	for _, idxs := range byWT {
 		if len(idxs) < 2 {
@@ -556,8 +575,8 @@ func classifyInternal(
 				}
 			}
 		}
-		previewPane[sess] = firstNonEmpty(visAI, actVis, firstVis)
-		activeRole[sess] = firstNonEmpty(role, "ai")
+		previewPane[sess] = constants.FirstNonEmpty(visAI, actVis, firstVis)
+		activeRole[sess] = constants.FirstNonEmpty(role, "ai")
 		fallbackDir[sess] = fbDir
 		winAct[sess] = maxWin
 		aiWinFocused[sess] = winFocused
@@ -578,78 +597,27 @@ func classifyInternal(
 		alivePIDs = proc.PIDsWithChildren(pidSet)
 	}
 
-	gitBySess := make(map[string]vcs.SummaryResult)
-	if includeGit {
-		wdToSessions := make(map[string][]string)
-		var uniqueWDs []string
-		for _, item := range rawSessions {
-			wd := firstNonEmpty(item.Workdir, fallbackDir[item.Sess])
-			if gitOnlySess == "" || item.Sess == gitOnlySess {
-				if _, seen := wdToSessions[wd]; !seen {
-					uniqueWDs = append(uniqueWDs, wd)
-				}
-				wdToSessions[wd] = append(wdToSessions[wd], item.Sess)
-			} else {
-				gd := vcs.LocateGitDirs(wd)
-				gitBySess[item.Sess] = vcs.SummaryResult{BranchBadge: "-", Detail: "-", WorktreeRoot: gd.WorktreeRoot}
-			}
-		}
-		if len(uniqueWDs) == 1 {
-			res0 := vcs.Summary(uniqueWDs[0])
-			for _, sn := range wdToSessions[uniqueWDs[0]] {
-				gitBySess[sn] = res0
-			}
-		} else if len(uniqueWDs) > 1 {
-			var mu sync.Mutex
-			var wg sync.WaitGroup
-			sem := make(chan struct{}, 16)
-			for _, wd := range uniqueWDs {
-				wg.Add(1)
-				go func(dir string) {
-					defer wg.Done()
-					sem <- struct{}{}
-					res := vcs.Summary(dir)
-					<-sem
-					mu.Lock()
-					for _, sn := range wdToSessions[dir] {
-						gitBySess[sn] = res
-					}
-					mu.Unlock()
-				}(wd)
-			}
-			wg.Wait()
-		}
-	}
-
-	hasFocusedClient := func(targetS string) bool {
-		if focusedSessions != nil {
-			return focusedSessions[targetS]
-		}
-		return tc != nil && tc.SessionHasFocusedClient(targetS)
-	}
-
 	var staleCleanupCmds []string
-	appendCleanup := func(cmds ...string) {
+	appendCleanup := func(cmd ...string) {
 		if len(staleCleanupCmds) > 0 {
 			staleCleanupCmds = append(staleCleanupCmds, ";")
 		}
-		staleCleanupCmds = append(staleCleanupCmds, cmds...)
+		staleCleanupCmds = append(staleCleanupCmds, cmd...)
 	}
-
+	hasFocusedClient := func(s string) bool {
+		if focusedSessions == nil {
+			return tc != nil && tc.SessionHasFocusedClient(s)
+		}
+		return focusedSessions[s]
+	}
 	entries := make([]Entry, 0, len(rawSessions))
 	for _, item := range rawSessions {
 		sess := item.Sess
-		wd := firstNonEmpty(item.Workdir, fallbackDir[sess])
-		gRes := vcs.SummaryResult{BranchBadge: "-", Detail: "-"}
-		if includeGit {
-			if r, ok := gitBySess[sess]; ok {
-				gRes = r
-			}
-		}
+		wd := constants.FirstNonEmpty(item.Workdir, fallbackDir[sess])
 		sessAct, _ := strconv.ParseInt(item.Activity, 10, 64)
 		lastAtt, _ := strconv.ParseInt(item.LastAttached, 10, 64)
 		wAct := winAct[sess]
-		actTS := maxInt64(sessAct, maxInt64(lastAtt, wAct))
+		actTS := max(sessAct, max(lastAtt, wAct))
 
 		aPID := aiPID[sess]
 		hasChild := aPID > 0 && (alivePIDs[aPID] || !proc.IsBareShellCmd(aiCmd[sess]))
@@ -726,15 +694,9 @@ func classifyInternal(
 			}
 		}
 
-		wtReal := gRes.WorktreeRoot
-		if wtReal != "" {
-			if rp, err := filepath.EvalSymlinks(wtReal); err == nil {
-				wtReal = rp
-			}
-		}
 		entries = append(entries, Entry{
 			Sess:           sess,
-			AICLI:          firstNonEmpty(item.AICLI, "agy"),
+			AICLI:          constants.FirstNonEmpty(item.AICLI, "agy"),
 			State:          state,
 			StateLabel:     stateLabel,
 			StateTS:        stateTS,
@@ -746,11 +708,8 @@ func classifyInternal(
 			Workdir:        wd,
 			InitRoot:       item.InitRoot,
 			ShortPath:      constants.ShortenHome(wd),
-			GitBranch:      gRes.BranchBadge,
-			GitDirty:       gRes.Dirty,
-			GitDetail:      gRes.Detail,
-			GitPRURL:       gRes.PRURL,
-			WorktreeRoot:   wtReal,
+			GitBranch:      "-",
+			GitDetail:      "-",
 			WorktreePeers:  []string{},
 			PreviewPane:    previewPane[sess],
 			ActiveRole:     activeRole[sess],
@@ -767,36 +726,7 @@ func classifyInternal(
 	})
 
 	if includeGit {
-		byWT := make(map[string][]int)
-		for idx, e := range entries {
-			if e.WorktreeRoot != "" {
-				byWT[e.WorktreeRoot] = append(byWT[e.WorktreeRoot], idx)
-			}
-		}
-		for _, idxs := range byWT {
-			if len(idxs) < 2 {
-				continue
-			}
-			hasWorking := false
-			for _, i := range idxs {
-				if entries[i].State == "WORKING" {
-					hasWorking = true
-					break
-				}
-			}
-			if !hasWorking {
-				continue
-			}
-			for _, i := range idxs {
-				peers := make([]string, 0, len(idxs)-1)
-				for _, j := range idxs {
-					if i != j {
-						peers = append(peers, entries[j].Sess)
-					}
-				}
-				entries[i].WorktreePeers = peers
-			}
-		}
+		populateGitEntries(entries, gitOnlySess, 16)
 	}
 
 	if len(staleCleanupCmds) > 0 && tc != nil {

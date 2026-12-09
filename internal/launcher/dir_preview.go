@@ -214,7 +214,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 		if itemCap < 6 {
 			itemCap = 6
 		}
-		for _, it := range combined[:minInt(limit, len(combined))] {
+		for _, it := range combined[:min(limit, len(combined))] {
 			cleanNm := strings.ReplaceAll(strings.ReplaceAll(it.name, "\n", " "), "\r", " ")
 			if it.isDir {
 				itemTxt := constants.TruncVisible("  "+dirIco+cleanNm+"/", itemCap, ell)
@@ -256,11 +256,4 @@ func evalPath(p string) string {
 	}
 	abs, _ := filepath.Abs(p)
 	return abs
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
