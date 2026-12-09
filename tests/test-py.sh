@@ -8,5 +8,5 @@ REPO_DIR="$(cd "$TESTS_DIR/.." && pwd)"
 cd "$REPO_DIR"
 
 echo "Running Python unit tests..."
-python3 -B -m unittest discover -s tests/py -v
+PYTHONPATH="$REPO_DIR/tests/py" python3 -B -m unittest -v tests/py/test_*.py
 echo "PASS: Python unit tests passed."

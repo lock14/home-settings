@@ -11,8 +11,19 @@ echo "========================================"
 echo "Running Font Setup Tests"
 echo "========================================"
 
-export HOME_SETTINGS_FONT_CACHE="${HOME_SETTINGS_FONT_CACHE:-/tmp/home-settings-fonts-cache}"
-mkdir -p "$HOME_SETTINGS_FONT_CACHE"
+OLD_HOME="$HOME"
+if [ -n "${HOME_SETTINGS_FONT_CACHE:-}" ]; then
+    mkdir -p "$HOME_SETTINGS_FONT_CACHE"
+else
+    FONT_CACHE_SANDBOX="$(make_sandbox_dir)"
+    LOCAL_FONT_CACHE="${XDG_CACHE_HOME:-$OLD_HOME/.cache}/home-settings/fonts"
+    if [ -d "$LOCAL_FONT_CACHE" ]; then
+        for cached_item in "$LOCAL_FONT_CACHE"/Meslo-*.tar.xz "$LOCAL_FONT_CACHE"/MesloLGSNerdFontMono-*.ttf; do
+            [ -f "$cached_item" ] && cp -p "$cached_item" "$FONT_CACHE_SANDBOX/" 2>/dev/null || true
+        done
+    fi
+    export HOME_SETTINGS_FONT_CACHE="$FONT_CACHE_SANDBOX"
+fi
 
 TEMP_HOME=""
 MAC_TEMP_HOME=""
@@ -22,7 +33,6 @@ MOCK_CURL_DIR=""
 TRUNC_FONT_HOME=""
 TRUNC_FONT_CACHE=""
 TRUNC_FONT_BIN=""
-OLD_HOME="$HOME"
 
 cleanup_test_fonts() {
     local d
@@ -97,6 +107,8 @@ if command -v fc-query >/dev/null 2>&1; then
     else
         fail "fc-query YAML/TOML icon check" "Expected ranges covering e8eb and e6b2 in MesloLGSNerdFontMono-Regular.ttf"
     fi
+else
+    skip "fc-query MesloLGS Nerd Font Mono charset checks" "fc-query not installed" "fontconfig"
 fi
 
 if [ -f "$TEMP_HOME/.config/fontconfig/conf.d/10-meslo-nerd-font.conf" ]; then
@@ -135,6 +147,8 @@ EOF
         fail "fc-match 'MesloLGS NF' alias" "Expected MesloLGSNerdFontMono-Regular.ttf, got: $matched_legacy"
     fi
     rm -f "$fc_conf"
+else
+    skip "fc-match MesloLGS Nerd Font Mono alias resolution" "fc-match not installed" "fontconfig"
 fi
 
 # Verify that any conflicting MesloLGS-NF-*.ttf, legacy MesloLGS NF *.ttf, or stray numbered [0-9]MesloLGS*.ttf files and dangling fontconfig symlinks are cleaned up and replaced with MesloLGSNerdFontMono-*.ttf
@@ -214,6 +228,8 @@ print(arch["$objects"][2], d.get("useOptionAsMetaKey"), sep="|")
     else
         fail "colors/Solarized-Dark.terminal PostScript font name & useOptionAsMetaKey" "Expected 'MesloLGSNFM-Regular|True', got '$mac_ps_name'"
     fi
+else
+    skip "colors/Solarized-Dark.terminal plist check" "python3 not installed" "python3"
 fi
 
 # Verify failed background curl downloads clean up temporary files and exit non-zero

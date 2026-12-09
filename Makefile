@@ -3,7 +3,7 @@
 
 ## build: Compile native Go CLI binaries into .build/ (zero external dependencies).
 build:
-	@mkdir -p .build && env -u GOROOT go build -trimpath -o .build/ide ./cmd/ide
+	@mkdir -p .build && env -u GOROOT go build -trimpath -o .build/ide ./cmd/ide && printf 'plain\n' > .build/.ide.mode
 
 ## install: Install dotfiles, bin utilities, fonts, plugins, and user tools (user-space, no sudo).
 install:
@@ -59,7 +59,7 @@ test-go test-py test-system-setup test-dotfiles test-bin test-theme test-ide-fle
 
 ## check: Run formatting, module hygiene, static analysis, path hygiene audit, and all 12 test suites.
 check: format-check tidy-check lint test
-	@if grep -rnE '(/home/|/Users/)[a-zA-Z0-9_-]+' cmd/ internal/ libexec/ setup/ bin/ | grep -v '/home/user'; then \
+	@if grep -rnE '(/home/|/Users/)[a-zA-Z0-9_-]+' cmd/ internal/ libexec/ setup/ bin/ dotfiles/ tests/ .agents/ .github/ | grep -vE '/home/user([^a-zA-Z0-9_-]|$$)'; then \
 		echo "Error: Hardcoded personal home path detected above." >&2; \
 		exit 1; \
 	fi

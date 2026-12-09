@@ -287,14 +287,64 @@ fi
 rm -rf "$TEMP_BIN_HOME"
 
 TEMP_SHELL_HOME=$(mktemp -d)
-mkdir -p "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/fzf-zsh-plugin"
-mkdir -p "$TEMP_SHELL_HOME/.vim/bundle/solarized"
-printf 'plugins=(git fzf-zsh-plugin zsh-autosuggestions)\n' > "$TEMP_SHELL_HOME/.zshrc"
-sed -i -E 's/[[:space:]]*fzf-zsh-plugin//g' "$TEMP_SHELL_HOME/.zshrc"
-if ! grep -q 'fzf-zsh-plugin' "$TEMP_SHELL_HOME/.zshrc" && grep -q 'plugins=(git zsh-autosuggestions)' "$TEMP_SHELL_HOME/.zshrc"; then
-    pass "modules/60-shell.sh strips legacy fzf-zsh-plugin from .zshrc"
+mkdir -p "$TEMP_SHELL_HOME/mock-bin" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/templates" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/custom/themes/powerlevel10k/.git" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/zsh-autosuggestions/.git" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting/.git" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/zsh-completions/.git" \
+         "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/fzf-zsh-plugin" \
+         "$TEMP_SHELL_HOME/.vim/bundle/solarized" \
+         "$TEMP_SHELL_HOME/.vim/autoload"
+printf 'keep-bundle\n' > "$TEMP_SHELL_HOME/.vim/bundle/solarized/plugin.vim"
+printf 'keep-autoload\n' > "$TEMP_SHELL_HOME/.vim/autoload/plug.vim"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TEMP_SHELL_HOME/mock-bin/git"
+chmod +x "$TEMP_SHELL_HOME/mock-bin/git"
+cat > "$TEMP_SHELL_HOME/.oh-my-zsh/templates/zshrc.zsh-template" <<'EOF'
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=(git)
+source $ZSH/oh-my-zsh.sh
+EOF
+cat > "$TEMP_SHELL_HOME/.zshrc" <<'EOF'
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=(git fzf-zsh-plugin zsh-autosuggestions)
+source $ZSH/oh-my-zsh.sh
+EOF
+PATH="$TEMP_SHELL_HOME/mock-bin:$PATH" HOME="$TEMP_SHELL_HOME" ZSH="$TEMP_SHELL_HOME/.oh-my-zsh" ZSH_CUSTOM="$TEMP_SHELL_HOME/.oh-my-zsh/custom" \
+    SKIP_ZSH=false SKIP_BASH=true SKIP_COMPLETIONS=true DRY_RUN=false \
+    /bin/bash "$SCRIPT_DIR/setup/modules/60-shell.sh" >/dev/null 2>&1
+if ! grep -q 'fzf-zsh-plugin' "$TEMP_SHELL_HOME/.zshrc" && \
+   grep -q 'plugins=(git zsh-autosuggestions)' "$TEMP_SHELL_HOME/.zshrc" && \
+   [ ! -e "$TEMP_SHELL_HOME/.zshrc-E" ]; then
+    pass "modules/60-shell.sh strips legacy fzf-zsh-plugin from .zshrc via sed_in_place without backup artifacts"
 else
-    fail "modules/60-shell.sh fzf-zsh-plugin cleanup" "Expected fzf-zsh-plugin removed from .zshrc"
+    fail "modules/60-shell.sh fzf-zsh-plugin cleanup" "Unexpected .zshrc state: $(cat "$TEMP_SHELL_HOME/.zshrc")"
+fi
+
+# Verify sed_in_place detects BSD sed when `sed --version` fails and passes `-i ''` cleanly
+BSD_SED_MOCK="$TEMP_SHELL_HOME/bsd-sed-mock"
+mkdir -p "$BSD_SED_MOCK"
+printf 'plugins=(git fzf-zsh-plugin)\n' > "$TEMP_SHELL_HOME/bsd.zshrc"
+write_mock_bin "$BSD_SED_MOCK" "sed" '
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "--help" ]; then
+    echo "sed: illegal option -- -" >&2
+    exit 1
+fi
+if [ "${1:-}" = "-i" ] && [ "${2:-}" = "" ]; then
+    printf "BSD_EMPTY_EXT\n" > "$TEMP_BSD_LOG"
+    shift 2
+    exec /usr/bin/sed -i "$@"
+fi
+printf "BAD_ARGS:%s\n" "$*" > "$TEMP_BSD_LOG"
+exit 1'
+if TEMP_BSD_LOG="$TEMP_SHELL_HOME/bsd-sed.log" PATH="$BSD_SED_MOCK:$PATH" /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/os.sh"; sed_in_place "'"$TEMP_SHELL_HOME"'/bsd.zshrc" -E "s/[[:space:]]*fzf-zsh-plugin//g"' && \
+   [ "$(cat "$TEMP_SHELL_HOME/bsd-sed.log" 2>/dev/null || true)" = "BSD_EMPTY_EXT" ] && \
+   [ "$(cat "$TEMP_SHELL_HOME/bsd.zshrc")" = "plugins=(git)" ]; then
+    pass "sed_in_place detects BSD vs GNU/BusyBox sed directly and passes -i '' on BSD sed"
+else
+    fail "sed_in_place BSD detection" "log=$(cat "$TEMP_SHELL_HOME/bsd-sed.log" 2>/dev/null || true) out=$(cat "$TEMP_SHELL_HOME/bsd.zshrc" 2>/dev/null || true)"
 fi
 
 if command -v python3 >/dev/null 2>&1; then
@@ -319,10 +369,12 @@ print("SKIP=" + ("chsh" if "chsh -s" in out_skip else "none") + "|NOSKIP=" + ("c
 fi
 
 HOME="$TEMP_SHELL_HOME" "$SCRIPT_DIR/setup.sh" --uninstall=dotfiles >/dev/null 2>&1 || true
-if [ ! -d "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/fzf-zsh-plugin" ] && [ ! -d "$TEMP_SHELL_HOME/.vim/bundle" ]; then
-    pass "setup.sh --uninstall=dotfiles purges legacy fzf-zsh-plugin and .vim/bundle directories"
+if [ ! -d "$TEMP_SHELL_HOME/.oh-my-zsh/custom/plugins/fzf-zsh-plugin" ] && \
+   [ -f "$TEMP_SHELL_HOME/.vim/bundle/solarized/plugin.vim" ] && \
+   [ -f "$TEMP_SHELL_HOME/.vim/autoload/plug.vim" ]; then
+    pass "setup.sh --uninstall=dotfiles purges legacy fzf-zsh-plugin while preserving user ~/.vim/bundle and ~/.vim/autoload"
 else
-    fail "setup.sh --uninstall=dotfiles legacy directory purge" "Expected legacy directories to be deleted"
+    fail "setup.sh --uninstall=dotfiles legacy cleanup & vim safety" "Expected fzf-zsh-plugin deleted and ~/.vim/{bundle,autoload} preserved"
 fi
 rm -rf "$TEMP_SHELL_HOME"
 
@@ -338,136 +390,8 @@ else
     fail ".mise.toml missing" "Expected .mise.toml at repository root"
 fi
 
-# Test 5: Utilities validation (gen-passwd, sum)
-echo -e "\n[5/6] Testing standalone utilities edge cases..."
-passwd_symbols=$("$SCRIPT_DIR/bin/gen-passwd" -s 32)
-if [ "${#passwd_symbols}" -eq 32 ] && [[ ! "$passwd_symbols" =~ [0-9a-zA-Z[:space:]] ]]; then
-    pass "gen-passwd -s generates pure symbols without numbers or letters"
-else
-    fail "gen-passwd -s symbol generation" "Generated unexpected characters: $passwd_symbols"
-fi
-
-passwd_upper=$("$SCRIPT_DIR/bin/gen-passwd" -u 32)
-if [ "${#passwd_upper}" -eq 32 ] && [[ "$passwd_upper" =~ ^[A-Z]+$ ]]; then
-    pass "gen-passwd -u generates only uppercase letters"
-else
-    fail "gen-passwd -u generation" "Generated unexpected characters: $passwd_upper"
-fi
-
-passwd_lower=$("$SCRIPT_DIR/bin/gen-passwd" -l 32)
-if [ "${#passwd_lower}" -eq 32 ] && [[ "$passwd_lower" =~ ^[a-z]+$ ]]; then
-    pass "gen-passwd -l generates only lowercase letters"
-else
-    fail "gen-passwd -l generation" "Generated unexpected characters: $passwd_lower"
-fi
-
-passwd_nums=$("$SCRIPT_DIR/bin/gen-passwd" -n 32)
-if [ "${#passwd_nums}" -eq 32 ] && [[ "$passwd_nums" =~ ^[0-9]+$ ]]; then
-    pass "gen-passwd -n generates only digits"
-else
-    fail "gen-passwd -n generation" "Generated unexpected characters: $passwd_nums"
-fi
-
-passwd_sym_num=$("$SCRIPT_DIR/bin/gen-passwd" -s -n 32)
-if [ "${#passwd_sym_num}" -eq 32 ] && [[ ! "$passwd_sym_num" =~ [a-zA-Z[:space:]] ]]; then
-    pass "gen-passwd -s -n generates symbols and numbers without letters"
-else
-    fail "gen-passwd -s -n generation" "Generated unexpected characters: $passwd_sym_num"
-fi
-
-passwd_alnum=$("$SCRIPT_DIR/bin/gen-passwd" -u -l -n 40)
-if [ "${#passwd_alnum}" -eq 40 ] && [[ "$passwd_alnum" =~ ^[A-Za-z0-9]+$ ]]; then
-    pass "gen-passwd -u -l -n 40 generates 40-char alphanumeric strings"
-else
-    fail "gen-passwd -u -l -n 40 generation" "Generated unexpected characters or length: $passwd_alnum"
-fi
-
-if ! "$SCRIPT_DIR/bin/gen-passwd" 0 >/dev/null 2>&1; then
-    pass "gen-passwd rejects non-positive length"
-else
-    fail "gen-passwd 0" "Command accepted length 0"
-fi
-
-if ! "$SCRIPT_DIR/bin/gen-passwd" abc >/dev/null 2>&1; then
-    pass "gen-passwd rejects non-numeric length"
-else
-    fail "gen-passwd abc" "Command accepted non-numeric length"
-fi
-
-TEMP_SUM_DIR=$(mktemp -d)
-touch "$TEMP_SUM_DIR/1"
-touch "$TEMP_SUM_DIR/10K"
-sum_out=$(cd "$TEMP_SUM_DIR" && "$SCRIPT_DIR/bin/sum" 1 2 3)
-if [ "$sum_out" = "6" ]; then
-    pass "sum correctly treats numeric args as numbers even when matching file exists"
-else
-    fail "sum numeric file collision" "Expected 6, got $sum_out"
-fi
-
-sum_human_out=$(cd "$TEMP_SUM_DIR" && "$SCRIPT_DIR/bin/sum" -H -f '%.0f' 10K 5M)
-if [ "$sum_human_out" = "5253120" ]; then
-    pass "sum -H correctly sums human-readable suffixes even when matching file exists"
-else
-    fail "sum human suffix collision" "Expected 5253120, got $sum_human_out"
-fi
-
-printf '5' > "$TEMP_SUM_DIR/no_nl.txt"
-sum_delim_out=$("$SCRIPT_DIR/bin/sum" -d ',' '1,2,3' '4,5,6')
-sum_csv_pos_out=$("$SCRIPT_DIR/bin/sum" 1,2,3,4,5)
-sum_stats_out=$("$SCRIPT_DIR/bin/sum" -s 5 10 15 20)
-if [ "$sum_csv_pos_out" != "15" ] || ! grep -Fq "mean: 12.5" <<< "$sum_stats_out" || ! grep -Fq "sum: 50" <<< "$sum_stats_out"; then
-    fail "sum csv positional / summary stats" "Expected 15 and summary stats, got csv=$sum_csv_pos_out stats=$sum_stats_out"
-fi
-sum_col_delim_out=$("$SCRIPT_DIR/bin/sum" -d ':' -k 2 'a:10' 'b:20')
-sum_neg_out=$("$SCRIPT_DIR/bin/sum" -5 10)
-sum_flag_neg_out=$("$SCRIPT_DIR/bin/sum" -a -5 15)
-sum_tdot_out=$("$SCRIPT_DIR/bin/sum" 5. 10)
-sum_tdot_h_out=$("$SCRIPT_DIR/bin/sum" -H 5.K)
-sum_mixed_nonl_out=$("$SCRIPT_DIR/bin/sum" "$TEMP_SUM_DIR/no_nl.txt" 10)
-if [ "$sum_delim_out" = "21" ] && \
-   [ "$sum_col_delim_out" = "30" ] && \
-   [ "$sum_neg_out" = "5" ] && \
-   [ "$sum_flag_neg_out" = "5" ] && \
-   [ "$sum_tdot_out" = "15" ] && \
-   [ "$sum_tdot_h_out" = "5120" ] && \
-   [ "$sum_mixed_nonl_out" = "15" ] && \
-   ! "$SCRIPT_DIR/bin/sum" "$TEMP_SUM_DIR/missing.txt" >/dev/null 2>&1 && \
-   ! "$SCRIPT_DIR/bin/sum" -d ',' "$TEMP_SUM_DIR/missing.csv" >/dev/null 2>&1 && \
-   ! "$SCRIPT_DIR/bin/sum" -d ':' -k 2 "$TEMP_SUM_DIR/no:such:file" >/dev/null 2>&1; then
-    pass "sum handles -d/-k inline delimited arguments, leading negative numbers, trailing-dot floats/units, no-newline files, and errors on nonexistent files"
-else
-    fail "sum edge cases" "Unexpected results: delim=$sum_delim_out col=$sum_col_delim_out neg=$sum_neg_out/$sum_flag_neg_out tdot=$sum_tdot_out/$sum_tdot_h_out nonl=$sum_mixed_nonl_out"
-fi
-rm -rf "$TEMP_SUM_DIR"
-
-# Test repeat-until-success
-if "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -s 0 true >/dev/null 2>&1 && \
-   "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -d 0 true >/dev/null 2>&1; then
-    pass "repeat-until-success succeeds immediately when command succeeds (-s 0 and -d 0)"
-else
-    fail "repeat-until-success true" "Command failed unexpectedly"
-fi
-
-if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -s 0 false >/dev/null 2>&1; then
-    pass "repeat-until-success exits non-zero when max retries are exceeded"
-else
-    fail "repeat-until-success false" "Command was expected to fail"
-fi
-
-if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 0 -s 0 true >/dev/null 2>&1; then
-    pass "repeat-until-success rejects non-positive max attempts"
-else
-    fail "repeat-until-success -n 0" "Command accepted invalid attempt count"
-fi
-
-if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 1 -s -1 true >/dev/null 2>&1; then
-    pass "repeat-until-success rejects negative sleep seconds"
-else
-    fail "repeat-until-success -s -1" "Command accepted negative sleep duration"
-fi
-
-# Test 6: Documentation hygiene and link validation
-echo -e "\n[6/6] Testing documentation typography, hygiene, and link invariants..."
+# Test 5: Documentation hygiene and link validation
+echo -e "\n[5/5] Testing documentation typography, hygiene, and link invariants..."
 if doc_lint_out=$(lint_documentation "$SCRIPT_DIR" 2>&1); then
     pass "Repository documentation (README.md, AGENTS.md, .github/workflows/ci.yml) passes all typography and link checks"
 else
@@ -1180,181 +1104,77 @@ else
     fail "modules/50-nvim.sh dry-run & guards" "default='$nvim_dry_default' skipped='$nvim_dry_skipped' missing='$nvim_missing_out' old='$nvim_old_out'"
 fi
 
-# Verify Ubuntu/Debian 3-tier Ghostty provisioning (APT repo -> Snap -> .deb fallback with suite & libc/gtk probing)
+# Verify Ubuntu/Debian Ghostty provisioning (APT remote candidate -> Snap -> official docs fallback notice)
 TEMP_GHOSTTY_STAGE="$(make_sandbox_dir)"
 GHOSTTY_MOCK_BIN="$TEMP_GHOSTTY_STAGE/bin"
-GHOSTTY_MOCK_DATA="$TEMP_GHOSTTY_STAGE/data"
-mkdir -p "$GHOSTTY_MOCK_BIN" "$GHOSTTY_MOCK_DATA"
-for util in bash sh awk sed grep tr cut head wc cat cp mv rm chmod mktemp uname id printf sleep curl; do
+mkdir -p "$GHOSTTY_MOCK_BIN"
+for util in bash sh awk sed grep tr cut head wc cat cp mv rm chmod mktemp uname id printf sleep; do
     if command -v "$util" >/dev/null 2>&1; then
         ln -sf "$(command -v "$util")" "$GHOSTTY_MOCK_BIN/$util"
     fi
 done
 
-printf 'dummy-deb-payload\n' > "$GHOSTTY_MOCK_DATA/ghostty_1.4.0-0.ppa2_amd64_forky.deb"
-printf 'dummy-deb-payload\n' > "$GHOSTTY_MOCK_DATA/ghostty_1.3.1-0.ppa2_arm64_24.04.deb"
-cat > "$GHOSTTY_MOCK_DATA/releases.json" <<EOF
-[
-  {
-    "tag_name": "1.4.0-0-ppa2",
-    "assets": [
-      {"browser_download_url": "file://$GHOSTTY_MOCK_DATA/ghostty_1.4.0-0.ppa2_amd64_forky.deb"},
-      {"browser_download_url": "file://$GHOSTTY_MOCK_DATA/ghostty_1.4.0-0.ppa2_amd64_trixie.deb"}
-    ]
-  },
-  {
-    "tag_name": "1.3.1-0-ppa2",
-    "assets": [
-      {"browser_download_url": "file://$GHOSTTY_MOCK_DATA/ghostty_1.3.1-0.ppa2_arm64_24.04.deb"}
-    ]
-  }
-]
-EOF
-
 write_mock_bin "$GHOSTTY_MOCK_BIN" "sudo" '
 echo "[sudo] $*"
 "$@"'
 write_mock_bin "$GHOSTTY_MOCK_BIN" "apt-get" '
-for arg in "$@"; do
-    if [ -f "$arg" ]; then
-        if [ -r "$arg" ]; then
-            perm="$(ls -l "$arg" 2>/dev/null | awk "{print \$1}")"
-            echo "[apt-get-deb] $arg perm=$perm"
-            exit 0
-        fi
-    fi
-done
 echo "[apt-get] $*"
 exit 0'
-if command -v ls >/dev/null 2>&1; then
-    ln -sf "$(command -v ls)" "$GHOSTTY_MOCK_BIN/ls"
-fi
 write_mock_bin "$GHOSTTY_MOCK_BIN" "apt-cache" '
 pkg="${2:-}"
-case "$pkg" in
-    ghostty)
-        case "${MOCK_APT_GHOSTTY:-none}" in
-            remote)
-                printf "ghostty:\n  Installed: (none)\n  Candidate: 1.4.0-1\n  Version table:\n     1.4.0-1 500\n        500 http://archive.ubuntu.com/ubuntu resolute/universe amd64 Packages\n"
-                ;;
-            dpkg_only)
-                printf "ghostty:\n  Installed: 1.4.0-0~ppa2\n  Candidate: 1.4.0-0~ppa2\n  Version table:\n *** 1.4.0-0~ppa2 100\n        100 /var/lib/dpkg/status\n"
-                ;;
-            *)
-                printf "ghostty:\n  Installed: (none)\n  Candidate: (none)\n  Version table:\n"
-                ;;
-        esac
-        ;;
-    libc6)
-        printf "libc6:\n  Installed: %s\n  Candidate: %s\n" "${MOCK_LIBC_VER:-2.43-1}" "${MOCK_LIBC_VER:-2.43-1}"
-        ;;
-    libgtk-4-1)
-        printf "libgtk-4-1:\n  Installed: (none)\n  Candidate: %s\n" "${MOCK_GTK_VER:-4.22.4-1}"
-        ;;
-esac'
-write_mock_bin "$GHOSTTY_MOCK_BIN" "dpkg-query" '
-pkg="${3:-}"
-if [ "$pkg" = "ghostty" ] && [ -n "${MOCK_DPKG_GHOSTTY_VER:-}" ]; then
-    printf "install ok installed\t%s\n" "$MOCK_DPKG_GHOSTTY_VER"
-fi
-exit 0'
-# Portable dpkg --compare-versions mock using python3 so tests pass on macOS as well as Linux
-if command -v python3 >/dev/null 2>&1; then
-    ln -sf "$(command -v python3)" "$GHOSTTY_MOCK_BIN/python3"
-fi
-write_mock_bin "$GHOSTTY_MOCK_BIN" "dpkg" '
-if [ "${1:-}" = "--compare-versions" ]; then
-    python3 - "$2" "$3" "$4" <<'\''PY'\''
-import re, sys
-a, op, b = sys.argv[1], sys.argv[2], sys.argv[3]
-def key(v):
-    v = v.split("-", 1)[0] if "~ppa" not in v else v
-    parts = re.split(r"(~|[0-9]+)", v)
-    out = []
-    for p in parts:
-        if p == "": continue
-        elif p == "~": out.append((-1, ""))
-        elif p.isdigit(): out.append((1, int(p)))
-        else: out.append((0, p))
-    return out
-ka, kb = key(a), key(b)
-sys.exit(0 if (ka >= kb if op == "ge" else ka == kb) else 1)
-PY
-    exit $?
-fi
-echo "[dpkg] $*"'
-
-cat > "$GHOSTTY_MOCK_DATA/os-debian-rolling" <<'EOF'
-ID=debian
-VERSION_CODENAME=sid
-EOF
-cat > "$GHOSTTY_MOCK_DATA/os-mint-noble" <<'EOF'
-ID=linuxmint
-VERSION_ID="22"
-UBUNTU_CODENAME=noble
-EOF
-cat > "$GHOSTTY_MOCK_DATA/os-debian-trixie" <<'EOF'
-ID=debian
-VERSION_CODENAME=trixie
-EOF
+if [ "$pkg" = "ghostty" ]; then
+    case "${MOCK_APT_GHOSTTY:-none}" in
+        remote)
+            printf "ghostty:\n  Installed: (none)\n  Candidate: 1.4.0-1\n  Version table:\n     1.4.0-1 500\n        500 http://archive.ubuntu.com/ubuntu resolute/universe amd64 Packages\n"
+            ;;
+        dpkg_only)
+            printf "ghostty:\n  Installed: 1.4.0-0~ppa2\n  Candidate: 1.4.0-0~ppa2\n  Version table:\n *** 1.4.0-0~ppa2 100\n        100 /var/lib/dpkg/status\n"
+            ;;
+        *)
+            printf "ghostty:\n  Installed: (none)\n  Candidate: (none)\n  Version table:\n"
+            ;;
+    esac
+fi'
 
 ghostty_tier1_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=remote \
-        GHOSTTY_DEB_REPO_BASE="file://$GHOSTTY_MOCK_DATA" GHOSTTY_DEB_API_URL="file://$GHOSTTY_MOCK_DATA/releases.json" \
-        DRY_RUN=false \
+    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=remote DRY_RUN=false \
         /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
 )"
-ghostty_deb_rolling_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=dpkg_only GHOSTTY_OS_RELEASE="$GHOSTTY_MOCK_DATA/os-debian-rolling" \
-        GHOSTTY_DEB_REPO_BASE="file://$GHOSTTY_MOCK_DATA" GHOSTTY_DEB_API_URL="file://$GHOSTTY_MOCK_DATA/releases.json" \
-        MOCK_LIBC_VER="2.43-7" MOCK_GTK_VER="4.22.4-1" DRY_RUN=false \
+ghostty_no_snap_out="$(
+    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=dpkg_only DRY_RUN=false \
         /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
 )"
-ghostty_deb_idempotent_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=dpkg_only MOCK_DPKG_GHOSTTY_VER="1.4.0-0~ppa2" \
-        GHOSTTY_OS_RELEASE="$GHOSTTY_MOCK_DATA/os-debian-rolling" \
-        GHOSTTY_DEB_REPO_BASE="file://$GHOSTTY_MOCK_DATA" GHOSTTY_DEB_API_URL="file://$GHOSTTY_MOCK_DATA/releases.json" \
-        DRY_RUN=false \
-        /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
-)"
-ghostty_deb_mint24_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" GHOSTTY_OS_RELEASE="$GHOSTTY_MOCK_DATA/os-mint-noble" \
-        GHOSTTY_DEB_REPO_BASE="file://$GHOSTTY_MOCK_DATA" GHOSTTY_DEB_API_URL="file://$GHOSTTY_MOCK_DATA/releases.json" \
-        DRY_RUN=false \
-        /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu arm64' 2>&1
-)"
-ghostty_deb_arch_skip_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" GHOSTTY_OS_RELEASE="$GHOSTTY_MOCK_DATA/os-debian-trixie" DRY_RUN=false \
-        /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu riscv64' 2>&1
-)"
-
-# Add mock snap that fails in live mode to verify automatic fallback to .deb
-write_mock_bin "$GHOSTTY_MOCK_BIN" "snap" '
-echo "[snap] $*"
-exit 1'
 ghostty_snap_dry_out="$(
     PATH="$GHOSTTY_MOCK_BIN" DRY_RUN=true \
         /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
 )"
-ghostty_snap_fallback_out="$(
-    PATH="$GHOSTTY_MOCK_BIN" GHOSTTY_OS_RELEASE="$GHOSTTY_MOCK_DATA/os-debian-rolling" \
-        GHOSTTY_DEB_REPO_BASE="file://$GHOSTTY_MOCK_DATA" GHOSTTY_DEB_API_URL="file://$GHOSTTY_MOCK_DATA/releases.json" \
-        DRY_RUN=false \
+write_mock_bin "$GHOSTTY_MOCK_BIN" "snap" '
+echo "[snap] $*"
+exit 1'
+ghostty_snap_ok_bin="$TEMP_GHOSTTY_STAGE/snap-ok-bin"
+mkdir -p "$ghostty_snap_ok_bin"
+cp -a "$GHOSTTY_MOCK_BIN"/. "$ghostty_snap_ok_bin/"
+write_mock_bin "$ghostty_snap_ok_bin" "snap" '
+echo "[snap] $*"
+exit 0'
+ghostty_snap_ok_out="$(
+    PATH="$ghostty_snap_ok_bin" MOCK_APT_GHOSTTY=none DRY_RUN=false \
+        /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
+)"
+ghostty_snap_fail_out="$(
+    PATH="$GHOSTTY_MOCK_BIN" MOCK_APT_GHOSTTY=none DRY_RUN=false \
         /bin/bash -c '. "'"$SCRIPT_DIR"'/setup/lib/log.sh"; . "'"$SCRIPT_DIR"'/setup/lib/os.sh"; . "'"$SCRIPT_DIR"'/setup/lib/pkg.sh"; install_ghostty ubuntu amd64' 2>&1
 )"
 
 if [[ "$ghostty_tier1_out" == *"[apt-get] install -y ghostty"* ]] && \
-   [[ "$ghostty_deb_rolling_out" == *"[apt-get-deb] /tmp/ghostty_amd64_forky."*".deb perm=-rw-r--r--"* ]] && \
-   [[ "$ghostty_deb_idempotent_out" == *"Ghostty (1.4.0-0~ppa2) is already installed and up to date."* ]] && \
-   [[ "$ghostty_deb_idempotent_out" != *"[apt-get-deb]"* ]] && \
-   [[ "$ghostty_deb_mint24_out" == *"[apt-get-deb] /tmp/ghostty_arm64_24.04."*".deb perm=-rw-r--r--"* ]] && \
-   [[ "$ghostty_deb_arch_skip_out" == *"Notice: Ghostty prebuilt .deb packages support amd64 and arm64 only (current: riscv64)."* ]] && \
+   [[ "$ghostty_no_snap_out" == *"Notice: Ghostty is not in configured APT repos and snap is unavailable. See https://ghostty.org/docs/install/binary to install Ghostty."* ]] && \
    [[ "$ghostty_snap_dry_out" == *"snap install ghostty --classic"* ]] && \
-   [[ "$ghostty_snap_fallback_out" == *"Snap Ghostty install failed; falling back to .deb package"* ]] && \
-   [[ "$ghostty_snap_fallback_out" == *"[apt-get-deb] /tmp/ghostty_amd64_forky."*".deb"* ]]; then
-    pass "install_ghostty on ubuntu resolves native APT candidates, Snap (with failure fallback), and Snap-less Debian/Ubuntu .deb packages idempotently"
+   [[ "$ghostty_snap_ok_out" == *"[snap] install ghostty --classic"* ]] && \
+   [[ "$ghostty_snap_fail_out" == *"Snap Ghostty install failed. Install Ghostty via official docs: https://ghostty.org/docs/install/binary"* ]] && \
+   [[ "$ghostty_tier1_out$ghostty_no_snap_out$ghostty_snap_fail_out" != *"mkasberg"* ]]; then
+    pass "install_ghostty on ubuntu resolves remote APT candidates, Snap --classic (with warning on failure), and official docs fallback notice without third-party scrapers"
 else
-    fail "install_ghostty ubuntu 3-tier provisioning" "tier1='$ghostty_tier1_out' rolling='$ghostty_deb_rolling_out' idem='$ghostty_deb_idempotent_out' mint24='$ghostty_deb_mint24_out' arch='$ghostty_deb_arch_skip_out' snap_dry='$ghostty_snap_dry_out' snap_fb='$ghostty_snap_fallback_out'"
+    fail "install_ghostty ubuntu provisioning" "tier1='$ghostty_tier1_out' no_snap='$ghostty_no_snap_out' snap_dry='$ghostty_snap_dry_out' snap_ok='$ghostty_snap_ok_out' snap_fail='$ghostty_snap_fail_out'"
 fi
 
 # Test 7: Managed AI CLI lifecycle hooks (setup/modules/75-ai-hooks.sh & --skip hooks)
@@ -1406,6 +1226,14 @@ EOF
 cat > "$HOOKS_HOME/.codex/config.toml" <<'EOF'
 model = "o3"
 notify = ["ide", "--agent-state", "done"]
+prompt_template = """
+[not_a_section]
+keep_me = true
+"""
+extra_args = [
+  "[also_not_a_section]",
+  "literal_value"
+]
 
 [projects."/tmp/sandbox-repo"]
 trust_level = "trusted"
@@ -1457,6 +1285,7 @@ cx = open(os.path.join(h, ".codex/config.toml"), encoding="utf-8").read()
 assert '--agent-state' not in cx and 'notify = ["ide", "state", "done"]' in cx, cx
 assert cx.index('notify = ["ide", "state", "done"]') < cx.index('[projects."/tmp/sandbox-repo"]'), cx
 assert 'model = "o3"' in cx and 'trust_level = "trusted"' in cx, cx
+assert '[not_a_section]' in cx and '[also_not_a_section]' in cx, cx
 PY
     hooks_merged_ok=true
 fi
@@ -1475,6 +1304,7 @@ cl_kb = json.load(open(os.path.join(h, ".claude/keybindings.json"), encoding="ut
 assert cl_kb == {"bindings": [{"context": "Chat", "bindings": {"ctrl+u": "chat:customUserAction"}}]}, cl_kb
 cx = open(os.path.join(h, ".codex/config.toml"), encoding="utf-8").read()
 assert "ide" not in cx and 'model = "o3"' in cx and '[projects."/tmp/sandbox-repo"]' in cx, cx
+assert '[not_a_section]' in cx and '[also_not_a_section]' in cx, cx
 PY
     hooks_uninstalled_ok=true
 fi

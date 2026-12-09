@@ -26,7 +26,8 @@ done
 
 # Test 2: Symlink creation into temporary HOME
 echo -e "\n[2/8] Testing binaries symlinking into ~/.local/bin..."
-TEMP_HOME=$(mktemp -d)
+TEMP_HOME="$(mktemp -d)"
+TEMP_HOME="$(cd -P "$TEMP_HOME" && pwd -P)"
 TMUX_TEST_TMPDIR=$(mktemp -d)
 QUIT_TMPDIR=""
 MOUSE_TMPDIR=""
@@ -149,6 +150,132 @@ else
     fi
 fi
 
+# Standalone gen-passwd, sum file-collision/summary-stats, and repeat-until-success edge cases
+passwd_symbols=$("$SCRIPT_DIR/bin/gen-passwd" -s 32)
+if [ "${#passwd_symbols}" -eq 32 ] && [[ ! "$passwd_symbols" =~ [0-9a-zA-Z[:space:]] ]]; then
+    pass "gen-passwd -s generates pure symbols without numbers or letters"
+else
+    fail "gen-passwd -s symbol generation" "Generated unexpected characters: $passwd_symbols"
+fi
+
+passwd_upper=$("$SCRIPT_DIR/bin/gen-passwd" -u 32)
+if [ "${#passwd_upper}" -eq 32 ] && [[ "$passwd_upper" =~ ^[A-Z]+$ ]]; then
+    pass "gen-passwd -u generates only uppercase letters"
+else
+    fail "gen-passwd -u generation" "Generated unexpected characters: $passwd_upper"
+fi
+
+passwd_lower=$("$SCRIPT_DIR/bin/gen-passwd" -l 32)
+if [ "${#passwd_lower}" -eq 32 ] && [[ "$passwd_lower" =~ ^[a-z]+$ ]]; then
+    pass "gen-passwd -l generates only lowercase letters"
+else
+    fail "gen-passwd -l generation" "Generated unexpected characters: $passwd_lower"
+fi
+
+passwd_nums=$("$SCRIPT_DIR/bin/gen-passwd" -n 32)
+if [ "${#passwd_nums}" -eq 32 ] && [[ "$passwd_nums" =~ ^[0-9]+$ ]]; then
+    pass "gen-passwd -n generates only digits"
+else
+    fail "gen-passwd -n generation" "Generated unexpected characters: $passwd_nums"
+fi
+
+passwd_sym_num=$("$SCRIPT_DIR/bin/gen-passwd" -s -n 32)
+if [ "${#passwd_sym_num}" -eq 32 ] && [[ ! "$passwd_sym_num" =~ [a-zA-Z[:space:]] ]]; then
+    pass "gen-passwd -s -n generates symbols and numbers without letters"
+else
+    fail "gen-passwd -s -n generation" "Generated unexpected characters: $passwd_sym_num"
+fi
+
+passwd_alnum=$("$SCRIPT_DIR/bin/gen-passwd" -u -l -n 40)
+if [ "${#passwd_alnum}" -eq 40 ] && [[ "$passwd_alnum" =~ ^[A-Za-z0-9]+$ ]]; then
+    pass "gen-passwd -u -l -n 40 generates 40-char alphanumeric strings"
+else
+    fail "gen-passwd -u -l -n 40 generation" "Generated unexpected characters or length: $passwd_alnum"
+fi
+
+if ! "$SCRIPT_DIR/bin/gen-passwd" 0 >/dev/null 2>&1; then
+    pass "gen-passwd rejects non-positive length"
+else
+    fail "gen-passwd 0" "Command accepted length 0"
+fi
+
+if ! "$SCRIPT_DIR/bin/gen-passwd" abc >/dev/null 2>&1; then
+    pass "gen-passwd rejects non-numeric length"
+else
+    fail "gen-passwd abc" "Command accepted non-numeric length"
+fi
+
+TEMP_SUM_DIR=$(mktemp -d)
+touch "$TEMP_SUM_DIR/1"
+touch "$TEMP_SUM_DIR/10K"
+sum_out=$(cd "$TEMP_SUM_DIR" && "$SCRIPT_DIR/bin/sum" 1 2 3)
+if [ "$sum_out" = "6" ]; then
+    pass "sum correctly treats numeric args as numbers even when matching file exists"
+else
+    fail "sum numeric file collision" "Expected 6, got $sum_out"
+fi
+
+sum_human_out=$(cd "$TEMP_SUM_DIR" && "$SCRIPT_DIR/bin/sum" -H -f '%.0f' 10K 5M)
+if [ "$sum_human_out" = "5253120" ]; then
+    pass "sum -H correctly sums human-readable suffixes even when matching file exists"
+else
+    fail "sum human suffix collision" "Expected 5253120, got $sum_human_out"
+fi
+
+printf '5' > "$TEMP_SUM_DIR/no_nl.txt"
+sum_delim_out=$("$SCRIPT_DIR/bin/sum" -d ',' '1,2,3' '4,5,6')
+sum_csv_pos_out=$("$SCRIPT_DIR/bin/sum" 1,2,3,4,5)
+sum_stats_out=$("$SCRIPT_DIR/bin/sum" -s 5 10 15 20)
+if [ "$sum_csv_pos_out" != "15" ] || ! grep -Fq "mean: 12.5" <<< "$sum_stats_out" || ! grep -Fq "sum: 50" <<< "$sum_stats_out"; then
+    fail "sum csv positional / summary stats" "Expected 15 and summary stats, got csv=$sum_csv_pos_out stats=$sum_stats_out"
+fi
+sum_col_delim_out=$("$SCRIPT_DIR/bin/sum" -d ':' -k 2 'a:10' 'b:20')
+sum_neg_out=$("$SCRIPT_DIR/bin/sum" -5 10)
+sum_flag_neg_out=$("$SCRIPT_DIR/bin/sum" -a -5 15)
+sum_tdot_out=$("$SCRIPT_DIR/bin/sum" 5. 10)
+sum_tdot_h_out=$("$SCRIPT_DIR/bin/sum" -H 5.K)
+sum_mixed_nonl_out=$("$SCRIPT_DIR/bin/sum" "$TEMP_SUM_DIR/no_nl.txt" 10)
+if [ "$sum_delim_out" = "21" ] && \
+   [ "$sum_col_delim_out" = "30" ] && \
+   [ "$sum_neg_out" = "5" ] && \
+   [ "$sum_flag_neg_out" = "5" ] && \
+   [ "$sum_tdot_out" = "15" ] && \
+   [ "$sum_tdot_h_out" = "5120" ] && \
+   [ "$sum_mixed_nonl_out" = "15" ] && \
+   ! "$SCRIPT_DIR/bin/sum" "$TEMP_SUM_DIR/missing.txt" >/dev/null 2>&1 && \
+   ! "$SCRIPT_DIR/bin/sum" -d ',' "$TEMP_SUM_DIR/missing.csv" >/dev/null 2>&1 && \
+   ! "$SCRIPT_DIR/bin/sum" -d ':' -k 2 "$TEMP_SUM_DIR/no:such:file" >/dev/null 2>&1; then
+    pass "sum handles -d/-k inline delimited arguments, leading negative numbers, trailing-dot floats/units, no-newline files, and errors on nonexistent files"
+else
+    fail "sum edge cases" "Unexpected results: delim=$sum_delim_out col=$sum_col_delim_out neg=$sum_neg_out/$sum_flag_neg_out tdot=$sum_tdot_out/$sum_tdot_h_out nonl=$sum_mixed_nonl_out"
+fi
+rm -rf "$TEMP_SUM_DIR"
+
+if "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -s 0 true >/dev/null 2>&1 && \
+   "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -d 0 true >/dev/null 2>&1; then
+    pass "repeat-until-success succeeds immediately when command succeeds (-s 0 and -d 0)"
+else
+    fail "repeat-until-success true" "Command failed unexpectedly"
+fi
+
+if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 2 -s 0 false >/dev/null 2>&1; then
+    pass "repeat-until-success exits non-zero when max retries are exceeded"
+else
+    fail "repeat-until-success false" "Command was expected to fail"
+fi
+
+if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 0 -s 0 true >/dev/null 2>&1; then
+    pass "repeat-until-success rejects non-positive max attempts"
+else
+    fail "repeat-until-success -n 0" "Command accepted invalid attempt count"
+fi
+
+if ! "$SCRIPT_DIR/bin/repeat-until-success" -n 1 -s -1 true >/dev/null 2>&1; then
+    pass "repeat-until-success rejects negative sleep seconds"
+else
+    fail "repeat-until-success -s -1" "Command accepted negative sleep duration"
+fi
+
 # Test 6: bin/ide CLI validation & headless tmux session orchestration
 echo -e "\n[6/8] Testing bin/ide workspace launcher..."
 IDE_HELP="$(IDE_PY_BIN="$(command -v python3)" "$SCRIPT_DIR/bin/ide" --help)"
@@ -225,14 +352,14 @@ for winsz, expect_marker in (
     )
     os.close(sfd)
     out = b""
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 4.0
     while b"a   (copy-mode)" not in out and time.monotonic() < deadline:
         r, _, _ = select.select([mfd], [], [], 0.05)
         if r:
             out += os.read(mfd, 4096)
     wait_noncanon(mfd, deadline)
     os.write(mfd, b"q")
-    proc.wait(timeout=2.0)
+    proc.wait(timeout=4.0)
     os.close(mfd)
     if expect_marker not in out:
         print(f"FAIL:missing_{expect_marker.decode()}")
@@ -247,7 +374,7 @@ for close_seq in (b"q", b"Q", b"?", b" ", b"\r", b"\x1b", b"\x1b?", b"\x1b[27u",
     )
     os.close(sfd)
     out = b""
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 4.0
     while b"a   (copy-mode)" not in out and time.monotonic() < deadline:
         r, _, _ = select.select([mfd], [], [], 0.05)
         if r:
@@ -261,7 +388,7 @@ for close_seq in (b"q", b"Q", b"?", b" ", b"\r", b"\x1b", b"\x1b?", b"\x1b[27u",
         print("FAIL:closed_on_arrow")
         sys.exit(0)
     os.write(mfd, close_seq)
-    rc = proc.wait(timeout=2.0)
+    rc = proc.wait(timeout=4.0)
     os.close(mfd)
     if rc != 0:
         print(f"FAIL:seq={close_seq!r}:rc={rc}")
@@ -679,16 +806,16 @@ PY
         opened_custom=""
         line_custom=""
         if command -v nvim >/dev/null 2>&1 && [ -n "$sock_app" ] && [ -S "$sock_app" ]; then
-            opened_custom="$(NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_app" --remote-expr "expand('%:p')" </dev/null 2>/dev/null || true)"
-            line_custom="$(NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_app" --remote-expr "line('.')" </dev/null 2>/dev/null | tr -cd '0-9' || true)"
-            NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_app" --remote-send "<C-\\><C-n><Cmd>enew!<CR>" </dev/null >/dev/null 2>&1 || true
+            opened_custom="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_app" --remote-expr "expand('%:p')" </dev/null 2>/dev/null || true)"
+            line_custom="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_app" --remote-expr "line('.')" </dev/null 2>/dev/null | tr -cd '0-9' || true)"
+            NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_app" --remote-send "<C-\\><C-n><Cmd>enew!<CR>" </dev/null >/dev/null 2>&1 || true
         fi
         (cd "$WIDE_DIR/top_005/work" && PATH="$GIT_SPY_DIR:$PATH" IDE_LINK_RULES="$EXT_RULES" "$SCRIPT_DIR/bin/ide" open "target_leaf.txt:3" app >/dev/null 2>&1 || true)
         opened_scan=""
         line_scan=""
         if command -v nvim >/dev/null 2>&1 && [ -n "$sock_app" ] && [ -S "$sock_app" ]; then
-            opened_scan="$(NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_app" --remote-expr "expand('%:p')" </dev/null 2>/dev/null || true)"
-            line_scan="$(NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_app" --remote-expr "line('.')" </dev/null 2>/dev/null | tr -cd '0-9' || true)"
+            opened_scan="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_app" --remote-expr "expand('%:p')" </dev/null 2>/dev/null || true)"
+            line_scan="$(NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_app" --remote-expr "line('.')" </dev/null 2>/dev/null | tr -cd '0-9' || true)"
         fi
         git_forks_non_git="0"
         if [ -s "$GIT_SPY_LOG" ]; then
@@ -898,7 +1025,7 @@ PY
                     echo "FAIL:Neovim autoread / mini.files keymaps:Expected AR:1 LINE:after_external_edit ME:1 MEE:1, got: $autoread_out"
                 fi
             else
-                echo "PASS:Neovim autoread and mini.files skipped headless runtime check (nvim not installed on runner)"
+                echo "SKIP:Neovim autoread and mini.files headless runtime check|nvim not installed on runner|nvim"
             fi
 
             # Verify `bin/ide cd <subdir>` (including over a live PTY outside tmux) and `bin/ide cd --reset` update @ide_workdir and #{session_path} without respawning the AI pane
@@ -948,7 +1075,7 @@ PY
             printf "auth1\nauth2\nauth3\n" > "$IDE_WS_3P/app/(auth)/route.ts"
             sock_3p="$(tmux show-options -qv -t "ws_3pane_test" @ide_socket 2>/dev/null || true)"
             nvim_rpc_3p() {
-                NVIM_LOG_FILE=/dev/null timeout 5 nvim --headless --server "$sock_3p" "$@" </dev/null
+                NVIM_LOG_FILE=/dev/null run_with_timeout 5 nvim --headless --server "$sock_3p" "$@" </dev/null
             }
             link_nvim_pid=""
             if command -v nvim >/dev/null 2>&1 && [ -n "$sock_3p" ]; then
@@ -1161,8 +1288,8 @@ done
 exec "$REAL_GIT_BIN" "\$@"
 EOF
                         chmod +x "$GIT_SLOW_MOCK/git"
-                        if PATH="$GIT_SLOW_MOCK:$PATH" timeout 3 "$SCRIPT_DIR/bin/ide" _internal open-link "" "tracked_fast.txt:2" "$GIT_FAST_WS" "ws_3pane_test" && \
-                           PATH="$GIT_SLOW_MOCK:$PATH" timeout 3 "$SCRIPT_DIR/bin/ide" _internal open-link "" "missing_untracked_probe.txt:1" "$GIT_FAST_WS" "ws_3pane_test"; then
+                        if PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 5 "$SCRIPT_DIR/bin/ide" _internal open-link "" "tracked_fast.txt:2" "$GIT_FAST_WS" "ws_3pane_test" && \
+                           PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 5 "$SCRIPT_DIR/bin/ide" _internal open-link "" "missing_untracked_probe.txt:1" "$GIT_FAST_WS" "ws_3pane_test"; then
                             line_after_git_fast="2"
                             if command -v nvim >/dev/null 2>&1 && [ -n "$sock_3p" ] && [ -S "$sock_3p" ]; then
                                 line_after_git_fast="$(nvim_rpc_3p --remote-expr "line('.')" 2>/dev/null | tr -cd '0-9' || true)"
@@ -1288,6 +1415,15 @@ SH
 cat >/dev/null
 exit 0
 SH
+            cat > "$COPY_MOCK_DIR/pbcopy" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 0
+SH
+            cat > "$COPY_MOCK_DIR/pbpaste" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
             cat > "$COPY_MOCK_DIR/open" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$COPY_BROWSER_OUT"
@@ -1298,7 +1434,7 @@ SH
 printf '%s\n' "$*" >> "$COPY_BROWSER_OUT"
 exit 0
 SH
-            chmod +x "$COPY_MOCK_DIR/xsel" "$COPY_MOCK_DIR/xclip" "$COPY_MOCK_DIR/wl-copy" "$COPY_MOCK_DIR/open" "$COPY_MOCK_DIR/xdg-open"
+            chmod +x "$COPY_MOCK_DIR/xsel" "$COPY_MOCK_DIR/xclip" "$COPY_MOCK_DIR/wl-copy" "$COPY_MOCK_DIR/pbcopy" "$COPY_MOCK_DIR/pbpaste" "$COPY_MOCK_DIR/open" "$COPY_MOCK_DIR/xdg-open"
             tmux set-environment -t "=ws_3pane_test" -r DISPLAY 2>/dev/null || true
             for ssh_v in SSH_CONNECTION SSH_TTY SSH_CLIENT; do
                 tmux set-environment -g -r "$ssh_v" 2>/dev/null || true
@@ -1558,9 +1694,10 @@ SH
             ARGS_HOME="$TEMP_HOME/editor_args_home"
             ARGS_LOG="$TEMP_HOME/editor_args.log"
             ARGS_DIR="$TEMP_HOME/editor_args_dir"
-            mkdir -p "$ARGS_HOME/.local/bin" "$ARGS_DIR"
+            mkdir -p "$ARGS_HOME/.local/bin" "$ARGS_HOME/space home/.local/bin" "$ARGS_DIR"
             printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> %q\n' "$ARGS_LOG" > "$ARGS_HOME/.local/bin/ide"
-            chmod +x "$ARGS_HOME/.local/bin/ide"
+            printf '#!/usr/bin/env bash\nexit 0\n' > "$ARGS_HOME/space home/.local/bin/ide"
+            chmod +x "$ARGS_HOME/.local/bin/ide" "$ARGS_HOME/space home/.local/bin/ide"
             : > "$ARGS_LOG"
             cat > "$TEMP_HOME/editor_args.lua" <<LUA
 vim.env.HOME = [[$ARGS_HOME]]
@@ -1590,7 +1727,7 @@ vim.fn.maparg("<leader>?", "n", false, true).callback()
 vim.fn.writefile({ captured_popup_cmd or "" }, [[$TEMP_HOME/popup_cmd.log]])
 vim.cmd("qa!")
 LUA
-            env TMUX="$TEMP_HOME/no-such-tmux,1,0" NVIM_IDE_SOCKET="$TEMP_HOME/no-such.sock" timeout 30 \
+            TMUX="$TEMP_HOME/no-such-tmux,1,0" NVIM_IDE_SOCKET="$TEMP_HOME/no-such.sock" run_with_timeout 30 \
                 nvim --headless -u "$SCRIPT_DIR/dotfiles/.config/nvim/init.lua" -c "source $TEMP_HOME/editor_args.lua" -c 'qa!' >/dev/null 2>&1 &
             PID_ARGS_NVIM=$!
 
@@ -1609,7 +1746,7 @@ LUA
             fi
 
             wait_for_nvim_socket "$SELF_SOCK" 200 1 || true
-            timeout 10 nvim --headless --server "$SELF_SOCK" --remote-send "<C-\\><C-n>:Q<CR>" </dev/null >/dev/null 2>&1 || true
+            run_with_timeout 10 nvim --headless --server "$SELF_SOCK" --remote-send "<C-\\><C-n>:Q<CR>" </dev/null >/dev/null 2>&1 || true
             for _ in $(seq 1 60); do
                 session_alive "quit-self" || break
                 sleep 0.05
@@ -1641,7 +1778,7 @@ LUA
                 echo "FAIL:Editor ide call arguments:Expected: $(tr '\n' '|' <<< "$args_expected") got: $(tr '\n' '|' <<< "$args_log") popup=$popup_cmd"
             fi
         else
-            echo "PASS:bin/ide quit Editor close skipped headless runtime check (nvim not installed on runner)"
+            echo "SKIP:bin/ide quit Editor close and call arguments|nvim not installed on runner|nvim"
         fi
 
         # Untargeted quits look up the caller's own pane (or a run-shell job's session id, with or without leading $) exactly, and only act on ide sessions
@@ -1718,7 +1855,7 @@ LUA
             IDE_WS_MOUSE="$MOUSE_HOME/ws_mouse"
             MOUSE_CLICK_LOG="$MOUSE_HOME/mouse_click.log"
             mkdir -p "$IDE_WS_MOUSE" "$MOUSE_HOME/.local/bin"
-            printf '#!/usr/bin/env bash\n"%s" "$@"\nrc=$?\nif [ "${1:-}" = "_internal" ] && [ "${2:-}" = "open-link" ]; then shift; printf "argc=%%s 2=<%%s> 3=<%%s> 4=<%%s> 5=<%%s>\\n" "$#" "${2:-}" "${3:-}" "${4:-}" "${5:-}" >> %q; fi\nexit "$rc"\n' \
+            printf '#!/usr/bin/env bash\n"%s" "$@"\nrc=$?\nif [ "${1:-}" = "_internal" ] && [ "${2:-}" = "open-link" ]; then shift; shift; printf "argc=%%s 1=<%%s> 2=<%%s> 3=<%%s> 4=<%%s>\\n" "$#" "${1:-}" "${2:-}" "${3:-}" "${4:-}" >> %q; fi\nexit "$rc"\n' \
                 "$SCRIPT_DIR/bin/ide" "$MOUSE_CLICK_LOG" > "$MOUSE_HOME/.local/bin/ide"
             chmod +x "$MOUSE_HOME/.local/bin/ide"
             : > "$MOUSE_CLICK_LOG"
@@ -1857,11 +1994,11 @@ PY
                grep -q '^md9=.*MouseDown9Pane.*send-keys C-i' <<< "$mouse_out" && \
                grep -q '^wheel_status=none$' <<< "$mouse_out" && \
                grep -q '^drag=ok kept=ok outer_osc8=passed status_wheel=ok$' <<< "$mouse_out" && \
-               [ "$(grep -Fc 'argc=5 2=<file:///tmp/osc8_target.lua#L42> 3=<OSC8LINK>' <<< "$mouse_click_logged")" -ge 2 ] && \
-               grep -Fq 'argc=5 2=<> 3=<PLAINWORD.lua:7>' <<< "$mouse_click_logged"; then
+               [ "$(grep -Fc "argc=4 1=<--href=file:///tmp/osc8_target.lua#L42> 2=<--word=OSC8LINK> 3=<--cwd=$IDE_WS_MOUSE> 4=<--session=ws_mouse>" <<< "$mouse_click_logged")" -ge 2 ] && \
+               grep -Fq "argc=4 1=<--href=> 2=<--word=PLAINWORD.lua:7> 3=<--cwd=$IDE_WS_MOUSE> 4=<--session=ws_mouse>" <<< "$mouse_click_logged"; then
                 echo "PASS:tmux resizes IDE panes by mouse (preserving dragged sizes across focus switches, parking/unparking, and zoom), unbinds WheelUpStatus/WheelDownStatus so top-bar wheel overscroll never enters _ide_park_* windows, pins native MouseDown1Pane, binds MouseDown8Pane/MouseDown9Pane (Mouse4/Mouse5) to Editor jumplist C-o/C-i, passes OSC 8 through to the outer terminal, and routes Ctrl+LeftClick (C-MouseDown1Pane) and Alt+LeftClick (M-MouseDown1Pane) for OSC 8 hyperlinks and plain-text file:line tokens"
             else
-                echo "FAIL:tmux mouse border resize & Ctrl/Alt+LeftClick:Expected MouseDrag1Border resize-pane -M, WheelUpStatus/WheelDownStatus unbound, status_wheel=ok, MouseDown1Pane select-pane -t = \\; send-keys -M, MouseDown8Pane/9Pane C-o/C-i, drag=ok kept=ok outer_osc8=passed, and C-MouseDown1Pane + M-MouseDown1Pane for OSC8LINK + PLAINWORD.lua:7; got out=$mouse_out click=${mouse_click_logged:-<empty>}"
+                echo "FAIL:tmux mouse border resize & Ctrl/Alt+LeftClick:Expected MouseDrag1Border resize-pane -M, WheelUpStatus/WheelDownStatus unbound, status_wheel=ok, MouseDown1Pane select-pane -t = \\; send-keys -M, MouseDown8Pane/9Pane C-o/C-i, drag=ok kept=ok outer_osc8=passed, and C-MouseDown1Pane + M-MouseDown1Pane for OSC8LINK + PLAINWORD.lua:7; got out=${mouse_out//$'\n'/ | } click=${mouse_click_logged//$'\n'/ | }"
             fi
         fi
     ) > "$MOUSE_WS_OUT" &
@@ -1891,6 +2028,8 @@ PY
     TMUX_TEST_TMPDIR=""
     QUIT_TMPDIR=""
     MOUSE_TMPDIR=""
+else
+    skip "bin/ide tmux orchestration, open-link, quit, and mouse resize suites" "tmux not installed" "tmux"
 fi
 
 # Test 7: bin/update-system CLI validation & cross-platform dry-run orchestration

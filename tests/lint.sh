@@ -85,19 +85,24 @@ for sf in "${sh_files[@]}"; do
 done
 
 echo "Checking embedded POSIX sh commands in .tmux.conf and 75-ai-hooks.sh..."
+SHELLCHECK_BIN="$(command -v shellcheck 2>/dev/null || true)"
+if [ -z "$SHELLCHECK_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/shellcheck" ]; then
+    SHELLCHECK_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/shellcheck"
+fi
+export SHELLCHECK_BIN
 python3 -B - "$REPO_DIR" <<'PY'
 from __future__ import annotations
 
 import ast
+import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 repo = Path(sys.argv[1])
 errors: list[str] = []
-sc_bin = shutil.which("shellcheck")
+sc_bin = os.environ.get("SHELLCHECK_BIN", "")
 
 
 def check_posix(label: str, cmd: str, sc_exclude: str = "") -> None:
@@ -142,6 +147,7 @@ def neutralize_tmux_formats(cmd: str) -> str:
 
 tmux_text = (repo / "dotfiles/.tmux.conf").read_text(encoding="utf-8")
 found_copy_cmd = False
+tmux_checked = 0
 for lineno, raw in enumerate(tmux_text.splitlines(), 1):
     s = raw.strip()
     if not s or s.startswith("#"):
@@ -150,21 +156,35 @@ for lineno, raw in enumerate(tmux_text.splitlines(), 1):
     if m_cc:
         found_copy_cmd = True
         check_posix(f"dotfiles/.tmux.conf:{lineno} copy-command", m_cc.group(1))
+        tmux_checked += 1
         continue
     m_if = re.search(r"\bif-shell\s+'([^']+)'", s)
     if m_if:
         check_posix(f"dotfiles/.tmux.conf:{lineno} if-shell", neutralize_tmux_formats(m_if.group(1)))
+        tmux_checked += 1
+    m_menu = re.search(r"run-shell(?:\s+-b)?\s+'\\''(.+?)'\\''", s)
+    if m_menu:
+        check_posix(
+            f"dotfiles/.tmux.conf:{lineno} display-menu run-shell",
+            neutralize_tmux_formats(m_menu.group(1)),
+        )
+        tmux_checked += 1
+        continue
     m_rs_sq = re.search(r"run-shell(?:\s+-b)?\s+'((?:[^'\\]|\\.)+)'", s)
-    if m_rs_sq and "set-hook" in s:
-        check_posix(f"dotfiles/.tmux.conf:{lineno} set-hook run-shell", neutralize_tmux_formats(m_rs_sq.group(1)))
-    elif "set-hook" in s:
-        m_rs_dq = re.search(r'run-shell(?:\s+-b)?\s+"((?:[^"\\]|\\.)+)"', s)
-        if m_rs_dq:
-            unesc = m_rs_dq.group(1).replace('\\"', '"')
-            check_posix(f"dotfiles/.tmux.conf:{lineno} set-hook run-shell", neutralize_tmux_formats(unesc))
+    if m_rs_sq:
+        check_posix(f"dotfiles/.tmux.conf:{lineno} run-shell", neutralize_tmux_formats(m_rs_sq.group(1)))
+        tmux_checked += 1
+        continue
+    m_rs_dq = re.search(r'run-shell(?:\s+-b)?\s+"((?:[^"\\]|\\.)+)"', s)
+    if m_rs_dq:
+        unesc = m_rs_dq.group(1).replace('\\"', '"')
+        check_posix(f"dotfiles/.tmux.conf:{lineno} run-shell", neutralize_tmux_formats(unesc))
+        tmux_checked += 1
 
 if not found_copy_cmd:
     errors.append("dotfiles/.tmux.conf: missing set -s copy-command")
+if tmux_checked < 60:
+    errors.append(f"dotfiles/.tmux.conf: expected >=60 embedded POSIX commands, found {tmux_checked}")
 
 hooks_text = (repo / "setup/modules/75-ai-hooks.sh").read_text(encoding="utf-8")
 m_py = re.search(r"<<'PY'\n(.*?)\nPY\b", hooks_text, re.S)
@@ -188,8 +208,8 @@ if errors:
     sys.exit(1)
 PY
 
-if command -v shellcheck >/dev/null 2>&1; then
-    echo "Running shellcheck on bash/sh scripts (strict SC2154 on standalone executables)..."
+if [ -n "$SHELLCHECK_BIN" ]; then
+    echo "Running shellcheck on bash/sh scripts (info-level on repo scripts, SC2154 enforced on executables and tests)..."
     jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
     case "$jobs" in
         ''|*[!0-9]*|0) jobs=4 ;;
@@ -215,12 +235,21 @@ if command -v shellcheck >/dev/null 2>&1; then
         dotfiles/.bashrc-addendum
         dotfiles/.environment-variables
     )
-    for sf in tests/*.sh dotfiles/.config/shell/*.sh dotfiles/.config/shell/*/*.sh; do
+    for sf in dotfiles/.config/shell/*.sh dotfiles/.config/shell/*/*.sh; do
         [ -f "$sf" ] && sourced_sh_files+=("$sf")
     done
 
-    printf '%s\0' "${strict_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" shellcheck --severity=warning -e SC2148
-    printf '%s\0' "${sourced_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" shellcheck --severity=warning -e SC2148,SC2154
+    test_sh_files=()
+    for sf in tests/*.sh; do
+        [ -f "$sf" ] && test_sh_files+=("$sf")
+    done
+
+    printf '%s\0' "${strict_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" "$SHELLCHECK_BIN" --severity=info -e SC2148
+    printf '%s\0' "${sourced_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" "$SHELLCHECK_BIN" --severity=info -e SC2148,SC2154
+    printf '%s\0' "${test_sh_files[@]}" | xargs -0 -n 1 -P "$jobs" "$SHELLCHECK_BIN" --severity=warning -e SC2148
+elif [ "${CI:-}" = "true" ] || [ "${STRICT_LINT:-0}" = "1" ]; then
+    echo "Error: shellcheck not found in PATH (required in CI / STRICT_LINT mode)." >&2
+    exit 1
 else
     echo "shellcheck not found in PATH (skipped shellcheck static analysis)."
 fi
@@ -260,6 +289,11 @@ if [ -f "$REPO_DIR/go.mod" ]; then
                 printf '%s\n' "$unfmt" >&2
                 exit 1
             fi
+        elif [ "${CI:-}" = "true" ] || [ "${STRICT_LINT:-0}" = "1" ]; then
+            echo "Error: gofmt not found (required in CI / STRICT_LINT mode)." >&2
+            exit 1
+        else
+            echo "gofmt not found in PATH (skipped Go format check)."
         fi
 
         echo "Checking Go module integrity and go vet..."
