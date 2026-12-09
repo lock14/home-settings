@@ -35,6 +35,42 @@ run_bounded() {
     shift
     if command -v timeout >/dev/null 2>&1; then
         timeout "$secs" "$@"
+    elif command -v gtimeout >/dev/null 2>&1; then
+        gtimeout "$secs" "$@"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -B - "$secs" "$@" <<'PY'
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import sys
+
+secs = float(sys.argv[1])
+cmd = sys.argv[2:]
+proc = subprocess.Popen(cmd, start_new_session=True)
+try:
+    sys.exit(proc.wait(timeout=secs))
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()
+    proc.wait()
+    sys.exit(124)
+PY
+    elif command -v perl >/dev/null 2>&1; then
+        perl -e '
+            my $secs = shift @ARGV;
+            my $pid = fork();
+            die "fork failed: $!" unless defined $pid;
+            if ($pid == 0) { exec @ARGV; exit 127; }
+            local $SIG{ALRM} = sub { kill "KILL", $pid; waitpid($pid, 0); exit 124; };
+            alarm($secs);
+            waitpid($pid, 0);
+            alarm(0);
+            exit ($? & 127 ? 128 + ($? & 127) : $? >> 8);
+        ' "$secs" "$@"
     else
         "$@"
     fi

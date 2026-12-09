@@ -64,7 +64,7 @@ func normalizeAICLI(aiCLI string, fromFlag bool) bool {
 		_ = os.Setenv("IDE_AI_CLI", "codex")
 		return true
 	}
-	if constants.WhichExecutable(aiCLI) != "" || isExecFile(aiCLI) {
+	if constants.WhichExecutable(aiCLI) != "" || constants.IsExecFile(aiCLI) {
 		_ = os.Setenv("IDE_AI_CLI", aiCLI)
 		return true
 	}
@@ -87,33 +87,71 @@ func normalizeAICLI(aiCLI string, fromFlag bool) bool {
 	return false
 }
 
-func isDirPath(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
-func isExecFile(p string) bool {
-	if p == "" {
-		return false
-	}
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
-}
-
 func parseOpenLinkArgs(rem []string) (href, word, cwd, target string) {
+	hasNamedFlag := false
+	var pos []string
+	endOpts := false
+	for i := 0; i < len(rem); i++ {
+		a := rem[i]
+		if endOpts {
+			pos = append(pos, a)
+			continue
+		}
+		if a == "--" {
+			endOpts = true
+			continue
+		}
+		consumeFlag := func(name string, dst *string) bool {
+			if a == name {
+				hasNamedFlag = true
+				if i+1 < len(rem) {
+					*dst = rem[i+1]
+					i++
+				}
+				return true
+			}
+			if strings.HasPrefix(a, name+"=") {
+				hasNamedFlag = true
+				*dst = a[len(name)+1:]
+				return true
+			}
+			return false
+		}
+		switch {
+		case consumeFlag("--href", &href),
+			consumeFlag("--word", &word),
+			consumeFlag("--cwd", &cwd),
+			consumeFlag("--session", &target):
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if hasNamedFlag {
+		for _, p := range pos {
+			switch {
+			case cwd == "" && constants.IsDir(p):
+				cwd = p
+			case word == "":
+				word = p
+			case target == "":
+				target = p
+			}
+		}
+		return href, word, cwd, target
+	}
 	switch {
-	case len(rem) >= 3 && isDirPath(rem[2]) &&
-		(len(rem) >= 4 || !(filepath.IsAbs(rem[1]) && isDirPath(rem[1]) && !filepath.IsAbs(rem[2]))):
+	case len(rem) >= 3 && constants.IsDir(rem[2]) &&
+		(len(rem) >= 4 || !(filepath.IsAbs(rem[1]) && constants.IsDir(rem[1]) && !filepath.IsAbs(rem[2]))):
 		href, word, cwd = rem[0], rem[1], rem[2]
 		if len(rem) >= 4 {
 			target = rem[3]
 		}
-	case len(rem) >= 2 && isDirPath(rem[1]):
+	case len(rem) >= 2 && constants.IsDir(rem[1]):
 		word, cwd = rem[0], rem[1]
 		if len(rem) >= 3 {
 			target = rem[2]
 		}
-	case len(rem) >= 1 && isDirPath(rem[0]):
+	case len(rem) >= 1 && constants.IsDir(rem[0]):
 		cwd = rem[0]
 		if len(rem) >= 2 {
 			target = rem[1]

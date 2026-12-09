@@ -1,4 +1,5 @@
 # Bash Built-in + Custom-Theme Palette Engine & State Synchronizer (Bash 3.2+ compatible)
+# shellcheck shell=bash
 # Provides zero-fork palette parsing, hex blending, TrueColor/ANSI LS_COLORS compilation,
 # Readline active-region synchronization, and cross-pane theme state tracking.
 

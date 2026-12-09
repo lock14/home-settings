@@ -399,17 +399,63 @@ local function run_theme_command(opts)
     local cmd = (arg == "--holiday" or arg == "holiday")
         and { theme_bin, "--holiday" }
         or { theme_bin, "--set=" .. arg }
-    local prev_skip = vim.env.THEME_SKIP_NVIM_SOCKET
-    vim.env.THEME_SKIP_NVIM_SOCKET = vim.v.servername or ""
-    local out = vim.fn.system(cmd)
-    local rc = vim.v.shell_error
-    vim.env.THEME_SKIP_NVIM_SOCKET = prev_skip
-    if rc ~= 0 then
-        local msg = vim.trim(out or "")
-        vim.notify("Theme switch failed: " .. (msg ~= "" and msg or arg), vim.log.levels.ERROR)
-        return
+    local function handle_theme_exit(rc, out)
+        if rc ~= 0 then
+            local msg = vim.trim(out or "")
+            vim.notify("Theme switch failed: " .. (msg ~= "" and msg or arg), vim.log.levels.ERROR)
+            return
+        end
+        _G.apply_home_settings_theme()
     end
-    _G.apply_home_settings_theme()
+
+    local is_headless = (#vim.api.nvim_list_uis() == 0)
+    if vim.system then
+        local sys_opts = {
+            text = true,
+            env = { THEME_SKIP_NVIM_SOCKET = vim.v.servername or "" },
+        }
+        if is_headless then
+            local res = vim.system(cmd, sys_opts):wait()
+            local out = (res.stderr and res.stderr ~= "" and res.stderr) or res.stdout or ""
+            handle_theme_exit(res.code or 1, out)
+        else
+            vim.system(cmd, sys_opts, vim.schedule_wrap(function(res)
+                local out = (res.stderr and res.stderr ~= "" and res.stderr) or res.stdout or ""
+                handle_theme_exit(res.code or 1, out)
+            end))
+        end
+    else
+        local prev_skip = vim.env.THEME_SKIP_NVIM_SOCKET
+        vim.env.THEME_SKIP_NVIM_SOCKET = vim.v.servername or ""
+        if is_headless then
+            local out = vim.fn.system(cmd)
+            local rc = vim.v.shell_error
+            vim.env.THEME_SKIP_NVIM_SOCKET = prev_skip
+            handle_theme_exit(rc, out)
+        else
+            local out_chunks = {}
+            vim.fn.jobstart(cmd, {
+                stdout_buffered = true,
+                stderr_buffered = true,
+                on_stdout = function(_, data)
+                    if type(data) == "table" then
+                        vim.list_extend(out_chunks, data)
+                    end
+                end,
+                on_stderr = function(_, data)
+                    if type(data) == "table" then
+                        vim.list_extend(out_chunks, data)
+                    end
+                end,
+                on_exit = function(_, rc)
+                    vim.schedule(function()
+                        handle_theme_exit(rc, table.concat(out_chunks, "\n"))
+                    end)
+                end,
+            })
+            vim.env.THEME_SKIP_NVIM_SOCKET = prev_skip
+        end
+    end
 end
 
 function M.solarized_plugin_spec()

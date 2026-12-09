@@ -94,7 +94,7 @@ func RefreshTopbar(tc *tmux.Client, notifySwitchers bool) int {
 						swPanesRaw = append(swPanesRaw, fp)
 					}
 					swName := strings.TrimSpace(cols[0])
-					swTgt := firstNonEmpty(strings.TrimSpace(cols[23]), strings.TrimSpace(cols[24]))
+					swTgt := constants.FirstNonEmpty(strings.TrimSpace(cols[23]), strings.TrimSpace(cols[24]))
 					swCurLbl := strings.TrimSpace(cols[25])
 					if swName != "" && swTgt != "" {
 						swLabelTargets = append(swLabelTargets, swLabelTarget{swName, swTgt, swCurLbl})
@@ -176,9 +176,9 @@ func RefreshTopbar(tc *tmux.Client, notifySwitchers bool) int {
 }
 
 func parseRawSession(cols []string) RawSession {
-	aiCLI := firstNonEmpty(cols[9], "agy")
-	wd := firstNonEmpty(cols[10], cols[11])
-	initRoot := firstNonEmpty(cols[11], cols[10])
+	aiCLI := constants.FirstNonEmpty(cols[9], "agy")
+	wd := constants.FirstNonEmpty(cols[10], cols[11])
+	initRoot := constants.FirstNonEmpty(cols[11], cols[10])
 	return RawSession{
 		Sess: cols[0], Activity: cols[1], LastAttached: cols[2], Attached: cols[3],
 		IdeSess: cols[4], IdeSock: cols[5], IdeWin: cols[6], AIPane: cols[7], EdPane: cols[8],
@@ -244,7 +244,7 @@ func InspectSessionAIView(tc *tmux.Client, sess string, needFocus bool) SessionA
 	aiAttn := strings.TrimSpace(p[14])
 	aiAttnTS := strings.TrimSpace(p[15])
 	aiStateTS := strings.TrimSpace(p[16])
-	aiCLI := firstNonEmpty(strings.TrimSpace(p[17]), "agy")
+	aiCLI := constants.FirstNonEmpty(strings.TrimSpace(p[17]), "agy")
 	workdir := strings.TrimRight(p[18], "\r\n")
 	initRoot := strings.TrimRight(p[19], "\r\n")
 	aiMsg := strings.TrimSpace(p[20])
@@ -297,7 +297,7 @@ func InspectSessionAIView(tc *tmux.Client, sess string, needFocus bool) SessionA
 		AIAttnTS:  aiAttnTS,
 		AIStateTS: aiStateTS,
 		AICLI:     aiCLI,
-		Workdir:   firstNonEmpty(workdir, initRoot),
+		Workdir:   constants.FirstNonEmpty(workdir, initRoot),
 		AIMsg:     aiMsg,
 	}
 }
@@ -343,8 +343,8 @@ func escapeTerminalNotifier(text string) string {
 }
 
 func dispatchAgentNotification(tc *tmux.Client, state, sess, message string, aiVisible bool, aiCLI, workdir string) {
-	effCLI := firstNonEmpty(aiCLI, tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
-	effWorkdir := firstNonEmpty(
+	effCLI := constants.FirstNonEmpty(aiCLI, tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
+	effWorkdir := constants.FirstNonEmpty(
 		workdir,
 		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 		tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
@@ -495,7 +495,7 @@ func SetAgentState(
 	view := InspectSessionAIView(tc, sess, state == "approval" || state == "done")
 	if !view.Exists || !view.IsIde {
 		if targetArg != "" {
-			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(firstNonEmpty(sess, targetArg)))
+			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
 			return 1
 		}
 		return 0
@@ -606,7 +606,7 @@ func AckAISession(tc *tmux.Client, targets []string, fromHook, refreshAlways, en
 		if !view.Exists || !view.IsIde {
 			continue
 		}
-		aiPaneID := firstNonEmpty(view.AIPane, tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE"))
+		aiPaneID := constants.FirstNonEmpty(view.AIPane, tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE"))
 		if view.AIState != "" || (view.AIAttn != "" && view.AIAttn != "0") || view.AIMsg != "" {
 			aiAlive := false
 			if aiPaneID != "" {
@@ -663,10 +663,10 @@ func OpenSessionPR(tc *tmux.Client, targetArg string, stderr io.Writer) int {
 		sess = tc.CurrentIdeSession()
 	}
 	if sess == "" || !tc.SessionExists(sess) || !tc.CheckIsIdeSession(sess) {
-		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(firstNonEmpty(sess, targetArg)))
+		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
 		return 1
 	}
-	workdir := firstNonEmpty(
+	workdir := constants.FirstNonEmpty(
 		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 		tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 		strings.TrimSpace(tc.Out("display-message", "-p", "-t", "="+sess+":", "#{pane_current_path}")),

@@ -412,12 +412,3 @@ func uniqueRealAndAbs(p string) []string {
 	}
 	return out
 }
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}

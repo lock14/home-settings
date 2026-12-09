@@ -1,4 +1,5 @@
 # Standalone Bash Color Theme CLI, Interactive Preview, Wrapper, & Tab Completion (Bash 3.2+ compatible)
+# shellcheck shell=bash
 # Provides full built-in + custom user theme switching when bin/theme is absent, and wraps bin/theme when installed.
 
 _hs_bash_nth_weekday_num() {
@@ -135,10 +136,10 @@ _hs_bash_collect_all_slugs() {
         local i j tmp
         for ((i = 0; i < ${#custom_slugs[@]}; i++)); do
             for ((j = i + 1; j < ${#custom_slugs[@]}; j++)); do
-                if [[ "${custom_slugs[$j]}" < "${custom_slugs[$i]}" ]]; then
-                    tmp="${custom_slugs[$i]}"
-                    custom_slugs[$i]="${custom_slugs[$j]}"
-                    custom_slugs[$j]="$tmp"
+                if [[ "${custom_slugs[j]}" < "${custom_slugs[i]}" ]]; then
+                    tmp="${custom_slugs[i]}"
+                    custom_slugs[i]="${custom_slugs[j]}"
+                    custom_slugs[j]="$tmp"
                 fi
             done
         done
@@ -482,7 +483,7 @@ _hs_bash_standalone_theme() {
         if [ "$end_opts" -eq 0 ]; then
             case "$1" in
                 -h|--help)
-                    printf 'Usage: theme [OPTIONS] [THEME_NAME]\n\nStandalone Bash color theme manager (%d built-in + custom ${XDG_CONFIG_HOME:-$HOME/.config}/themes/*.{theme,conf}).\n\n' "${#_HS_BUILTIN_THEME_ORDER[@]}"
+                    printf "Usage: theme [OPTIONS] [THEME_NAME]\n\nStandalone Bash color theme manager (%d built-in + custom \${XDG_CONFIG_HOME:-\$HOME/.config}/themes/*.{theme,conf}).\n\n" "${#_HS_BUILTIN_THEME_ORDER[@]}"
                     cat <<'EOF'
 Options:
   -s, --set <NAME>       Apply theme <NAME>

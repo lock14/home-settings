@@ -28,7 +28,8 @@ windows:
 - **Non-destructive parking and AI recovery**:
   - Park and restore panes via `_ide_park_<role>` (`Alt+Shift+A`, `Alt+Shift+E`, `Alt+Shift+T`,
     `ide _internal park ai|editor|term`), preserving custom pane dimensions.
-  - Track `@ide_*_parked` in `@ide_tab_*` (`#[range=user|tab_*]` bounded in `ide _internal status-click`) and keep
+  - Track `@ide_*_parked` in `@ide_tab_*` (`#[range=user|tab_*]` bounded in `ide _internal status-click`), handle `fleet`
+    and `tab_*` status ranges on `MouseDown1Status`, `DoubleClick1Status`, and `TripleClick1Status`, and keep
     `unbind -n WheelUpStatus` and `unbind -n WheelDownStatus` so wheel overscroll never cycles into `_ide_park_*`.
   - Never stop or respawn the AI pane on `icd` or `ide cd`. Live AI CLI switching and recovery run explicitly through
     `ide agent [<cli>|restart]`.
@@ -38,9 +39,10 @@ windows:
 `bin/ide` uses exact session targets and single-server RPC sockets so multi-session fleets never collide:
 
 - **Exact session resolution** (`tmux`): Never allow `tmux` to guess or prefix-match a session. Automated Tmux bindings
-  pass `'#{session_name}'`, and Editor calls route through `ide_job()` in `lua/solarized/ide.lua` (appending
-  `$IDE_SESSION`). Interactive auto-detection resolves `$TMUX_PANE` (or `$TMUX`), verifies the server process ID matches
-  `#{pid}`, and accepts only `ide`-managed sessions (`@ide_session`, `@ide_socket`, `@ide_main_win`).
+  pass unquoted `#{q:...}` arguments inside brace `{ ... }` command blocks, and Editor calls route through `ide_job()`
+  in `lua/solarized/ide.lua` (appending `$IDE_SESSION`). Interactive auto-detection resolves `$TMUX_PANE` (or `$TMUX`),
+  verifies the server process ID matches `#{pid}`, and accepts only `ide`-managed sessions (`@ide_session`,
+  `@ide_socket`, `@ide_main_win`).
 - **Exact target prefixes** (`-t`): Pass `-t "=NAME"` to session-scoped commands (`has-session`, `kill-session`,
   `attach-session`, `switch-client`, `list-windows`, `show-environment`, and `set-environment`). Pass `-t "=NAME:"` to
   window or pane commands (`show-options`, `set-option`, `display-message`, and `list-panes`).
@@ -49,8 +51,9 @@ windows:
   `nvim.<pid>.*` recovery in `internal/nvimrpc/` never claim `@ide_socket` from `Shell`, `AI`, `:terminal`, or
   `:!` subshell editors.
 - **Workspace shutdown**: Close the Editor via stdlib `AF_UNIX` MsgPack-RPC `nvim_input` (`<C-\><C-n><Cmd>qall!<CR>`,
-  with `--remote-send` fallback). Never remap native `:q`, `:wq`, `:qa`, or `:wqa`. Close workspaces via `:Q`, `:Quit`,
-  `Space q`, or `Alt+q` in the UI, and `quit`, `qide`, or `idek` in the shell.
+  with `--remote-send` fallback), and run Lua RPC helpers through structured `nvim_exec_lua` (`ExecLuaWithFallback`).
+  Never remap native `:q`, `:wq`, `:qa`, or `:wqa`. Close workspaces via `:Q`, `:Quit`, `Space q`, or `Alt+q` in the
+  UI, and `quit`, `qide`, or `idek` in the shell.
 - **Stale working directory and filesystem mount recovery**: Never scrape AI transcripts or run polling timers. Use
   `opt.autoread = true` and `SolarizedAutoRead` (`BufReadPre`, `FileType`, `FocusGained`, `BufEnter`, `CursorHold`, and
   `CursorHoldI`) to re-bind stale working directories to `PWD`, `IDE_WORKDIR`, or `IDE_INITIAL_ROOT` before
@@ -94,17 +97,21 @@ shell polling:
   - Never use `tmux` `#(...)` polling, `/proc` or `ps` sampling, `capture-pane` regular expression scraping, or bell
     heuristics.
   - Lifecycle transitions run exclusively via `ide state <running|approval|quota|done|idle> [-m|--message <text>]`.
-    `setup/modules/75-ai-hooks.sh` merges hooks into `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json`
-    (`claude`), and `~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides without symlinking mutable
-    user configs.
-  - `ide state` drains non-TTY `stdin` across all five `agy` hook events while retaining the tail of oversized payloads,
-    parses optional `{...}` JSON, and records `@ide_ai_msg` and `@ide_ai_state_ts`. It ignores `idle_prompt` reminders,
-    child or battle-mode conversations, non-foreground background sessions lacking an active
-    `presence/<conversationId>.lock`, and hook payloads emitted from non-AI panes. On `done`, it keeps `running` when
-    `fullyIdle` is `false`, maps quota-exhaustion errors to `quota`, downgrades `agy` `USER_CANCELED` stops to `idle`,
-    triggers fast `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open `mini.files`
-    refresh, skipped under `IDE_SKIP_CHECKTIME=1`), and stamps `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`
-    timestamps to `0` while clearing `.lock` so PR badges stay visible yet revalidate on the next prompt.
+    `setup/modules/75-ai-hooks.sh` uses per-target `flock` locks, single pre-mutation `.bak` backups, full TOML lexical
+    scanning with `tomllib` validation, and stdin-draining hooks outside `tmux` to merge into
+    `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json` (`claude`), and `~/.codex/config.toml` (`codex`)
+    alongside `alt+g` keybinding overrides without symlinking mutable user configs.
+  - **Payload parsing and filtering**: `ide state` drains non-TTY `stdin` across all five `agy` hook events while
+    retaining the tail of oversized payloads, parses optional `{...}` JSON, and records `@ide_ai_msg` and
+    `@ide_ai_state_ts`.
+    - It ignores `idle_prompt` reminders, child or battle-mode conversations, non-foreground background sessions lacking
+      an active `presence/<conversationId>.lock`, and hook payloads emitted from non-AI panes.
+    - On `done`, it keeps `running` when `fullyIdle` is `false`, maps quota-exhaustion errors to `quota`, and downgrades
+      `agy` `USER_CANCELED` stops to `idle`.
+    - Completion triggers fast `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open
+      `mini.files` refresh, skipped under `IDE_SKIP_CHECKTIME=1`) and stamps
+      `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state` timestamps to `0` while clearing `.lock` so PR badges stay
+      visible yet revalidate on the next prompt.
   - `_session_has_focused_client()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
     foreground turns at `@ide_ai_attn=0`, firing edge-triggered `ide_notify` and `IDE_NOTIFY` banners.
   - Pure-C `if-shell -F` hooks trigger `~/.local/bin/ide _internal ack-hook` on `pane-focus-in`,
@@ -130,8 +137,9 @@ sessions:
 - **OSC 8 hyperlinks and jumplist marks**: `dotfiles/.tmux.conf` resets `set -g terminal-features ""`, enables
   `terminal-features '*:hyperlinks'` with `FORCE_HYPERLINK=1`, pins `MouseDown1Pane` to
   `select-pane -t = \; send-keys -M`, and routes `Ctrl+Click` and `Alt+Click` (`recover_split_osc8_href` in
-  `internal/links/links.go`) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps`
-  edits so `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.
+  `internal/links/links.go`, invoking `ide _internal open-link` with explicit `--href`, `--word`, `--cwd`, and
+  `--session` flags) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps` edits so
+  `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.
 - **Tree-sitter Markdown navigation, LSP provisioning, and capability-gated images**:
   - `lua/solarized/lsp.lua` pairs `.mise.toml` language servers (Python, TypeScript and JavaScript, Bash, YAML, JSON,
     and Lean 4 `leanls`) with `mason.nvim` and `nvim-lspconfig` servers (C and C++, Rust, Go, Lua, Terraform, and Java

@@ -41,6 +41,9 @@ if [ -f "$REPO_DIR/.mise.toml" ]; then
     if [ -f "$REPO_DIR/mise.lock" ]; then
         link_file "$REPO_DIR/mise.lock" "$mise_config_dir/mise.lock"
     fi
+    if [ -d "$REPO_DIR/.mise/locks" ]; then
+        link_dir "$REPO_DIR/.mise/locks" "$mise_config_dir/.mise/locks"
+    fi
     "$MISE_BIN" trust "$REPO_DIR/.mise.toml" >/dev/null
     "$MISE_BIN" trust "$mise_config_dir/config.toml" >/dev/null
 fi
@@ -48,6 +51,7 @@ fi
 echo "  Installing Mise toolchains from .mise.toml..."
 export ELAN_HOME="${ELAN_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/elan}"
 mkdir -p "$ELAN_HOME/toolchains"
+# Do not pass --locked unconditionally: mise.lock lacks checksums for vfox:neovim/core:rust and macos-x64 delta.
 retry_cmd 2 0 "$MISE_BIN" install -y
 prepend_existing_paths "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims"
 

@@ -1,8 +1,0 @@
-# Project-local technical writing linter configuration for home-settings
-vocab:
-  - home-settings
-
-# Exclude vendored upstream mono-tui specs and syntax-highlighting test fixtures
-exclude:
-  - ".agents/skills/mono-tui-design/references/**"
-  - "tests/fixtures/**"

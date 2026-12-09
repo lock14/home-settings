@@ -123,6 +123,11 @@ func RulesWithFn(fnName string) string {
 
 // Call invokes shell function fnName in links.sh with a bounded timeout.
 func Call(fnName string, timeout time.Duration, args ...string) string {
+	return CallWithEnv(fnName, timeout, nil, args...)
+}
+
+// CallWithEnv invokes shell function fnName in links.sh with optional extra environment entries.
+func CallWithEnv(fnName string, timeout time.Duration, extraEnv []string, args ...string) string {
 	if !fnNameRe.MatchString(fnName) {
 		return ""
 	}
@@ -142,6 +147,9 @@ func Call(fnName string, timeout time.Duration, args ...string) string {
 	cmdArgs = append(cmdArgs, args...)
 
 	cmd := exec.CommandContext(ctx, "bash", cmdArgs...)
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process != nil {

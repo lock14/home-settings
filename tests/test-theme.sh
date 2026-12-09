@@ -254,6 +254,8 @@ if command -v tmux >/dev/null 2>&1; then
         all_switches_ok=false
         fail "dotfiles/.tmux.conf theme sourcing with unset XDG_CONFIG_HOME" "Expected 'fg=#657B83,bg=#EEE8D5', #EEE8D5 window-status-format, and v1 guard, got style='$TMUX_LOADED_STYLE' wfmt='$TMUX_EVAL_WFMT' v1='$TMUX_V1_SRIGHT'"
     fi
+else
+    skip "dotfiles/.tmux.conf theme sourcing with unset XDG_CONFIG_HOME" "tmux not installed" "tmux"
 fi
 
 # Switch back to solarized-dark and verify symlinks point back to repo dotfiles without dirtying git repo
@@ -588,6 +590,8 @@ EOF
         fail "bin/gnome-terminal-solarized dbus-run-session" "Failed writing dconf profile across built-in themes, emoji/.conf custom themes, or rejecting unknown theme"
     fi
     rm -rf "$GT_TEST_HOME"
+else
+    skip "bin/gnome-terminal-solarized dbus-run-session dconf check" "dbus-run-session or dconf not installed" "dbus"
 fi
 
 # Verify invalid hex code in custom theme is rejected cleanly
@@ -679,7 +683,8 @@ rm -rf "$FZF_LEGACY_BIN"
 
 # Verify live Neovim RPC hot-reload across both IDE sockets and standalone */nvim.*.0 sockets (hermetic: THEME_UPDATE_TERMINAL_PROFILE=0 TMUX="" THEME_NVIM_SOCKET_DIR)
 if command -v nvim >/dev/null 2>&1; then
-    LIVE_NVIM_SOCK_DIR="$THEME_TEST_HOME/nvim-sockets"
+    LIVE_NVIM_SOCK_DIR="$(mktemp -d /tmp/hs-th-nv.XXXXXX)"
+    register_cleanup_dir "$LIVE_NVIM_SOCK_DIR"
     mkdir -p "$LIVE_NVIM_SOCK_DIR/standalone-sub"
     LIVE_NVIM_SOCK="$LIVE_NVIM_SOCK_DIR/nvim-ide-theme-test.sock"
     STANDALONE_NVIM_SOCK="$LIVE_NVIM_SOCK_DIR/standalone-sub/nvim.42424.0"
@@ -691,8 +696,8 @@ if command -v nvim >/dev/null 2>&1; then
     STANDALONE_NVIM_PID=$!
     if wait_for_nvim_socket "$LIVE_NVIM_SOCK" 60 1 && wait_for_nvim_socket "$STANDALONE_NVIM_SOCK" 60 1; then
         THEME_UPDATE_TERMINAL_PROFILE=0 TMUX="" TMUX_PANE="" TMUX_TMPDIR="" THEME_NVIM_SOCKET_DIR="$LIVE_NVIM_SOCK_DIR" NVIM_IDE_SOCKET="" HOME="$THEME_TEST_HOME" XDG_CONFIG_HOME="$THEME_TEST_Cfg" XDG_CACHE_HOME="$THEME_TEST_Cache" "$SCRIPT_DIR/bin/theme" --set catppuccin-mocha >/dev/null 2>&1
-        NVIM_LIVE_STATE="$(timeout 10 nvim --headless --server "$LIVE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
-        NVIM_STANDALONE_STATE="$(timeout 10 nvim --headless --server "$STANDALONE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
+        NVIM_LIVE_STATE="$(run_with_timeout 10 nvim --headless --server "$LIVE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
+        NVIM_STANDALONE_STATE="$(run_with_timeout 10 nvim --headless --server "$STANDALONE_NVIM_SOCK" --remote-expr "get(g:, 'home_settings_theme', '') . ':' . toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) . ':' . toupper(synIDattr(hlID('Normal'), 'fg#', 'gui'))" </dev/null 2>/dev/null || true)"
         if [ "$NVIM_LIVE_STATE" = "catppuccin-mocha:#1E1E2E:#CDD6F4" ] && [ "$NVIM_STANDALONE_STATE" = "catppuccin-mocha:#1E1E2E:#CDD6F4" ]; then
             pass "bin/theme hot-reloads both IDE and standalone (*/nvim.*.0) live Neovim servers over RPC (g:home_settings_theme=catppuccin-mocha, Normal=#CDD6F4 on #1E1E2E)"
         else
@@ -704,6 +709,8 @@ if command -v nvim >/dev/null 2>&1; then
     kill "$LIVE_NVIM_PID" "$STANDALONE_NVIM_PID" 2>/dev/null || true
     wait "$LIVE_NVIM_PID" "$STANDALONE_NVIM_PID" 2>/dev/null || true
     rm -f "$LIVE_NVIM_SOCK" "$STANDALONE_NVIM_SOCK"
+else
+    skip "bin/theme live Neovim RPC reload" "nvim not installed" "nvim"
 fi
 
 # Verify bin/theme generated Ghostty cursor/keybindings include and live tmux global FZF_DEFAULT_OPTS broadcast
@@ -744,6 +751,8 @@ if command -v tmux >/dev/null 2>&1; then
         fi
     fi
     rm -rf "$LIVE_TMUX_TMP"
+else
+    skip "bin/theme live tmux FZF_DEFAULT_OPTS broadcast" "tmux not installed" "tmux"
 fi
 
 # Verify uniform preview card geometry across ALL 22 built-in themes (standalone 94 cols and narrow fzf 72 cols), NO_COLOR/IDE_NERD_FONTS=0/CJK width math, and Tmux status-right client_width>=105 holiday guard
@@ -1031,6 +1040,8 @@ if command -v vim >/dev/null 2>&1; then
     HOME="$SSOT_TMP/isolated/h" XDG_CONFIG_HOME=/nonexistent HOME_SETTINGS_THEME_FILE=/nonexistent HOME_SETTINGS_THEME="arctic-ember" COLORTERM=truecolor \
         vim -u "$SSOT_TMP/isolated/.vimrc" -N -es \
         -c "if toupper(synIDattr(hlID('Normal'), 'bg#', 'gui')) ==# '#101622' && \$BAT_THEME ==# 'Arctic-Ember-TrueColor' | q | else | cquit 1 | endif" </dev/null >/dev/null 2>&1 || ssot_ok=false
+else
+    skip "Single-entry theme lifecycle standalone vim check" "vim not installed" "vim"
 fi
 
 # 4. Deleting the .theme file and running --sync-assets prunes orphaned assets cleanly

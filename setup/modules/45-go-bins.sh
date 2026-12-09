@@ -33,6 +33,12 @@ if [ "$DRY_RUN" = true ]; then
     exit 0
 fi
 
+if [ "${HOME_SETTINGS_PRESERVE_BUILD:-0}" = "1" ] && [ -x "$REPO_DIR/.build/ide" ]; then
+    link_file "$REPO_DIR/.build/ide" "$HOME/.local/bin/ide"
+    echo "  Linked preserved $REPO_DIR/.build/ide -> $HOME/.local/bin/ide"
+    exit 0
+fi
+
 mkdir -p "$REPO_DIR/.build"
 TMP_BIN="$REPO_DIR/.build/.ide.$$.tmp"
 if (
@@ -41,6 +47,7 @@ if (
 ); then
     chmod +x "$TMP_BIN"
     mv -f "$TMP_BIN" "$REPO_DIR/.build/ide"
+    printf 'plain\n' > "$REPO_DIR/.build/.ide.mode"
 else
     rm -f "$TMP_BIN" 2>/dev/null || true
     exit 1

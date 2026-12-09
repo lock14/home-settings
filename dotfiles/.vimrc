@@ -685,7 +685,6 @@ function! s:PersistStandaloneThemeState(c, cfg_home) abort
         call s:ThemeError('cannot write theme state in ' . l:state_dir)
         return 0
     endif
-    silent! call delete(l:state_dir . '/theme-env.sh')
     return 1
 endfunction
 

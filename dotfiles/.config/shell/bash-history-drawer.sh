@@ -75,6 +75,8 @@ _hs_bash_history_drawer() (
 
     saved_stty="$(stty -g </dev/tty)" || { rm -rf "$tmp_dir"; exit 1; }
 
+    # Invoked indirectly via trap '_hs_drawer_cleanup' EXIT
+    # shellcheck disable=SC2329
     _hs_drawer_cleanup() {
         [ "$cleaned_up" -eq 1 ] && return 0
         cleaned_up=1

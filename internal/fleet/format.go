@@ -98,6 +98,54 @@ func compareEntries(a, b Entry) int {
 	return strings.Compare(ka.sess, kb.sess)
 }
 
+// Columns holds computed column labels and terminal widths for a fleet table.
+type Columns struct {
+	StateLabels []string
+	GitLabels   []string
+	SessW       int
+	CliW        int
+	StateW      int
+	GitW        int
+}
+
+// ComputeColumns computes aligned column labels and widths across entries.
+func ComputeColumns(entries []Entry, minSessW, maxSessW, maxCliW, maxGitW int) Columns {
+	stateLabels := make([]string, len(entries))
+	gitLabels := make([]string, len(entries))
+	sessW, cliW, stateW, gitW := minSessW, 5, 5, 6
+	for i, e := range entries {
+		stLbl := e.StateLabel
+		if stLbl == "" {
+			stLbl = e.State
+		}
+		stateLabels[i] = stLbl
+		gitLbl := "-"
+		if e.GitBranch != "-" {
+			gitLbl = e.GitBranch
+			if e.GitDirty {
+				gitLbl += "*"
+			}
+		}
+		gitLabels[i] = gitLbl
+		sessW = max(sessW, constants.VisibleWidth(e.Sess))
+		cliW = max(cliW, constants.VisibleWidth(e.AICLI))
+		stateW = max(stateW, constants.VisibleWidth(stLbl))
+		gitW = max(gitW, constants.VisibleWidth(gitLbl))
+	}
+	sessW = min(max(sessW, minSessW), maxSessW)
+	cliW = min(max(cliW, 5), maxCliW)
+	stateW = min(max(stateW, 5), 16)
+	gitW = min(max(gitW, 6), maxGitW)
+	return Columns{
+		StateLabels: stateLabels,
+		GitLabels:   gitLabels,
+		SessW:       sessW,
+		CliW:        cliW,
+		StateW:      stateW,
+		GitW:        gitW,
+	}
+}
+
 // PrintList renders `ide list [--plain | --json]` to w matching Python parity.
 func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 	curSess := tc.CurrentIdeSession()
@@ -150,27 +198,14 @@ func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 		maxSessW, maxCLIW, maxGitW = 22, 11, 20
 	}
 
-	sessW, cliW, stateW, gitW := 7, 5, 5, 6
-	gitLabels := make([]string, len(entries))
-	for i, e := range entries {
-		gl := "-"
-		if e.GitBranch != "-" {
-			gl = e.GitBranch
-			if e.GitDirty {
-				gl += "*"
-			}
-		}
-		gitLabels[i] = gl
-		sessW = clampMax(sessW, constants.VisibleWidth(e.Sess), maxSessW)
-		cliW = clampMax(cliW, constants.VisibleWidth(e.AICLI), maxCLIW)
-		stateW = clampMax(stateW, constants.VisibleWidth(e.StateLabel), 16)
-		gitW = clampMax(gitW, constants.VisibleWidth(gl), maxGitW)
-	}
+	cols := ComputeColumns(entries, 7, maxSessW, maxCLIW, maxGitW)
+	sessW, cliW, stateW, gitW := cols.SessW, cols.CliW, cols.StateW, cols.GitW
+	gitLabels := cols.GitLabels
 	prefixCols := 2 + sessW + 2 + cliW + 2 + stateW + 2 + gitW + 2
 
 	wsHdr := "WORKSPACE"
 	if ttyCols > 0 {
-		wsHdr = constants.TruncVisible("WORKSPACE", maxInt(4, ttyCols-prefixCols), "…")
+		wsHdr = constants.TruncVisible("WORKSPACE", max(4, ttyCols-prefixCols), "…")
 	}
 	if useColor {
 		_, _ = fmt.Fprintf(
@@ -248,7 +283,7 @@ func fitPath(pathText string, ttyCols, prefixCols, extraSfx int) string {
 	if ttyCols <= 0 {
 		return pathText
 	}
-	budget := maxInt(8, ttyCols-prefixCols-extraSfx)
+	budget := max(8, ttyCols-prefixCols-extraSfx)
 	if constants.VisibleWidth(pathText) <= budget {
 		return pathText
 	}
@@ -289,39 +324,6 @@ func parseTS(raw string, fallback float64) float64 {
 		return v
 	}
 	return fallback
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func clampMax(cur, val, capMax int) int {
-	if val > cur {
-		cur = val
-	}
-	if cur > capMax {
-		return capMax
-	}
-	return cur
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 func cmpInt(a, b int) int {

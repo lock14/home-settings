@@ -702,17 +702,6 @@
   typeset -g POWERLEVEL9K_TIME_FORMAT='%D{%H:%M:%S}'
   typeset -g POWERLEVEL9K_TIME_UPDATE_ON_COMMAND=false
 
-  function prompt_example() {
-    p10k segment -b 1 -f 3 -i $'\uF005' -t 'hello, %n'
-  }
-
-  function instant_prompt_example() {
-    prompt_example
-  }
-
-  typeset -g POWERLEVEL9K_EXAMPLE_FOREGROUND='#B58900'
-  typeset -g POWERLEVEL9K_EXAMPLE_BACKGROUND='#073642'
-
   typeset -g POWERLEVEL9K_TRANSIENT_PROMPT=always
 
   typeset -g POWERLEVEL9K_INSTANT_PROMPT=verbose

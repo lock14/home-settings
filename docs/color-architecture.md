@@ -177,6 +177,8 @@ Every Sublime syntax grammar in `syntaxes/` must obey strict standalone and stat
 - Deconstruct composite operators (`2>&1`), isolate `case` arms, push autonomous expression contexts on computed
   `[...]`, and partition dotted TOML keys via lookaheads.
 - Guard contextual keywords (`of`, `in`, `catch`, `finally`, `value`, `data`) with `(?<!\.)` and lookaheads.
+- Delegate HTML `<style>` blocks to `scope:source.css`, map all 37 Markdown fenced languages, and scope C++20 `import`
+  and `module` to Violet (`keyword.control.import.*`).
 
 ### Pillar VI: Tree-sitter AST query hierarchy (`dotfiles/.config/nvim/queries/` and `after/queries/`)
 
@@ -203,12 +205,15 @@ Neovim Tree-sitter queries mirror the same semantic contract and avoid upstream 
 
 - **Syntect CLI viewer** (`bat` or `b`): Compiles `colors/*.tmTheme` and the 37 standalone grammars in
   `syntaxes/*.sublime-syntax` via `bat cache --build`. `cat` remains pure coreutils.
-- **Neovim** (`dotfiles/.config/nvim/`): Uses `maxmx03/solarized.nvim` (`variant = "spring"`) across
-  `lua/solarized/*.lua`, Native 0.11+ LSP (`vim.lsp.config`), and pinned `nvim-treesitter` `main` (`treesitter.lua` and
-  `setup/modules/50-nvim.sh`). Integrates `render-markdown.nvim` (`Space m`), `snacks.image` (`images.lua`), and
-  `mini.files` (`Space e` and `Space E`).
-- **Shells and terminal profiles**: Configures Powerlevel10k (`dotfiles/.p10k.zsh` and `p10k-*.zsh`), Zsh syntax
-  highlighting (`zsh-highlighting.zsh`), and portable Bash (`dotfiles/.bashrc-addendum` and `bash-*.sh`). Provisions
+- **Neovim and Vim** (`dotfiles/.config/nvim/` and `dotfiles/.vimrc`): Neovim uses `maxmx03/solarized.nvim`
+  (`variant = "spring"`) across `lua/solarized/*.lua`, async `:Theme` via `vim.system()`, Native 0.11+ LSP
+  (`vim.lsp.config`), and pinned `nvim-treesitter` `main` (`treesitter.lua` and `setup/modules/50-nvim.sh`), integrating
+  `render-markdown.nvim` (`Space m`), `snacks.image` (`images.lua`), and `mini.files` (`Space e` and `Space E`).
+  Standalone `dotfiles/.vimrc` preserves `theme-env.sh` and embeds built-in themes.
+- **Theme engine, shells, and terminal profiles**: `libexec/theme_lib/` validates slugs against `SLUG_RE`, shell-escapes
+  metadata, performs atomic `sync_symlink` and file writes, and applies `solarized-dark` user overrides across Ghostty,
+  `btop`, `tealdeer`, and Git. It configures Powerlevel10k (`dotfiles/.p10k.zsh` and `p10k-*.zsh`), Zsh syntax
+  highlighting (`zsh-highlighting.zsh`), and portable Bash (`dotfiles/.bashrc-addendum` and `bash-*.sh`), alongside
   Ghostty (`dotfiles/.config/ghostty/config`), GNOME Terminal (`dconf` via `bin/gnome-terminal-solarized`), and macOS
-  `Terminal.app` (`colors/Solarized-Dark.terminal` via `bin/macos-terminal-solarized`), plus live OSC 10, 11, 12, and 4
+  `Terminal.app` (`colors/Solarized-Dark.terminal` via `bin/macos-terminal-solarized`) with live OSC 10, 11, 12, and 4
   palette updates.

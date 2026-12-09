@@ -17,8 +17,8 @@ import (
 	"github.com/lock14/home-settings/internal/constants"
 )
 
-func readProcStateAndPPID(pid int) (comm, state string, ppid int) {
-	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+func readProcStateAndPPID(procRoot string, pid int) (comm, state string, ppid int) {
+	raw, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return "", "", 0
 	}
@@ -40,7 +40,11 @@ func readProcStateAndPPID(pid int) (comm, state string, ppid int) {
 	return comm, state, ppid
 }
 
-func paneTreeSnapshot(panePID string, maxPIDs int, forcePS bool) ([]int, map[int]int, map[int]string, map[int]string) {
+func paneTreeSnapshot(
+	procRoot, panePID string,
+	maxPIDs int,
+	forcePS bool,
+) ([]int, map[int]int, map[int]string, map[int]string) {
 	root, err := strconv.Atoi(strings.TrimSpace(panePID))
 	if err != nil || root <= 0 {
 		return nil, nil, nil, nil
@@ -53,71 +57,80 @@ func paneTreeSnapshot(panePID string, maxPIDs int, forcePS bool) ([]int, map[int
 	commByPID := make(map[int]string)
 
 	myPID := strconv.Itoa(os.Getpid())
+	hasTaskChildren := false
 	if !forcePS {
-		if _, err := os.Stat(filepath.Join("/proc", myPID, "task", myPID, "children")); err == nil {
-			order := []int{root}
-			seen := map[int]bool{root: true}
-			cm0, st0, _ := readProcStateAndPPID(root)
-			if cm0 != "" {
-				commByPID[root] = cm0
+		if _, err := os.Stat(filepath.Join(procRoot, myPID, "task", myPID, "children")); err == nil {
+			hasTaskChildren = true
+		} else if procRoot != "/proc" {
+			taskPath := filepath.Join(procRoot, strconv.Itoa(root), "task")
+			if ents, err := os.ReadDir(taskPath); err == nil && len(ents) > 0 {
+				hasTaskChildren = true
 			}
-			if st0 != "" {
-				stateByPID[root] = st0
+		}
+	}
+	if hasTaskChildren {
+		order := []int{root}
+		seen := map[int]bool{root: true}
+		cm0, st0, _ := readProcStateAndPPID(procRoot, root)
+		if cm0 != "" {
+			commByPID[root] = cm0
+		}
+		if st0 != "" {
+			stateByPID[root] = st0
+		}
+		for idx := 0; idx < len(order) && len(order) < maxPIDs; idx++ {
+			cur := order[idx]
+			taskDir := filepath.Join(procRoot, strconv.Itoa(cur), "task")
+			entries, err := os.ReadDir(taskDir)
+			if err != nil {
+				continue
 			}
-			for idx := 0; idx < len(order) && len(order) < maxPIDs; idx++ {
-				cur := order[idx]
-				taskDir := filepath.Join("/proc", strconv.Itoa(cur), "task")
-				entries, err := os.ReadDir(taskDir)
+			var tids []string
+			for _, e := range entries {
+				tids = append(tids, e.Name())
+			}
+			sort.Strings(tids)
+			for _, tid := range tids {
+				raw, err := os.ReadFile(filepath.Join(taskDir, tid, "children"))
 				if err != nil {
 					continue
 				}
-				var tids []string
-				for _, e := range entries {
-					tids = append(tids, e.Name())
-				}
-				sort.Strings(tids)
-				for _, tid := range tids {
-					raw, err := os.ReadFile(filepath.Join(taskDir, tid, "children"))
-					if err != nil {
-						continue
-					}
-					for _, tok := range strings.Fields(string(raw)) {
-						cpid, err := strconv.Atoi(tok)
-						if err == nil && cpid > 0 && !seen[cpid] {
-							seen[cpid] = true
-							parentByPID[cpid] = cur
-							cmc, stc, _ := readProcStateAndPPID(cpid)
-							if cmc != "" {
-								commByPID[cpid] = cmc
-							}
-							if stc != "" {
-								stateByPID[cpid] = stc
-							}
-							order = append(order, cpid)
-							if len(order) >= maxPIDs {
-								break
-							}
+				for _, tok := range strings.Fields(string(raw)) {
+					cpid, err := strconv.Atoi(tok)
+					if err == nil && cpid > 0 && !seen[cpid] {
+						seen[cpid] = true
+						parentByPID[cpid] = cur
+						cmc, stc, _ := readProcStateAndPPID(procRoot, cpid)
+						if cmc != "" {
+							commByPID[cpid] = cmc
+						}
+						if stc != "" {
+							stateByPID[cpid] = stc
+						}
+						order = append(order, cpid)
+						if len(order) >= maxPIDs {
+							break
 						}
 					}
-					if len(order) >= maxPIDs {
-						break
-					}
+				}
+				if len(order) >= maxPIDs {
+					break
 				}
 			}
-			return order, parentByPID, stateByPID, commByPID
 		}
+		return order, parentByPID, stateByPID, commByPID
 	}
 
 	childrenByPPID := make(map[int][]int)
 	if !forcePS {
-		if _, err := os.Stat("/proc/stat"); err == nil {
-			if entries, err := os.ReadDir("/proc"); err == nil {
+		if _, err := os.Stat(filepath.Join(procRoot, "stat")); err == nil {
+			if entries, err := os.ReadDir(procRoot); err == nil {
 				for _, ent := range entries {
 					if !isDigits(ent.Name()) {
 						continue
 					}
 					cpid, _ := strconv.Atoi(ent.Name())
-					cm, st, ppid := readProcStateAndPPID(cpid)
+					cm, st, ppid := readProcStateAndPPID(procRoot, cpid)
 					if cm != "" {
 						commByPID[cpid] = cm
 					}
@@ -188,7 +201,7 @@ func paneTreeSnapshot(panePID string, maxPIDs int, forcePS bool) ([]int, map[int
 
 // PaneTreePIDs returns [root_pid, ...] in breadth-first descendant order.
 func PaneTreePIDs(panePID string, maxPIDs int) []int {
-	order, _, _, _ := paneTreeSnapshot(panePID, maxPIDs, false)
+	order, _, _, _ := paneTreeSnapshot("/proc", panePID, maxPIDs, false)
 	return order
 }
 
@@ -224,8 +237,8 @@ func parseNvimArgvFlags(args []string) nvimArgvInfo {
 	return info
 }
 
-func readProcNvimCmdline(pid int) (nvimArgvInfo, bool) {
-	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
+func readProcNvimCmdline(procRoot string, pid int) (nvimArgvInfo, bool) {
+	raw, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "cmdline"))
 	if err != nil {
 		return nvimArgvInfo{}, false
 	}
@@ -241,8 +254,8 @@ func readProcNvimCmdline(pid int) (nvimArgvInfo, bool) {
 	return parseNvimArgvFlags(args), true
 }
 
-func readProcNvimEnv(pid int) (listenAddr, xdgRT, tmpdir string) {
-	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "environ"))
+func readProcNvimEnv(procRoot string, pid int) (listenAddr, xdgRT, tmpdir string) {
+	raw, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "environ"))
 	if err != nil {
 		return "", "", ""
 	}
@@ -310,7 +323,11 @@ func isNvimCommName(comm string) bool {
 
 // DiscoverPaneNvimSockets finds live ephemeral Neovim sockets belonging to panePID's tree.
 func DiscoverPaneNvimSockets(panePID, sockHint string) []string {
-	rawPIDs, parentByPID, stateByPID, commByPID := paneTreeSnapshot(panePID, 64, false)
+	return discoverPaneNvimSocketsIn("/proc", "/proc/net/unix", panePID, sockHint)
+}
+
+func discoverPaneNvimSocketsIn(procRoot, netUnixPath, panePID, sockHint string) []string {
+	rawPIDs, parentByPID, stateByPID, commByPID := paneTreeSnapshot(procRoot, panePID, 64, false)
 	if len(rawPIDs) == 0 {
 		return nil
 	}
@@ -357,9 +374,9 @@ func DiscoverPaneNvimSockets(panePID, sockHint string) []string {
 	cmdlineByPID := make(map[int]nvimArgvInfo, len(cands))
 	var needPS []int
 	for _, c := range cands {
-		if info, ok := readProcNvimCmdline(c.pid); ok {
+		if info, ok := readProcNvimCmdline(procRoot, c.pid); ok {
 			cmdlineByPID[c.pid] = info
-		} else {
+		} else if procRoot == "/proc" {
 			needPS = append(needPS, c.pid)
 		}
 	}
@@ -477,7 +494,7 @@ func DiscoverPaneNvimSockets(panePID, sockHint string) []string {
 		for _, lp := range cmdlineByPID[cpid].listenPaths {
 			accept(lp)
 		}
-		procListen, procXDGRT, procTmp := readProcNvimEnv(cpid)
+		procListen, procXDGRT, procTmp := readProcNvimEnv(procRoot, cpid)
 		if strings.HasPrefix(procListen, "/") {
 			accept(procListen)
 		}
@@ -540,8 +557,8 @@ func DiscoverPaneNvimSockets(panePID, sockHint string) []string {
 		}
 	}
 
-	if len(found) == 0 {
-		if raw, err := os.ReadFile("/proc/net/unix"); err == nil {
+	if len(found) == 0 && netUnixPath != "" {
+		if raw, err := os.ReadFile(netUnixPath); err == nil {
 			pidSet := make(map[int]bool, len(pids))
 			for _, p := range pids {
 				pidSet[p] = true

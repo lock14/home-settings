@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // TmuxSep is a printable tab-framed separator surviving tmux <= 3.4 C0 escaping
@@ -177,6 +178,9 @@ func SanitizeAgentMsg(raw string, maxChars int) string {
 
 // CharCellWidth returns the terminal column width of a rune (Nerd Font PUA = 1 cell).
 func CharCellWidth(r rune) int {
+	if r < 0x20 || (r >= 0x7F && r < 0xA0) {
+		return 0
+	}
 	if r >= 0x20 && r < 0x7F {
 		return 1
 	}
@@ -248,8 +252,11 @@ func PadVisible(text string, width int) string {
 	return text + strings.Repeat(" ", pad)
 }
 
-// TruncVisible truncates text to at most maxW visible terminal columns.
+// TruncVisible truncates text to at most maxW visible terminal columns, preserving SGR escapes.
 func TruncVisible(text string, maxW int, suffix string) string {
+	if maxW <= 0 {
+		return ""
+	}
 	if VisibleWidth(text) <= maxW {
 		return text
 	}
@@ -259,8 +266,23 @@ func TruncVisible(text string, maxW int, suffix string) string {
 	}
 	var b strings.Builder
 	used := 0
-	for _, r := range text {
+	for pos := 0; pos < len(text); {
+		if text[pos] == '\x1b' {
+			if m := MatchSGRPrefix(text[pos:]); m != "" {
+				b.WriteString(m)
+				pos += len(m)
+				continue
+			}
+		}
+		r, sz := utf8.DecodeRuneInString(text[pos:])
+		pos += sz
+		if r < 0x20 || (r >= 0x7F && r < 0xA0) {
+			continue
+		}
 		cw := CharCellWidth(r)
+		if cw == 0 && used == 0 && budget == 0 {
+			continue
+		}
 		if used+cw > budget {
 			break
 		}
@@ -359,6 +381,15 @@ func stripTrailingSlashes(p string) string {
 	return s
 }
 
+func appendUniquePath(dst []string, seen map[string]bool, raw string) []string {
+	cp := stripTrailingSlashes(raw)
+	if cp == "" || seen[cp] {
+		return dst
+	}
+	seen[cp] = true
+	return append(dst, raw)
+}
+
 // CalibratePath keeps activated mise/installs ahead of mise/shims and mise/shims ahead of /usr/bin.
 func CalibratePath() {
 	if os.Getenv("IDE_STRICT_PATH") == "1" {
@@ -366,31 +397,38 @@ func CalibratePath() {
 	}
 	home, _ := os.UserHomeDir()
 	home = stripTrailingSlashes(home)
+	localBin := ""
+	if home != "" {
+		localBin = home + "/.local/bin"
+	}
 	miseDir := stripTrailingSlashes(os.Getenv("MISE_DATA_DIR"))
 	if miseDir == "" {
 		xdgData := stripTrailingSlashes(os.Getenv("XDG_DATA_HOME"))
 		if xdgData != "" {
 			miseDir = xdgData + "/mise"
-		} else {
+		} else if home != "" {
 			miseDir = home + "/.local/share/mise"
 		}
 	}
-	shims := miseDir + "/shims"
-	instPfx := miseDir + "/installs/"
+	shims, instPfx := "", ""
+	if miseDir != "" {
+		shims = miseDir + "/shims"
+		instPfx = miseDir + "/installs/"
+	}
 	rawPath := os.Getenv("PATH")
 	framed := ":" + rawPath + ":"
-	if strings.Contains(framed, "/mise/installs/") || strings.Contains(framed, instPfx) {
+	if strings.Contains(framed, "/mise/installs/") || (instPfx != "" && strings.Contains(framed, instPfx)) {
 		type entry struct{ raw, clean string }
 		var filtered []entry
 		lastMise := 0
 		for _, r := range strings.Split(rawPath, ":") {
 			cp := stripTrailingSlashes(r)
-			if cp == "" || cp == shims {
+			if cp == "" || (shims != "" && cp == shims) {
 				continue
 			}
 			filtered = append(filtered, entry{raw: r, clean: cp})
 			cpSlash := cp + "/"
-			if strings.Contains(cpSlash, "/mise/installs/") || strings.HasPrefix(cpSlash, instPfx) {
+			if strings.Contains(cpSlash, "/mise/installs/") || (instPfx != "" && strings.HasPrefix(cpSlash, instPfx)) {
 				lastMise = len(filtered)
 			}
 		}
@@ -398,25 +436,44 @@ func CalibratePath() {
 		shimsAdded := false
 		for i, e := range filtered {
 			idx := i + 1
-			if !shimsAdded && idx > lastMise && systemBinDirs[e.clean] {
+			if !shimsAdded && shims != "" && idx > lastMise && systemBinDirs[e.clean] {
 				newParts = append(newParts, shims)
 				shimsAdded = true
 			}
 			newParts = append(newParts, e.raw)
 		}
-		if !shimsAdded {
+		if !shimsAdded && shims != "" {
 			newParts = append(newParts, shims)
 		}
-		parts := append([]string{home + "/.local/bin"}, newParts...)
-		parts = append(parts, "/usr/local/bin", "/usr/bin", "/bin")
+		seen := make(map[string]bool)
+		var parts []string
+		if localBin != "" {
+			parts = appendUniquePath(parts, seen, localBin)
+		}
+		for _, p := range newParts {
+			parts = appendUniquePath(parts, seen, p)
+		}
+		for _, sysDir := range []string{"/usr/local/bin", "/usr/bin", "/bin"} {
+			parts = appendUniquePath(parts, seen, sysDir)
+		}
 		_ = os.Setenv("PATH", strings.Join(parts, ":"))
 		return
 	}
-	mid := ""
-	if rawPath != "" {
-		mid = ":" + rawPath
+	seen := make(map[string]bool)
+	var parts []string
+	if shims != "" {
+		parts = appendUniquePath(parts, seen, shims)
 	}
-	_ = os.Setenv("PATH", shims+":"+home+"/.local/bin"+mid+":/usr/local/bin:/usr/bin:/bin")
+	if localBin != "" {
+		parts = appendUniquePath(parts, seen, localBin)
+	}
+	for _, r := range strings.Split(rawPath, ":") {
+		parts = appendUniquePath(parts, seen, r)
+	}
+	for _, sysDir := range []string{"/usr/local/bin", "/usr/bin", "/bin"} {
+		parts = appendUniquePath(parts, seen, sysDir)
+	}
+	_ = os.Setenv("PATH", strings.Join(parts, ":"))
 }
 
 // ResolveMiseToolBin locates toolName bypassing mise/shims overhead when installed under mise/installs.
@@ -508,4 +565,59 @@ func miseVerKey(name string) []int {
 		nums[i], _ = strconv.Atoi(m)
 	}
 	return nums
+}
+
+// FirstNonEmpty returns the first non-empty string from vals, or "".
+func FirstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// SplitPad splits s by sep and pads or truncates the slice to exactly n elements.
+func SplitPad(s, sep string, n int) []string {
+	parts := strings.Split(s, sep)
+	for len(parts) < n {
+		parts = append(parts, "")
+	}
+	return parts[:n]
+}
+
+// SplitPadTrim splits s by sep, pads/truncates to n elements, and trims whitespace on each.
+func SplitPadTrim(s, sep string, n int) []string {
+	parts := SplitPad(s, sep, n)
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+// IsDir reports whether p exists on disk and is a directory.
+func IsDir(p string) bool {
+	if p == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+// IsFile reports whether p exists on disk and is a regular (non-directory) file.
+func IsFile(p string) bool {
+	if p == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+// IsExecFile reports whether p exists on disk as an executable non-directory file.
+func IsExecFile(p string) bool {
+	if p == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }

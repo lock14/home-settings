@@ -499,7 +499,8 @@
     fi
 
     [[ -d $HOME && -d $cache_dir ]] || return 0
-    local tmp_file="${cache_file}.tmp.$$"
+    zmodload -F zsh/system p:sysparams 2>/dev/null || true
+    local tmp_file="${cache_file}.tmp.$$.${sysparams[pid]:-0}.$RANDOM"
     {
       if [[ -r $cache_file ]]; then
         local existing_line=''

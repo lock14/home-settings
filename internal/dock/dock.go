@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/lock14/home-settings/internal/constants"
@@ -40,10 +40,6 @@ func userLoginShell(tc *tmux.Client) string {
 	envSh := strings.TrimSpace(os.Getenv("SHELL"))
 	if isExec(envSh) {
 		return envSh
-	}
-	if u, err := user.Current(); err == nil && u.Username != "" {
-		// stdlib os/user does not expose pw_shell; fall back cleanly.
-		_ = u
 	}
 	if envSh != "" {
 		return envSh
@@ -85,10 +81,22 @@ func switcherLockPath(sockHint string) string {
 	return filepath.Join(base, fmt.Sprintf("ide-sw-srv-%s-%s.lock", uidS, digest))
 }
 
-// WithSwitcherLock runs fn under a server-scoped exclusive flock while deferring SIGTERM/SIGINT/SIGHUP.
-func WithSwitcherLock(swSess, sockHint string, fn func(deferred *[]os.Signal)) {
+// WithSwitcherLock runs fn under a server-scoped exclusive flock while deferring SIGTERM/SIGINT/SIGHUP,
+// re-raising the first deferred signal after releasing the lock.
+func WithSwitcherLock(swSess, sockHint string, fn func(hasSignal func() bool)) {
+	withSwitcherLock(swSess, sockHint, true, fn)
+}
+
+// WithSwitcherLockDefer runs fn under the switcher flock and returns any deferred signal without re-raising it,
+// allowing callers with outer cleanup defers to finish cleanup before terminating.
+func WithSwitcherLockDefer(swSess, sockHint string, fn func(hasSignal func() bool)) os.Signal {
+	return withSwitcherLock(swSess, sockHint, false, fn)
+}
+
+func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal func() bool)) os.Signal {
 	sigCh := make(chan os.Signal, 4)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	var mu sync.Mutex
 	var deferred []os.Signal
 	stopCollect := make(chan struct{})
 	doneCollect := make(chan struct{})
@@ -97,7 +105,9 @@ func WithSwitcherLock(swSess, sockHint string, fn func(deferred *[]os.Signal)) {
 		for {
 			select {
 			case s := <-sigCh:
+				mu.Lock()
 				deferred = append(deferred, s)
+				mu.Unlock()
 			case <-stopCollect:
 				return
 			}
@@ -115,6 +125,7 @@ func WithSwitcherLock(swSess, sockHint string, fn func(deferred *[]os.Signal)) {
 		}
 	}
 
+	var firstSig os.Signal
 	defer func() {
 		if lockFile != nil {
 			_ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
@@ -123,14 +134,30 @@ func WithSwitcherLock(swSess, sockHint string, fn func(deferred *[]os.Signal)) {
 		signal.Stop(sigCh)
 		close(stopCollect)
 		<-doneCollect
+		mu.Lock()
 		if len(deferred) > 0 {
-			if sig, ok := deferred[0].(syscall.Signal); ok {
+			firstSig = deferred[0]
+		}
+		mu.Unlock()
+		if reraise && firstSig != nil {
+			if sig, ok := firstSig.(syscall.Signal); ok {
 				_ = syscall.Kill(os.Getpid(), sig)
 			}
 		}
 	}()
 
-	fn(&deferred)
+	hasSignal := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(deferred) > 0
+	}
+	fn(hasSignal)
+	mu.Lock()
+	if len(deferred) > 0 {
+		firstSig = deferred[0]
+	}
+	mu.Unlock()
+	return firstSig
 }
 
 func saveZoomedEditorView(ideSock string) string {
@@ -367,7 +394,7 @@ func CallerSwitcherSession(tc *tmux.Client, targetArg string) string {
 				"#{pid}", "#{session_name}", "#{@ide_sw_docked_sess}", "#{@ide_sw_selected_sess}",
 			}, constants.TmuxSep))
 			if strings.Contains(info, constants.TmuxSep) {
-				p := splitPad(info, constants.TmuxSep, 4)
+				p := constants.SplitPad(info, constants.TmuxSep, 4)
 				pid, sname := strings.TrimSpace(p[0]), strings.TrimSpace(p[1])
 				dockedS, selS := strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 				if pid == parts[len(parts)-2] && constants.IsSwitcherSessionName(sname) {
@@ -412,7 +439,7 @@ func UndockSwitcherSession(tc *tmux.Client, swSess string) string {
 	if !constants.IsSwitcherSessionName(swSess) {
 		return ""
 	}
-	WithSwitcherLock(swSess, "", func(_ *[]os.Signal) {
+	WithSwitcherLock(swSess, "", func(_ func() bool) {
 		res = undockSwitcherLocked(tc, swSess)
 	})
 	return res
@@ -428,7 +455,7 @@ func undockSwitcherLocked(tc *tmux.Client, swSess string) string {
 	if !strings.Contains(info, constants.TmuxSep) {
 		return ""
 	}
-	p := splitPad(info, constants.TmuxSep, 11)
+	p := constants.SplitPad(info, constants.TmuxSep, 11)
 	isSw, fzfPane, slotPane, dockedPane, dockedSess, wasZoomed, zoomedPane, savedCopyPos, savedEdView, swWin, swZoom :=
 		strings.TrimSpace(p[0]), strings.TrimSpace(p[1]), strings.TrimSpace(p[2]),
 		strings.TrimSpace(p[3]), strings.TrimSpace(p[4]), strings.TrimSpace(p[5]),

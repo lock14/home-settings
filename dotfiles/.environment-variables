@@ -55,10 +55,10 @@ if [ -n "$_hs_ev_mod" ]; then
 else
     export COLORTERM=truecolor
     export FORCE_HYPERLINK=1
-    export PATH="$HOME/.local/bin:$PATH"
+    case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
     export GOPATH="${XDG_DATA_HOME:-$HOME/.local/share}/go"
     export GOCACHE="${XDG_CACHE_HOME:-$HOME/.cache}/go-build"
-    export PATH="$GOPATH/bin:$PATH"
+    case ":$PATH:" in *":$GOPATH/bin:"*) ;; *) export PATH="$GOPATH/bin:$PATH" ;; esac
     if command -v nvim >/dev/null 2>&1; then export EDITOR=nvim
     elif command -v vim >/dev/null 2>&1; then export EDITOR=vim
     else export EDITOR=vi; fi

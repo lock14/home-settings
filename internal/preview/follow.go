@@ -291,13 +291,20 @@ func WriteSlotTTYViewport(
 		return lastPayload
 	}
 	defer func() { _ = syscall.Close(fd) }()
+	const maxEagainRetries = 10
+	eagainRetries := 0
 	for sent := 0; sent < len(payload); {
 		n, werr := syscall.Write(fd, payload[sent:])
 		if n > 0 {
 			sent += n
+			eagainRetries = 0
 			continue
 		}
 		if errors.Is(werr, syscall.EAGAIN) || errors.Is(werr, syscall.EWOULDBLOCK) {
+			eagainRetries++
+			if eagainRetries > maxEagainRetries {
+				return lastPayload
+			}
 			waitFDWritable(fd, 30*time.Millisecond)
 			continue
 		}
@@ -360,11 +367,11 @@ func SyncSwitcherSlotPreview(
 		ln = strings.TrimRight(ln, "\r")
 		switch {
 		case strings.HasPrefix(ln, swPfx):
-			swParts = splitPadTrim(ln[len(swPfx):], constants.TmuxSep, 7)
+			swParts = constants.SplitPadTrim(ln[len(swPfx):], constants.TmuxSep, 7)
 		case strings.HasPrefix(ln, sessPfx):
-			sessParts = splitPadTrim(ln[len(sessPfx):], constants.TmuxSep, 6)
+			sessParts = constants.SplitPadTrim(ln[len(sessPfx):], constants.TmuxSep, 6)
 		case strings.HasPrefix(ln, panePfx):
-			pc := splitPadTrim(ln[len(panePfx):], constants.TmuxSep, 13)
+			pc := constants.SplitPadTrim(ln[len(panePfx):], constants.TmuxSep, 13)
 			pid := pc[0]
 			if pid == "" {
 				continue
@@ -478,7 +485,7 @@ func SyncSwitcherSlotPreview(
 		if !strings.Contains(sInfo, constants.TmuxSep) {
 			return true, lastSlotPayload
 		}
-		sp := splitPadTrim(sInfo, constants.TmuxSep, 4)
+		sp := constants.SplitPadTrim(sInfo, constants.TmuxSep, 4)
 		pw, _ := strconv.Atoi(sp[1])
 		ph, _ := strconv.Atoi(sp[2])
 		sg = slotGeom{tty: sp[0], w: pw, h: ph, ph: sp[3]}
@@ -732,16 +739,4 @@ func RenderSessionPreview(tc *tmux.Client, targetArg string, follow bool, interv
 		}
 	}
 	return 0
-}
-
-func splitPadTrim(s, sep string, n int) []string {
-	parts := strings.Split(s, sep)
-	for len(parts) < n {
-		parts = append(parts, "")
-	}
-	out := make([]string, n)
-	for i := 0; i < n; i++ {
-		out[i] = strings.TrimSpace(parts[i])
-	}
-	return out
 }

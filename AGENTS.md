@@ -38,7 +38,7 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Never | No root `Ctrl+hjkl` traps, guessed tmux targets, polling chrome, or SSH display spoofing | Keep `Ctrl+hjkl` inside Neovim splits (`Alt+hjkl` universal), keep IDE panes in one `ide` window with `_ide_park_<role>` parking and `@ide_socket` RPC, and target `tmux` via exact `=NAME` or `=NAME:`. Isolate `TMUX_TMPDIR` tests, transition AI state via hooks only with zero `#(...)` polling, never remap `:q`/`:wq`/`:qa`/`:wqa`, never hot-reload live servers from setup modules, and never probe local `:0` displays over SSH (see [docs/ide-architecture.md](docs/ide-architecture.md)). |
 | Never | No feature accretion or typographic violations in docs | Integrate doc updates holistically into the 4-tier architecture and lookup tables without appending flat lists, bolding code or table keys, or using prose slashes, arrows, or Latin abbreviations (see [docs/writing-style.md](docs/writing-style.md)). |
 | Always | Portable `.vimrc` and zero-dependency `.bashrc-addendum` parity | Keep `dotfiles/.vimrc` single-file and keep `dotfiles/.bashrc-addendum` with `dotfiles/.config/shell/` free of Python and Zsh dependencies (supporting built-in themes, shelf version control prompt, inline `Ctrl+r` history drawer, and lone-file degradation). |
-| Always | Clean entrypoint, `cmd/`, `internal/`, `setup/`, `libexec/`, and XDG modular boundaries | Keep `setup.sh`, `Makefile`, `bin/ide`, `bin/theme`, `init.lua`, and top-level dotfiles thin with `set -euo pipefail` idempotency. Place zero-dependency Go `ide` packages in `cmd/ide/` and `internal/`, installer stages in `setup/modules/<NN>-<name>.sh`, Bash helpers in `setup/lib/*.sh`, and Neovim modules in `lua/solarized/*.lua`. Keep Python 3.9+ packages in `libexec/theme_lib/*.py` (`from __future__ import annotations`, XDG `PYTHONPYCACHEPREFIX`, zero `__pycache__`), Mise tools in `.mise.toml` and `mise.lock`, and Go paths in XDG `GOPATH` and `GOCACHE`. |
+| Always | Clean entrypoint, `cmd/`, `internal/`, `setup/`, `libexec/`, and XDG modular boundaries | Keep `setup.sh`, `Makefile`, `bin/ide`, `bin/theme`, `init.lua`, and top-level dotfiles thin with `set -euo pipefail` idempotency. Place zero-dependency Go `ide` packages in `cmd/ide/` and `internal/`, installer stages in `setup/modules/<NN>-<name>.sh`, Bash helpers in `setup/lib/*.sh`, and Neovim modules in `lua/solarized/*.lua`. Keep Python 3.9+ packages in `libexec/theme_lib/*.py` (`from __future__ import annotations`, XDG `PYTHONPYCACHEPREFIX`, zero `__pycache__`), Mise tools in `.mise.toml`, `mise.lock`, and `.mise/locks/` (guarded in `bin/update-system` via `HOME_SETTINGS_UPDATE_LOCK=1`), Oh-My-Zsh auto-updates disabled in `60-shell.sh`, and Go paths in XDG `GOPATH` and `GOCACHE`. |
 
 ## 2. Component matrix and associated test suites
 
@@ -54,7 +54,7 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Themes, terminal profiles, and `bat` grammars | `colors/themes/*.theme`, `colors/*.tmTheme`, `colors/gnome-terminal-solarized.dconf`, `colors/Solarized-Dark.terminal`, `syntaxes/*.sublime-syntax` | `${XDG_CONFIG_HOME:-$HOME/.config}/bat/`, `dconf`, `Terminal.app` | `tests/test-theme.sh`, `tests/test-dotfiles.sh`, `tests/test-env.sh` |
 | Polyglot toolchains and fonts | `.mise.toml` and `setup/modules/{30-fonts,40-mise}.sh` | `${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml` and XDG or macOS fonts | `tests/test-system-setup.sh`, `tests/test-fonts.sh` |
 | Monospace TUI rules and skills | `.agents/rules/monospace-tui.md`, `.agents/skills/mono-tui-design/`, `.agents/skills/mono-tui-audit/` | Scoped agent rules and `mono-tui v0.2.5` reference library governing `bin/ide`, `internal/{keymap,keys,launcher,layout,preview,switcher}/`, `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and `lua/solarized/{ide,plugins}.lua` | `tests/test-ide-fleet.sh`, `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-vim.sh`, `tests/lint/{lint_docs,lint_keybinds}.py` |
-| Test runners, static linters, and fixtures | `tests/run.sh`, `tests/lint.sh`, `tests/test-helper.sh`, `tests/lint/*.py`, `tests/fixtures/sample-code/*` | Verification and CI harness | All `tests/test-*.{sh,zsh}` |
+| Test runners, static linters, and fixtures | `tests/run.sh`, `tests/lint.sh`, `tests/test-helper.sh`, `tests/lint/*.py`, `tests/py/`, `tests/fixtures/sample-code/*` | Verification and CI harness (`STRICT_LINT=1`, opt-in `IDE_TEST_RACE=1`, `SKIPPED` counter) | `tests/test-*.{sh,zsh}`, `tests/py/ide_fleet/` |
 
 ## 3. Step-by-step task recipes for agents
 
@@ -70,8 +70,10 @@ Follow these workflows when extending toolchains, CLI options, dotfiles, utiliti
   `functions.sh`, or `env-defaults.sh` (plus lone-file fallbacks for core `PATH` or XDG exports). Add coverage in
   `tests/test-zsh.zsh` or `tests/test-env.sh` and run `make check`.
 - **Adding a managed dotfile**: Place the file or directory in `dotfiles/` (auto-mirrored by
-  `setup/modules/10-dotfiles.sh` and unlinked by `setup/modules/99-uninstall.sh`), add assertions in
-  `tests/test-dotfiles.sh`, and run `make check`.
+  `setup/modules/10-dotfiles.sh` and unlinked by `setup/modules/99-uninstall.sh`, which preserves unmanaged
+  `~/.vim/bundle` and `~/.vim/autoload`, verifies `10-meslo-nerd-font.conf` ownership, restores `ZSH_THEME="robbyrussell"`,
+  and removes `.build/ide`, font cache, and `.mise/locks`), add assertions in `tests/test-dotfiles.sh`, and run
+  `make check`.
 - **Adding a standalone CLI utility**: Place an executable script (`#!/bin/bash` and `set -euo pipefail`, supporting
   `-h` and `--help`) in `bin/` (keep internal Python modules in `libexec/`), document it in `docs/reference.md`, add
   tests in `tests/test-bin.sh`, and run `make check`.

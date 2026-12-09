@@ -41,7 +41,7 @@ ARG METRICS_PORT=9090
 
 LABEL org.opencontainers.image.title="solarized-gateway" \
       org.opencontainers.image.vendor="Solarized Systems" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.source="https://example.com/solarized-gateway"
 
 ENV APP_ENV="production" \
     LOG_FORMAT="json" \

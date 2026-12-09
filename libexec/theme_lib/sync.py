@@ -134,7 +134,11 @@ def _vim_holiday_expr(rule: str) -> str:
         return "a:year * 10000 + 1100 + l:td"
     m_fixed = FIXED_MMDD_RE.match(cleaned)
     if m_fixed:
-        mmdd = int(m_fixed.group(1)) * 100 + int(m_fixed.group(2))
+        mon = int(m_fixed.group(1))
+        day = int(m_fixed.group(2))
+        if mon == 2 and day == 29:
+            return "a:year * 10000 + ((a:year % 4 == 0 && a:year % 100 != 0) || (a:year % 400 == 0) ? 229 : 228)"
+        mmdd = mon * 100 + day
         return f"a:year * 10000 + {mmdd}"
     m_nth = NTH_WEEKDAY_RE.match(cleaned)
     if m_nth:
@@ -208,7 +212,11 @@ def _bash_holiday_expr(rule: str) -> str:
         return "$tg_num"
     m_fixed = FIXED_MMDD_RE.match(cleaned)
     if m_fixed:
-        mmdd = int(m_fixed.group(1)) * 100 + int(m_fixed.group(2))
+        mon = int(m_fixed.group(1))
+        day = int(m_fixed.group(2))
+        if mon == 2 and day == 29:
+            return "$(( cy * 10000 + (((cy % 4 == 0 && cy % 100 != 0) || cy % 400 == 0) ? 229 : 228) ))"
+        mmdd = mon * 100 + day
         return f"$(( cy * 10000 + {mmdd} ))"
     m_nth = NTH_WEEKDAY_RE.match(cleaned)
     if m_nth:

@@ -20,79 +20,11 @@ const defaultPreviewInterval = 0.2
 var entryPPID = os.Getppid()
 
 // FleetColumns holds computed column labels and terminal widths for a fleet table.
-type FleetColumns struct {
-	StateLabels []string
-	GitLabels   []string
-	SessW       int
-	CliW        int
-	StateW      int
-	GitW        int
-}
+type FleetColumns = fleet.Columns
 
 // ComputeFleetColumns computes aligned column labels and widths across entries.
 func ComputeFleetColumns(entries []fleet.Entry, minSessW, maxSessW, maxCliW, maxGitW int) FleetColumns {
-	stateLabels := make([]string, len(entries))
-	gitLabels := make([]string, len(entries))
-	sessW, cliW, stateW, gitW := minSessW, 5, 5, 6
-	for i, e := range entries {
-		stLbl := e.StateLabel
-		if stLbl == "" {
-			stLbl = e.State
-		}
-		stateLabels[i] = stLbl
-		gitLbl := "-"
-		if e.GitBranch != "-" {
-			gitLbl = e.GitBranch
-			if e.GitDirty {
-				gitLbl += "*"
-			}
-		}
-		gitLabels[i] = gitLbl
-		if w := constants.VisibleWidth(e.Sess); w > sessW {
-			sessW = w
-		}
-		if w := constants.VisibleWidth(e.AICLI); w > cliW {
-			cliW = w
-		}
-		if w := constants.VisibleWidth(stLbl); w > stateW {
-			stateW = w
-		}
-		if w := constants.VisibleWidth(gitLbl); w > gitW {
-			gitW = w
-		}
-	}
-	if sessW > maxSessW {
-		sessW = maxSessW
-	}
-	if sessW < minSessW {
-		sessW = minSessW
-	}
-	if cliW > maxCliW {
-		cliW = maxCliW
-	}
-	if cliW < 5 {
-		cliW = 5
-	}
-	if stateW > 16 {
-		stateW = 16
-	}
-	if stateW < 5 {
-		stateW = 5
-	}
-	if gitW > maxGitW {
-		gitW = maxGitW
-	}
-	if gitW < 6 {
-		gitW = 6
-	}
-	return FleetColumns{
-		StateLabels: stateLabels,
-		GitLabels:   gitLabels,
-		SessW:       sessW,
-		CliW:        cliW,
-		StateW:      stateW,
-		GitW:        gitW,
-	}
+	return fleet.ComputeColumns(entries, minSessW, maxSessW, maxCliW, maxGitW)
 }
 
 // FormatFleetSessionsLines formats "<session>\t<ansi_display>" rows across entries for fzf.

@@ -77,7 +77,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		if wsRes != "" {
 			d := filepath.Dir(wsRes)
 			b := filepath.Base(wsRes)
-			if rp, err := filepath.EvalSymlinks(d); err == nil && isDir(d) {
+			if rp, err := filepath.EvalSymlinks(d); err == nil && constants.IsDir(d) {
 				filePath = filepath.Join(rp, b)
 			} else {
 				filePath = wsRes
@@ -85,7 +85,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		} else {
 			d := filepath.Dir(filePath)
 			b := filepath.Base(filePath)
-			if isDir(d) {
+			if constants.IsDir(d) {
 				if rp, err := filepath.EvalSymlinks(d); err == nil {
 					filePath = filepath.Join(rp, b)
 				}
@@ -132,7 +132,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
 	if sock != "" && constants.IsLiveSocket(sock) && hasNvim {
-		wsDir := firstNonEmpty(
+		wsDir := constants.FirstNonEmpty(
 			workdir, initRoot,
 			tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 			tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
@@ -154,11 +154,11 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 }
 
 func openFileOrDirTarget(tc *tmux.Client, fpath, line, targetArg string, stderr io.Writer) bool {
-	if isFile(fpath) {
+	if constants.IsFile(fpath) {
 		OpenInEditor(tc, fpath, true, targetArg, line, stderr)
 		return true
 	}
-	if isDir(fpath) {
+	if constants.IsDir(fpath) {
 		if swSess := dock.CallerSwitcherSession(tc, targetArg); swSess != "" {
 			dockedS, swCl, swRF := tc.ResolveSwitcherContext(swSess)
 			if dockedS == "" {
@@ -231,7 +231,7 @@ func resolveCapturePaneTargets(tc *tmux.Client, targetArg string) [][]string {
 			"#{pane_active}\t#{pane_id}\t#{@ide_sw_role}\t#{@ide_sw_placeholder}",
 		)
 		for _, ln := range strings.Split(out, "\n") {
-			p := splitPad(ln, "\t", 4)
+			p := constants.SplitPad(ln, "\t", 4)
 			sAct, sPID, sRole, sPH := p[0], strings.TrimSpace(p[1]), strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 			if sPID == "" || sRole == "list" {
 				continue
@@ -263,7 +263,7 @@ func resolveCapturePaneTargets(tc *tmux.Client, targetArg string) [][]string {
 			if !strings.Contains(ln, "\t") {
 				continue
 			}
-			p := splitPad(ln, "\t", 4)
+			p := constants.SplitPad(ln, "\t", 4)
 			isAct, pid, rPH, rWName := p[0], strings.TrimSpace(p[1]), strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 			if pid == "" || rPH == "1" || contains(swTargets, pid) {
 				continue
@@ -456,6 +456,29 @@ func RecoverSplitOSC8Href(tc *tmux.Client, word, targetArg string) string {
 	return ""
 }
 
+const markdownAnchorLua = `local s = ...
+local ok, p = pcall(vim.treesitter.get_parser, 0, "markdown")
+if not ok or not p then return 0 end
+local t = (p:parse() or {})[1]
+if not t then return 0 end
+local q = vim.treesitter.query.parse("markdown", "(atx_heading (inline) @h)")
+local seen = {}
+for _, n in q:iter_captures(t:root(), 0) do
+  local h = vim.treesitter.get_node_text(n, 0):gsub("^%s+", ""):gsub("%s+$", "")
+    :gsub("%[(.-)%]%b()", "%1"):gsub("%[(.-)%]%b[]", "%1"):gsub("<[^>]+>", "")
+    :gsub("–", ""):gsub("—", ""):gsub("‘", ""):gsub("’", ""):gsub("“", ""):gsub("”", "")
+  h = vim.fn.tolower(h):gsub("%p", function(c) return (c == "-" or c == "_") and c or "" end):gsub(" ", "-")
+  local c = seen[h] or 0
+  seen[h] = c + 1
+  if (c == 0 and h == s) or (string.format("%s-%d", h, c) == s) then
+    local l = (n:range()) + 1
+    vim.cmd("normal! m'")
+    vim.cmd(string.format("keepjumps call cursor(%d, 1) | normal! ^zz", l))
+    return l
+  end
+end
+return 0`
+
 func jumpNvimMarkdownAnchor(tc *tmux.Client, anchor, targetArg string, focus bool, stderr io.Writer) bool {
 	slug := strings.ToLower(strings.TrimSpace(unquotePath(strings.TrimLeft(anchor, "#"))))
 	if slug == "" {
@@ -488,27 +511,11 @@ func jumpNvimMarkdownAnchor(tc *tmux.Client, anchor, targetArg string, focus boo
 	} else {
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
-	if sock == "" || !constants.IsLiveSocket(sock) || !hasNvim {
+	if sock == "" || !constants.IsLiveSocket(sock) {
 		return false
 	}
-	escSlug := strings.ReplaceAll(strings.ReplaceAll(slug, `\`, `\\`), `'`, `\'`)
-	luaExpr := "(function() local s = '" + escSlug + "'; " +
-		"local ok, p = pcall(vim.treesitter.get_parser, 0, 'markdown'); " +
-		"if not ok or not p then return 0 end; " +
-		"local t = (p:parse() or {})[1]; if not t then return 0 end; " +
-		"local q = vim.treesitter.query.parse('markdown', '(atx_heading (inline) @h)'); " +
-		"local seen = {}; " +
-		"for _, n in q:iter_captures(t:root(), 0) do " +
-		"local h = vim.treesitter.get_node_text(n, 0):gsub('^%s+', ''):gsub('%s+$', '')" +
-		":gsub('%[(.-)%]%b()', '%1'):gsub('%[(.-)%]%b[]', '%1'):gsub('<[^>]+>', '')" +
-		":gsub('–', ''):gsub('—', ''):gsub('‘', ''):gsub('’', ''):gsub('“', ''):gsub('”', ''); " +
-		"h = vim.fn.tolower(h):gsub('%p', function(c) return (c == '-' or c == '_') and c or '' end):gsub(' ', '-'); " +
-		"local c = seen[h] or 0; seen[h] = c + 1; " +
-		"if (c == 0 and h == s) or (string.format('%s-%d', h, c) == s) then " +
-		"local l = (n:range()) + 1; vim.cmd(\"normal! m'\"); " +
-		"vim.cmd(string.format('keepjumps call cursor(%d, 1) | normal! ^zz', l)); return l end end; return 0 end)()"
-	out := nvimrpc.EvalWithFallback(sock, `luaeval("`+strings.ReplaceAll(luaExpr, `"`, `\"`)+`")`)
-	jumped := out != "" && out != "0"
+	out, ok := nvimrpc.ExecLuaWithFallback(sock, markdownAnchorLua, slug)
+	jumped := ok && out != "" && out != "0"
 	if jumped && focus && swToClose != "" {
 		dock.CloseSwitcherSession(tc, swToClose, dock.CloseSwitcherOpts{
 			Action: "switch", Target: sess, ResFileHint: swResFile,
@@ -592,7 +599,7 @@ func OpenIdeLink(tc *tmux.Client, href, word, cwd, targetArg string, stderr io.W
 	if constants.IsSwitcherSessionName(targetArg) {
 		if strings.TrimSpace(tc.Out("show-options", "-qv", "-t", "="+targetArg+":", "@ide_sw_docked_pane")) == "" {
 			if selS := tc.ResolveTargetSession(targetArg); selS != "" {
-				cwd = firstNonEmpty(
+				cwd = constants.FirstNonEmpty(
 					tc.GetIdeVar(selS, "@ide_workdir", "IDE_WORKDIR"),
 					tc.GetIdeVar(selS, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 					cwd,

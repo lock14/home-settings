@@ -39,8 +39,9 @@ See [Theme commands](reference.md#theme-commands) for the full flag table, or
 Workstation terminal profiles configure `MesloLGS Nerd Font Mono` (12pt), a steady block cursor, and calibrated
 dim-text contrast so comments and command autosuggestions stay clearly readable:
 
-- **Ghostty**: Enabled with `./setup.sh --gui` (or `--gui=ghostty`), linking config into `~/.config/ghostty/` and
-  macOS `Application Support` with `Option` mapped to `Alt` on macOS:
+- **Ghostty**: Enabled with `./setup.sh --gui` (or `--gui=ghostty`), installing via Homebrew Cask on macOS, COPR on
+  Fedora, or APT and Snap on Ubuntu (with official Ghostty binary documentation fallback). Setup links config into
+  `~/.config/ghostty/` and macOS `Application Support` with `Option` mapped to `Alt` on macOS:
   - Manage splits and tabs directly with `Ctrl+Shift+D` (new split), `Ctrl+Shift+W` (close surface), `Ctrl+Shift+Enter`
     (toggle split zoom), `Ctrl+Shift+H/J/K/L` (move focus across splits), and `Ctrl+Shift+T` (new tab).
   - Use `Alt+Left/Right/Up/Down` for shell word navigation and `Alt+Shift+Left/Right/Up/Down` to resize Tmux panes.
@@ -102,9 +103,10 @@ Define optional shell functions in `~/.config/ide/links.sh` (or point `$IDE_LINK
 ### AI CLI lifecycle hooks and notifications
 
 Setup merges `ide state` hooks into `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json` (`claude`), and
-`~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides without overwriting your custom hooks or
-keybindings (skip this stage with `--skip hooks`). Enable local desktop banners by adding `export IDE_NOTIFY=1` to
-`~/.environment-variables.d/notify.sh`:
+`~/.codex/config.toml` (`codex`) alongside `alt+g` keybinding overrides using `flock`-locked atomic writes, a single
+pre-mutation `.bak` backup, and TOML lexical plus `tomllib` validation without overwriting your custom hooks or
+keybindings (skip this stage with `--skip hooks`). Outside `tmux`, hooks drain `stdin` cleanly to avoid broken pipes.
+Enable local desktop banners by adding `export IDE_NOTIFY=1` to `~/.environment-variables.d/notify.sh`:
 
 ```json
 {
@@ -112,31 +114,31 @@ keybindings (skip this stage with `--skip hooks`). Enable local desktop banners 
     "SessionStart": [{
       "hooks": [{
         "type": "command",
-        "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state idle </dev/null || true"
+        "command": "if [ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1; then ide state idle </dev/null >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi"
       }]
     }],
     "UserPromptSubmit": [{
       "hooks": [{
         "type": "command",
-        "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true"
+        "command": "if [ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1; then ide state running </dev/null >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi"
       }]
     }],
     "PreToolUse": [{
       "hooks": [{
         "type": "command",
-        "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state running </dev/null || true"
+        "command": "if [ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1; then ide state running </dev/null >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi"
       }]
     }],
     "Notification": [{
       "hooks": [{
         "type": "command",
-        "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state approval || true"
+        "command": "if [ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1; then ide state approval >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi"
       }]
     }],
     "Stop": [{
       "hooks": [{
         "type": "command",
-        "command": "[ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1 && ide state done || true"
+        "command": "if [ -n \"${TMUX:-}\" ] && command -v ide >/dev/null 2>&1; then ide state done >/dev/null 2>&1 || true; else cat >/dev/null 2>&1 || true; fi"
       }]
     }]
   }

@@ -2,11 +2,53 @@
 # Shared XDG Base Directory paths and Solarized Dark environment defaults.
 # Sourced by dotfiles/.environment-variables and dotfiles/.bashrc-addendum.
 
-_hs_prepend_path() {
+_hs_splice_path() {
+    _hs_dir="${1%/}"
+    [ -n "$_hs_dir" ] || _hs_dir="$1"
     case ":$PATH:" in
-        *":$1:"*) ;;
-        *) export PATH="$1:$PATH" ;;
+        *":$_hs_dir:"*|*":${_hs_dir}/:"*)
+            unset _hs_dir
+            return 0
+            ;;
     esac
+    if [ -z "${PATH:-}" ]; then
+        export PATH="$_hs_dir"
+        unset _hs_dir
+        return 0
+    fi
+    _hs_prefix=""
+    _hs_rest="$PATH"
+    _hs_inserted=0
+    while :; do
+        case "$_hs_rest" in
+            *:*)
+                _hs_seg="${_hs_rest%%:*}"
+                _hs_tail="${_hs_rest#*:}"
+                _hs_has_more=1
+                ;;
+            *)
+                _hs_seg="$_hs_rest"
+                _hs_tail=""
+                _hs_has_more=0
+                ;;
+        esac
+        _hs_seg_norm="${_hs_seg%/}"
+        [ -n "$_hs_seg_norm" ] || _hs_seg_norm="$_hs_seg"
+        case "$_hs_seg_norm" in
+            /usr/local/sbin|/usr/local/bin|/usr/sbin|/usr/bin|/sbin|/bin|/usr/ucb|/opt/homebrew/sbin|/opt/homebrew/bin)
+                export PATH="${_hs_prefix:+${_hs_prefix}:}${_hs_dir}:${_hs_rest}"
+                _hs_inserted=1
+                break
+                ;;
+        esac
+        _hs_prefix="${_hs_prefix:+${_hs_prefix}:}${_hs_seg}"
+        [ "$_hs_has_more" -eq 1 ] || break
+        _hs_rest="$_hs_tail"
+    done
+    if [ "$_hs_inserted" -eq 0 ]; then
+        export PATH="${PATH}:${_hs_dir}"
+    fi
+    unset _hs_dir _hs_prefix _hs_rest _hs_seg _hs_seg_norm _hs_tail _hs_has_more _hs_inserted
 }
 
 if [ "${_HS_ENV_PRESERVE_EXISTING:-0}" = "1" ]; then
@@ -21,34 +63,25 @@ else
     export FORCE_HYPERLINK=1
 fi
 
-# Standard user binaries and Mise runtime shims
-if [ "${_HS_ENV_PRESERVE_EXISTING:-0}" = "1" ]; then
-    _hs_prepend_path "$HOME/.local/bin"
-else
-    export PATH="$HOME/.local/bin:$PATH"
-    export MISE_YES=1
-    if [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims" ]; then
-        export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
-    fi
-fi
-
-# Go workspace and build cache (XDG Base Directory compliant)
+# Standard user binaries, Mise runtime shims, Go, and Elan (preserving caller PATH prefixes before OS dirs)
 export GOPATH="${XDG_DATA_HOME:-$HOME/.local/share}/go"
 export GOCACHE="${XDG_CACHE_HOME:-$HOME/.cache}/go-build"
-if [ "${_HS_ENV_PRESERVE_EXISTING:-0}" = "1" ]; then
-    _hs_prepend_path "$GOPATH/bin"
-else
-    export PATH="$GOPATH/bin:$PATH"
-fi
-
-# Lean 4 / Elan toolchain home (XDG Base Directory compliant)
 export ELAN_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/elan"
+
 if [ "${_HS_ENV_PRESERVE_EXISTING:-0}" = "1" ]; then
-    _hs_prepend_path "$ELAN_HOME/bin"
+    _hs_splice_path "$ELAN_HOME/bin"
+    _hs_splice_path "$GOPATH/bin"
+    _hs_splice_path "$HOME/.local/bin"
 else
-    export PATH="$ELAN_HOME/bin:$PATH"
+    export MISE_YES=1
+    _hs_splice_path "$ELAN_HOME/bin"
+    _hs_splice_path "$GOPATH/bin"
+    if [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims" ]; then
+        _hs_splice_path "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims"
+    fi
+    _hs_splice_path "$HOME/.local/bin"
 fi
-unset -f _hs_prepend_path
+unset -f _hs_splice_path
 
 # Default editor (prefer nvim if available, fallback to vim then vi)
 if command -v nvim >/dev/null 2>&1; then

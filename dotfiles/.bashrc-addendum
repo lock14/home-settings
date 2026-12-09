@@ -86,7 +86,11 @@ elif [ -n "${_HS_SHELL_DIR:-}" ] && [ -r "$_HS_SHELL_DIR/env-defaults.sh" ]; the
     source "$_HS_SHELL_DIR/env-defaults.sh"
     unset _HS_ENV_PRESERVE_EXISTING
 else
-    [ -z "$_HS_CALLER_COLORTERM_SET" ] && export COLORTERM="truecolor" || export COLORTERM="$_HS_CALLER_COLORTERM_VAL"
+    if [ -z "$_HS_CALLER_COLORTERM_SET" ]; then
+        export COLORTERM="truecolor"
+    else
+        export COLORTERM="$_HS_CALLER_COLORTERM_VAL"
+    fi
     export FORCE_HYPERLINK="${FORCE_HYPERLINK:-1}"
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
     export GOPATH="${XDG_DATA_HOME:-$HOME/.local/share}/go"

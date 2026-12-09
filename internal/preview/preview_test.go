@@ -2,11 +2,14 @@ package preview
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/fleet"
+	"github.com/lock14/home-settings/internal/tmux"
 )
 
 func TestExpandedAndWrappedPreviewRows(t *testing.T) {
@@ -108,5 +111,94 @@ func TestFormatFleetSessionsLines(t *testing.T) {
 		!strings.Contains(rows[0], "[unsaved]") ||
 		!strings.Contains(rows[0], "main*") {
 		t.Fatalf("unexpected row format: %q", rows[0])
+	}
+}
+
+type fakeRunner struct {
+	calls [][]string
+	fn    func(args ...string) (string, int)
+}
+
+func (f *fakeRunner) Run(args ...string) (string, int) {
+	f.calls = append(f.calls, append([]string(nil), args...))
+	if f.fn != nil {
+		return f.fn(args...)
+	}
+	return "", 0
+}
+
+func TestWriteSlotTTYViewportAndPreviewFrame(t *testing.T) {
+	tmp := t.TempDir()
+	ttyFile := filepath.Join(tmp, "slot.tty")
+	_ = os.WriteFile(ttyFile, nil, 0o600)
+
+	fr := &fakeRunner{}
+	sFields := make([]string, len(fleet.SessionFmtFields))
+	sFields[0] = "proj-a"
+	sFields[4] = "1"
+	sFields[7] = "%1"
+	sFields[9] = "agy"
+	sFields[12] = "approval"
+	sFields[13] = "1"
+	pFields := make([]string, len(fleet.PaneFmtFields))
+	pFields[0] = "proj-a"
+	pFields[1] = "@1"
+	pFields[2] = "ide"
+	pFields[3] = "%1"
+	pFields[4] = "1"
+	pFields[5] = "1"
+	pFields[6] = "1"
+	pFields[8] = "ai"
+	pFields[10] = "agy"
+
+	fr.fn = func(args ...string) (string, int) {
+		joined := strings.Join(args, " ")
+		switch args[0] {
+		case "capture-pane":
+			return "line 1\nline 2\nline 3\n", 0
+		case "list-sessions":
+			if strings.Contains(joined, "SESS"+constants.TmuxSep) {
+				return "SESS" + constants.TmuxSep + strings.Join(sFields, constants.TmuxSep) + "\n" +
+					"PANE" + constants.TmuxSep + strings.Join(pFields, constants.TmuxSep) + "\n", 0
+			}
+			return "proj-a\n", 0
+		case "has-session":
+			return "", 0
+		}
+		return "", 0
+	}
+	tc := &tmux.Client{Runner: fr}
+	esc := map[string]string{
+		"BLUE": "", "CYAN": "", "GREEN": "", "ORANGE": "", "YELLOW": "",
+		"BASE0": "", "BASE01": "", "BASE1": "", "RESET": "",
+	}
+
+	got := WriteSlotTTYViewport(tc, ttyFile, 60, 10, "%1", esc, "")
+	if !strings.Contains(got, "line 1") {
+		t.Fatalf("WriteSlotTTYViewport = %q, want line 1", got)
+	}
+	// Deduplicated payload returns cached value without re-writing
+	if got2 := WriteSlotTTYViewport(tc, ttyFile, 60, 10, "%1", esc, got); got2 != got {
+		t.Fatalf("expected deduplicated return, got %q", got2)
+	}
+	raw, err := os.ReadFile(ttyFile)
+	if err != nil || !strings.Contains(string(raw), "line 3") {
+		t.Fatalf("slot tty file = (%q, %v)", string(raw), err)
+	}
+
+	// Build preview frame + header + interval
+	hdr := FormatSessionPreviewHeader(
+		fleet.Entry{Sess: "proj-a", AICLI: "agy", State: "ATTN", NeedsAttn: true, ActiveRole: "ai"},
+		esc, "main", true, "+1", "Unsaved buffers", []string{"proj-b"},
+	)
+	if !strings.Contains(strings.Join(hdr, "\n"), "proj-a") {
+		t.Fatalf("FormatSessionPreviewHeader = %v", hdr)
+	}
+	if ResolvePreviewInterval(0.5) <= 0 {
+		t.Fatal("expected positive ResolvePreviewInterval")
+	}
+	frame, dead := buildSessionPreviewFrame(tc, "proj-a", newPreviewCache(), time.Second, false)
+	if dead || !strings.Contains(frame, "proj-a") || !strings.Contains(frame, "line 2") {
+		t.Fatalf("buildSessionPreviewFrame(dead=%v) unexpected: %q", dead, frame)
 	}
 }

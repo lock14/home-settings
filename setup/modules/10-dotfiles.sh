@@ -125,16 +125,22 @@ fi
 
 # 7. Apply explicit or previously persisted color theme without touching live server sockets
 EXPLICIT_THEME="${HOME_SETTINGS_THEME:-${THEME_NAME:-}}"
-if [ -n "$EXPLICIT_THEME" ] && [ -x "$REPO_DIR/bin/theme" ]; then
-    if [ "$DRY_RUN" = true ]; then
-        "$REPO_DIR/bin/theme" --dry-run --no-live --set="$EXPLICIT_THEME"
-    else
-        "$REPO_DIR/bin/theme" --no-live --set="$EXPLICIT_THEME" >/dev/null
-    fi
-elif [ "$DRY_RUN" = false ] && [ -x "$REPO_DIR/bin/theme" ]; then
-    SAVED_THEME="$(resolve_persisted_theme "$XDG_CONFIG")"
-    if [ -n "$SAVED_THEME" ]; then
-        "$REPO_DIR/bin/theme" --no-live --set="$SAVED_THEME" >/dev/null || true
+if [ -x "$REPO_DIR/bin/theme" ]; then
+    if command -v python3 >/dev/null 2>&1 || [ -x /usr/bin/python3 ]; then
+        if [ -n "$EXPLICIT_THEME" ]; then
+            if [ "$DRY_RUN" = true ]; then
+                PYTHONDONTWRITEBYTECODE=1 "$REPO_DIR/bin/theme" --dry-run --no-live --set="$EXPLICIT_THEME"
+            else
+                "$REPO_DIR/bin/theme" --no-live --set="$EXPLICIT_THEME" >/dev/null
+            fi
+        elif [ "$DRY_RUN" = false ]; then
+            SAVED_THEME="$(resolve_persisted_theme "$XDG_CONFIG")"
+            if [ -n "$SAVED_THEME" ]; then
+                "$REPO_DIR/bin/theme" --no-live --set="$SAVED_THEME" >/dev/null || true
+            fi
+        fi
+    elif [ "$DRY_RUN" = false ] && [ -n "$EXPLICIT_THEME" ]; then
+        echo "  Notice: python3 not found yet; skipping initial theme application in stage 10."
     fi
 fi
 

@@ -10,7 +10,15 @@ _link_path() {
         echo "  [DryRun] ln $flags $src $dst"
     else
         mkdir -p "$(dirname "$dst")"
-        if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+        local need_backup=0
+        if [ -L "$dst" ]; then
+            if ! _is_managed_symlink "$dst" "$src"; then
+                need_backup=1
+            fi
+        elif [ -e "$dst" ]; then
+            need_backup=1
+        fi
+        if [ "$need_backup" -eq 1 ]; then
             local bak
             if declare -F backup_existing_path >/dev/null 2>&1; then
                 bak="$(backup_existing_path "$dst")"
@@ -19,11 +27,22 @@ _link_path() {
                 local idx=1
                 base_bak="${dst}.bak.$(date +%s)"
                 bak="$base_bak"
-                while [ -e "$bak" ] || [ -L "$bak" ]; do
-                    bak="${base_bak}.${idx}"
-                    idx=$((idx + 1))
-                done
-                mv "$dst" "$bak"
+                if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+                    while [ -e "$bak" ] || [ -L "$bak" ]; do
+                        bak="${base_bak}.${idx}"
+                        idx=$((idx + 1))
+                    done
+                    mv "$dst" "$bak"
+                else
+                    while ! ( set -C; : > "$bak" ) 2>/dev/null; do
+                        bak="${base_bak}.${idx}"
+                        idx=$((idx + 1))
+                    done
+                    if ! mv -f "$dst" "$bak"; then
+                        rm -f "$bak"
+                        return 1
+                    fi
+                fi
             fi
             echo "  Backing up pre-existing path to $bak"
         fi
@@ -32,7 +51,7 @@ _link_path() {
 }
 
 link_file() {
-    _link_path -sf "$1" "$2"
+    _link_path -sfn "$1" "$2"
 }
 
 link_dir() {
@@ -128,7 +147,9 @@ _is_managed_symlink() {
     fi
 
     local target_dir abs_link canon_link
-    target_dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd || dirname "$target")"
+    if ! target_dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd)"; then
+        target_dir="$(dirname "$target")"
+    fi
     if [[ "$raw_link" == /* ]]; then
         abs_link="$raw_link"
     else
@@ -180,13 +201,13 @@ prune_dangling_managed_symlinks() {
 
 rebuild_bat_cache() {
     local mise_bin="${1:-}"
-    if [ -n "$mise_bin" ] && "$mise_bin" which bat >/dev/null 2>&1; then
-        "$mise_bin" exec -- bat cache --build >/dev/null
-    elif command -v bat >/dev/null 2>&1; then
-        bat cache --build >/dev/null
+    if [ -n "$mise_bin" ] && MISE_NOT_FOUND_AUTO_INSTALL=false "$mise_bin" which bat >/dev/null 2>&1; then
+        MISE_NOT_FOUND_AUTO_INSTALL=false "$mise_bin" exec -- bat cache --build >/dev/null
+    elif command -v bat >/dev/null 2>&1 && MISE_NOT_FOUND_AUTO_INSTALL=false bat --version >/dev/null 2>&1; then
+        MISE_NOT_FOUND_AUTO_INSTALL=false bat cache --build >/dev/null
     elif command -v batcat >/dev/null 2>&1; then
         batcat cache --build >/dev/null
-    elif command -v mise >/dev/null 2>&1 && mise which bat >/dev/null 2>&1; then
-        mise exec -- bat cache --build >/dev/null
+    elif command -v mise >/dev/null 2>&1 && MISE_NOT_FOUND_AUTO_INSTALL=false mise which bat >/dev/null 2>&1; then
+        MISE_NOT_FOUND_AUTO_INSTALL=false mise exec -- bat cache --build >/dev/null
     fi
 }

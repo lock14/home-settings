@@ -3,9 +3,11 @@
 
 TESTS_PASSED=0
 TESTS_FAILED=0
+TESTS_SKIPPED=0
 
 COLOR_PASS="\033[32m"
 COLOR_FAIL="\033[31m"
+COLOR_SKIP="\033[33m"
 COLOR_RESET="\033[0m"
 
 if [ -n "${ZSH_VERSION:-}" ]; then
@@ -100,8 +102,11 @@ _hs_cleanup_test_runtime_dir() {
 }
 trap _hs_cleanup_test_runtime_dir EXIT
 
-# Preserve mise data/cache/state paths when individual tests override HOME or XDG_*,
+# Preserve mise config/data/cache/state paths when individual tests override HOME or XDG_*,
 # and disable background Go/gopls telemetry writes into ephemeral XDG_CONFIG_HOME directories.
+if [ -z "${MISE_GLOBAL_CONFIG_FILE:-}" ] && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml" ]; then
+    export MISE_GLOBAL_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
+fi
 export MISE_DATA_DIR="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 export MISE_CACHE_DIR="${MISE_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mise}"
 export MISE_STATE_DIR="${MISE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/mise}"
@@ -146,6 +151,30 @@ fail() {
         printf '    %s\n' "$2"
     fi
     TESTS_FAILED=$((TESTS_FAILED + 1))
+}
+
+skip() {
+    local desc="$1"
+    local reason="${2:-}"
+    local key="${3:-}"
+    if [ "${STRICT_TESTS:-0}" = "1" ] || [ "${CI:-}" = "true" ]; then
+        local allowed=0
+        if [ -n "$key" ] && [ -n "${ALLOWED_TEST_SKIPS:-}" ]; then
+            case ",${ALLOWED_TEST_SKIPS}," in
+                *,"$key",*|*",all,"*) allowed=1 ;;
+            esac
+        fi
+        if [ "$allowed" -eq 0 ]; then
+            fail "$desc" "Unexpected skip in CI/STRICT_TESTS mode${reason:+: $reason}${key:+ (set ALLOWED_TEST_SKIPS=$key to permit)}"
+            return 0
+        fi
+    fi
+    if [ -n "$reason" ]; then
+        printf '  %b↷ SKIP:%b %s (%s)\n' "$COLOR_SKIP" "$COLOR_RESET" "$desc" "$reason"
+    else
+        printf '  %b↷ SKIP:%b %s\n' "$COLOR_SKIP" "$COLOR_RESET" "$desc"
+    fi
+    TESTS_SKIPPED=$((TESTS_SKIPPED + 1))
 }
 
 assert_eq() {
@@ -282,6 +311,34 @@ _hs_find_bin() {
 
 _HS_NVIM_BIN="$(_hs_find_bin nvim)"
 _HS_TIMEOUT_BIN="$(_hs_find_bin timeout)"
+[ -z "$_HS_TIMEOUT_BIN" ] && _HS_TIMEOUT_BIN="$(_hs_find_bin gtimeout)"
+
+# Execute a command with a bounded wall-clock timeout (portable across Linux and macOS).
+run_with_timeout() {
+    local secs="$1"
+    shift
+    if [ -n "${_HS_TIMEOUT_BIN:-}" ] && [ -x "${_HS_TIMEOUT_BIN:-}" ]; then
+        "$_HS_TIMEOUT_BIN" "$secs" "$@"
+    elif command -v timeout >/dev/null 2>&1; then
+        timeout "$secs" "$@"
+    elif command -v gtimeout >/dev/null 2>&1; then
+        gtimeout "$secs" "$@"
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -B -c '
+import subprocess, sys
+secs = float(sys.argv[1])
+try:
+    r = subprocess.run(sys.argv[2:], timeout=secs)
+    sys.exit(r.returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+except FileNotFoundError:
+    sys.exit(127)
+' "$secs" "$@"
+    else
+        "$@"
+    fi
+}
 
 wait_for_nvim_socket() {
     local sock="$1"
@@ -291,15 +348,11 @@ wait_for_nvim_socket() {
     local nvim_bin="${NVIM_BIN:-${_HS_NVIM_BIN:-}}"
     [ -z "$nvim_bin" ] && nvim_bin="$(_hs_find_bin nvim)"
     [ -z "$nvim_bin" ] && nvim_bin="nvim"
-    local timeout_bin="${_HS_TIMEOUT_BIN:-}"
-    [ -z "$timeout_bin" ] && timeout_bin="$(_hs_find_bin timeout)"
     while [ "$tries" -lt "$max_tries" ]; do
         if [ -S "$sock" ]; then
             if [ "$check_rpc" != "1" ]; then
                 return 0
-            elif [ -n "$timeout_bin" ] && [ "$("$timeout_bin" 5 "$nvim_bin" --headless --server "$sock" --remote-expr "v:vim_did_enter" </dev/null 2>/dev/null || true)" = "1" ]; then
-                return 0
-            elif [ -z "$timeout_bin" ] && [ "$("$nvim_bin" --headless --server "$sock" --remote-expr "v:vim_did_enter" </dev/null 2>/dev/null || true)" = "1" ]; then
+            elif [ "$(run_with_timeout 5 "$nvim_bin" --headless --server "$sock" --remote-expr "v:vim_did_enter" </dev/null 2>/dev/null || true)" = "1" ]; then
                 return 0
             fi
         fi
@@ -319,8 +372,6 @@ run_nvim_headless() {
     local nvim_bin="${NVIM_BIN:-${_HS_NVIM_BIN:-}}"
     [ -z "$nvim_bin" ] && nvim_bin="$(_hs_find_bin nvim)"
     [ -z "$nvim_bin" ] && nvim_bin="nvim"
-    local timeout_bin="${_HS_TIMEOUT_BIN:-}"
-    [ -z "$timeout_bin" ] && timeout_bin="$(_hs_find_bin timeout)"
     local args=()
     local prev_is_c=0
     local arg script_path escaped_path
@@ -339,17 +390,13 @@ run_nvim_headless() {
         fi
         args+=("$arg")
     done
-    if [ -n "$timeout_bin" ]; then
-        NVIM_LOG_FILE="${NVIM_LOG_FILE:-/dev/null}" "$timeout_bin" "$timeout_sec" "$nvim_bin" --headless "${args[@]}" -c "qall!" </dev/null
-    else
-        NVIM_LOG_FILE="${NVIM_LOG_FILE:-/dev/null}" "$nvim_bin" --headless "${args[@]}" -c "qall!" </dev/null
-    fi
+    NVIM_LOG_FILE="${NVIM_LOG_FILE:-/dev/null}" run_with_timeout "$timeout_sec" "$nvim_bin" --headless "${args[@]}" -c "qall!" </dev/null
 }
 
 parse_subshell_results() {
     local pass_prefix="${1:-}"
     local fail_prefix="${2:-}"
-    local line rest parsed=0
+    local line rest s_desc s_reason s_key parsed=0
     while IFS= read -r line; do
         if [[ "$line" == PASS:* ]]; then
             pass "${pass_prefix}${line#PASS:}"
@@ -358,10 +405,24 @@ parse_subshell_results() {
             rest="${line#FAIL:}"
             fail "${fail_prefix}${rest%%:*}" "${rest#*:}"
             parsed=$((parsed + 1))
+        elif [[ "$line" == SKIP:* ]]; then
+            rest="${line#SKIP:}"
+            if [[ "$rest" == *"|"* ]]; then
+                IFS='|' read -r s_desc s_reason s_key <<< "$rest"
+            else
+                s_desc="${rest%%:*}"
+                s_reason=""
+                s_key=""
+                if [[ "$rest" == *":"* ]]; then
+                    s_reason="${rest#*:}"
+                fi
+            fi
+            skip "${pass_prefix}${s_desc}" "$s_reason" "$s_key"
+            parsed=$((parsed + 1))
         fi
     done
     if [ "$parsed" -eq 0 ]; then
-        fail "${fail_prefix}subshell results" "Expected at least one PASS:/FAIL: line from subshell, got 0"
+        fail "${fail_prefix}subshell results" "Expected at least one PASS:/FAIL:/SKIP: line from subshell, got 0"
     fi
 }
 
@@ -376,7 +437,7 @@ lint_python_embeds() {
 test_summary() {
     _hs_cleanup_test_runtime_dir
     printf '\n========================================\n'
-    printf 'Summary: %s passed, %s failed\n' "$TESTS_PASSED" "$TESTS_FAILED"
+    printf 'Summary: %s passed, %s failed, %s skipped\n' "$TESTS_PASSED" "$TESTS_FAILED" "$TESTS_SKIPPED"
     printf '========================================\n'
 
     if [ "$TESTS_FAILED" -gt 0 ]; then

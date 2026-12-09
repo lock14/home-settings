@@ -46,7 +46,7 @@ func (c *Client) CheckIsIdeSession(sess string) bool {
 	if !strings.Contains(info, constants.TmuxSep) {
 		return false
 	}
-	parts := splitPad(info, constants.TmuxSep, 4)
+	parts := constants.SplitPad(info, constants.TmuxSep, 4)
 	return IsIdeSessionMeta(parts[0], parts[1], parts[2], parts[3])
 }
 
@@ -65,7 +65,7 @@ func (c *Client) ResolveSwitcherContext(swSess string) (string, string, string) 
 	if !strings.Contains(raw, constants.TmuxSep) {
 		return "", "", ""
 	}
-	parts := splitPad(raw, constants.TmuxSep, 4)
+	parts := constants.SplitPad(raw, constants.TmuxSep, 4)
 	active := strings.TrimSpace(parts[0])
 	if active == "" {
 		active = strings.TrimSpace(parts[1])
@@ -83,7 +83,7 @@ func (c *Client) ResolveTargetSession(arg string) string {
 			docked, _, _ := c.ResolveSwitcherContext(arg)
 			return docked
 		}
-		isDir := isDirPath(arg)
+		isDir := constants.IsDir(arg)
 		if !isDir && constants.SanitizeNameToken(arg) == arg {
 			return arg
 		}
@@ -155,7 +155,7 @@ func (c *Client) SetIdeVars(sess string, pairs []IdeVarPair) {
 
 // NormalizePaneCWD resolves rawCWD or remaps a detached FUSE/mount path onto live anchors.
 func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRootHint string) string {
-	if rawCWD != "" && isDirPath(rawCWD) {
+	if rawCWD != "" && constants.IsDir(rawCWD) {
 		return rawCWD
 	}
 	if sess == "" && (os.Getenv("TMUX") != "" || targetArg != "") {
@@ -179,7 +179,7 @@ func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRoot
 	}
 	var anchors []string
 	for _, a := range []string{workdir, initRoot, os.Getenv("PWD")} {
-		if a != "" && isDirPath(a) {
+		if a != "" && constants.IsDir(a) {
 			anchors = append(anchors, strings.TrimRight(a, "/"))
 		}
 	}
@@ -193,7 +193,7 @@ func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRoot
 			for cur != "" && cur != "/" {
 				if strings.HasSuffix(anc, cur) {
 					cand := anc + cleanRaw[len(cur):]
-					if isDirPath(cand) {
+					if constants.IsDir(cand) {
 						return cand
 					}
 				}
@@ -249,7 +249,7 @@ func (c *Client) ResolveMainWin(sess, editorPane, aiPane, termPane string) strin
 	mainWin := c.GetIdeVar(sess, "@ide_main_win", "IDE_MAIN_WIN")
 	if c.WindowExists(mainWin) {
 		info0 := c.Out("display-message", "-p", "-t", mainWin, "#{window_name}"+constants.TmuxSep+"#{session_name}")
-		parts0 := splitPad(info0, constants.TmuxSep, 2)
+		parts0 := constants.SplitPad(info0, constants.TmuxSep, 2)
 		if !strings.HasPrefix(parts0[0], "_ide_park_") && (parts0[1] == "" || parts0[1] == sess) {
 			return mainWin
 		}
@@ -260,7 +260,7 @@ func (c *Client) ResolveMainWin(sess, editorPane, aiPane, termPane string) strin
 		}
 		info := c.Out("display-message", "-p", "-t", p,
 			strings.Join([]string{"#{window_id}", "#{window_name}", "#{session_name}"}, constants.TmuxSep))
-		parts := splitPad(info, constants.TmuxSep, 3)
+		parts := constants.SplitPad(info, constants.TmuxSep, 3)
 		if parts[0] != "" && !strings.HasPrefix(parts[1], "_ide_park_") && (parts[2] == "" || parts[2] == sess) {
 			c.SetIdeVar(sess, "@ide_main_win", "IDE_MAIN_WIN", parts[0])
 			return parts[0]
@@ -475,7 +475,7 @@ func (c *Client) inferEnvSession() string {
 	sOut := c.Out("list-sessions", "-F", fmtStr)
 	bestTS := int64(-1)
 	for _, ln := range strings.Split(sOut, "\n") {
-		cols := splitPad(ln, constants.TmuxSep, 6)
+		cols := constants.SplitPad(ln, constants.TmuxSep, 6)
 		if !IsIdeSessionMeta(cols[2], cols[3], cols[4], cols[5]) {
 			continue
 		}
@@ -552,22 +552,4 @@ func (c *Client) IsSSHSession(targetArg string) bool {
 		}
 	}
 	return false
-}
-
-func splitPad(s, sep string, n int) []string {
-	parts := strings.Split(s, sep)
-	for len(parts) < n {
-		parts = append(parts, "")
-	}
-	return parts[:n]
-}
-
-func isDirPath(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
-func isFilePath(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
 }
