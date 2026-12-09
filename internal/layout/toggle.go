@@ -73,7 +73,7 @@ func (s *toggleState) parseSnapshot(raw string) {
 	for _, ln := range strings.Split(raw, "\n") {
 		ln = strings.TrimRight(ln, "\r")
 		if strings.HasPrefix(ln, optsPfx) {
-			op := splitPad(ln[len(optsPfx):], constants.TmuxSep, 16)
+			op := constants.SplitPad(ln[len(optsPfx):], constants.TmuxSep, 16)
 			s.editorPane, s.aiPane, s.termPane, s.mainWin, s.layoutMode, s.sock, s.aiCLI =
 				op[0], op[1], op[2], op[3], op[4], op[5], op[6]
 			s.initRoot, s.workdirOpt, s.lastPaneID, s.lastNonAI, s.quitErrCur =
@@ -180,7 +180,7 @@ func (s *toggleState) healMissingPanes(needTerm bool) {
 		}
 	}
 
-	rawCurDir := firstNonEmpty(s.panes[s.editorPane].path, s.panes[s.aiPane].path)
+	rawCurDir := constants.FirstNonEmpty(s.panes[s.editorPane].path, s.panes[s.aiPane].path)
 	s.curDir = s.tc.NormalizePaneCWD(rawCurDir, s.sess, "", s.workdirOpt, s.initRoot)
 	if s.initRoot == "" {
 		s.initRoot = s.curDir
@@ -190,7 +190,10 @@ func (s *toggleState) healMissingPanes(needTerm bool) {
 		return
 	}
 	s.layoutMutated = true
-	wasZoomed := firstNonEmpty(s.tc.Out("display-message", "-p", "-t", s.mainWin, "#{window_zoomed_flag}"), "0")
+	wasZoomed := constants.FirstNonEmpty(
+		s.tc.Out("display-message", "-p", "-t", s.mainWin, "#{window_zoomed_flag}"),
+		"0",
+	)
 	if wasZoomed == "1" {
 		s.tc.Runner.Run("resize-pane", "-Z", "-t", s.mainWin)
 	}
@@ -353,7 +356,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 	if !strings.Contains(raw, constants.TmuxSep) {
 		return 0
 	}
-	p := splitPad(raw, constants.TmuxSep, 12)
+	p := constants.SplitPad(raw, constants.TmuxSep, 12)
 	for i := range p {
 		p[i] = strings.TrimSpace(p[i])
 	}
@@ -362,7 +365,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 	if isSw != "1" || swMode == "new" {
 		return 0
 	}
-	activeTarget := firstNonEmpty(dockedSess, selSess)
+	activeTarget := constants.FirstNonEmpty(dockedSess, selSess)
 
 	if mode == "toggle" || mode == "ai" || mode == "focus-ai" {
 		wantRight := mode == "focus-ai" || actPane == fzfPane
@@ -380,7 +383,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 				targetP = dockedPane
 			}
 			if targetP != "" && swWin != "" && tc.PaneExists(targetP) {
-				FocusPanePreservingZoom(tc, swWin, targetP, actPane, firstNonEmpty(swZoom, "0"), true, nil)
+				FocusPanePreservingZoom(tc, swWin, targetP, actPane, constants.FirstNonEmpty(swZoom, "0"), true, nil)
 				if dockedPane != "" && targetP == dockedPane && dockedSess != "" {
 					tc.Runner.Run("set-option", "-q", "-t", "="+swSess+":", "@ide_sw_visited_ai", "1")
 					fleet.AckAISession(tc, []string{dockedSess}, true, true, true)
@@ -457,7 +460,7 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 		s.pendingCmds = append(s.pendingCmds, "set-option", "-q", "-u", "-t", "="+sess+":", "@ide_quit_err")
 	}
 
-	needTerm := firstNonEmpty(s.layoutMode, "3pane") != "2pane" ||
+	needTerm := constants.FirstNonEmpty(s.layoutMode, "3pane") != "2pane" ||
 		mode == "term" || mode == "focus-term" || mode == "toggle-term"
 	s.editorPane = s.resolveCachedRole(s.editorPane, "editor", "@ide_editor_pane", "NVIM_IDE_PANE", true)
 	s.aiPane = s.resolveCachedRole(s.aiPane, "ai", "@ide_ai_pane", "IDE_AI_PANE", true)
@@ -486,7 +489,7 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 		s.sock = filepath.Join(rt, "nvim-ide-"+sess+".sock")
 	}
 	if s.aiCLI == "" {
-		s.aiCLI = firstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
+		s.aiCLI = constants.FirstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
 	}
 
 	s.healMissingPanes(needTerm)
@@ -509,8 +512,9 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 			strings.Join([]string{
 				"#{pane_id}", "#{@ide_role}", "#{@ide_last_pane}", "#{window_zoomed_flag}",
 			}, constants.TmuxSep))
-		wp := splitPad(winState, constants.TmuxSep, 4)
-		s.activePane, s.activeRole, s.lastPane, s.mainWinZoomed = wp[0], wp[1], wp[2], firstNonEmpty(wp[3], "0")
+		wp := constants.SplitPad(winState, constants.TmuxSep, 4)
+		s.activePane, s.activeRole, s.lastPane = wp[0], wp[1], wp[2]
+		s.mainWinZoomed = constants.FirstNonEmpty(wp[3], "0")
 	}
 	s.startedInAI = s.activePane == s.aiPane || s.activeRole == "ai"
 

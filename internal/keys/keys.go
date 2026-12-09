@@ -127,8 +127,8 @@ func Render(w io.Writer, cols, rows int) {
 			cOrange, titlePfx, cBase01, hdrPad, cReset,
 		)
 		for _, sec := range compactSections {
-			lBar := strings.Repeat("─", maxInt(1, 32-len(sec.lTitle)))
-			rBar := strings.Repeat("─", maxInt(1, 30-len(sec.rTitle)))
+			lBar := strings.Repeat("─", max(1, 32-len(sec.lTitle)))
+			rBar := strings.Repeat("─", max(1, 30-len(sec.rTitle)))
 			_, _ = fmt.Fprintf(
 				w,
 				" %s── %s%s %s%s  ── %s%s %s%s%s\n",
@@ -153,8 +153,8 @@ func Render(w io.Writer, cols, rows int) {
 		cOrange, titlePfx, cBase01, hdrPadWide, cReset,
 	)
 	for _, sec := range wideSections {
-		lBar := strings.Repeat("─", maxInt(1, 45-len(sec.lTitle)))
-		rBar := strings.Repeat("─", maxInt(1, 45-len(sec.rTitle)))
+		lBar := strings.Repeat("─", max(1, 45-len(sec.lTitle)))
+		rBar := strings.Repeat("─", max(1, 45-len(sec.rTitle)))
 		_, _ = fmt.Fprintf(
 			w,
 			"\n  %s── %s%s %s%s    ── %s%s %s%s%s\n",
@@ -261,16 +261,23 @@ func Run() int {
 	}
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(sigCh)
+	stopSig := make(chan struct{})
+	defer func() {
+		signal.Stop(sigCh)
+		close(stopSig)
+	}()
 	go func() {
-		<-sigCh
-		if savedState != nil {
-			_ = Restore(fd, savedState)
+		select {
+		case <-sigCh:
+			if savedState != nil {
+				_ = Restore(fd, savedState)
+			}
+			if swUnzoom {
+				_ = exec.Command("tmux", "resize-pane", "-Z", "-t", "="+swSess+":").Run()
+			}
+			os.Exit(0)
+		case <-stopSig:
 		}
-		if swUnzoom {
-			_ = exec.Command("tmux", "resize-pane", "-Z", "-t", "="+swSess+":").Run()
-		}
-		os.Exit(0)
 	}()
 
 	var b [1]byte
@@ -309,11 +316,4 @@ func isTerminal(f *os.File) bool {
 		return false
 	}
 	return st.Mode()&os.ModeCharDevice != 0
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

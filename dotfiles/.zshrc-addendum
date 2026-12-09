@@ -18,13 +18,13 @@
     if [[ -d "$_hs_dir" ]]; then
         typeset -g _HS_SHELL_DIR="$_hs_dir"
         [[ -r "$_hs_dir/zsh-highlighting.zsh" ]] && source "$_hs_dir/zsh-highlighting.zsh"
-        [[ -r "$_hs_dir/functions.sh" ]] && source "$_hs_dir/functions.sh"
+        if [[ ! -f "$HOME/.zsh-functions" && -r "$_hs_dir/functions.sh" ]]; then
+            source "$_hs_dir/functions.sh"
+        fi
     fi
 }
 
-# Oh-My-Zsh non-interactive auto update, clean history, and XON/XOFF flow-control disable (frees Ctrl+s)
-DISABLE_UPDATE_PROMPT="true"
-zstyle ':omz:update' mode auto
+# Clean history and XON/XOFF flow-control disable (frees Ctrl+s); Oh-My-Zsh update policy is set before sourcing oh-my-zsh.sh
 setopt HIST_IGNORE_SPACE
 setopt NO_FLOW_CONTROL
 

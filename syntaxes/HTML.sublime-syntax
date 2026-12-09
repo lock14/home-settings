@@ -99,10 +99,10 @@ contexts:
         - match: '>'
           scope: punctuation.definition.tag.end.html
           push:
+            - meta_content_scope: source.css
             - match: '(?i)(?=</style>)'
               pop: true
-            - match: '[^<]+'
-              scope: source.css
+            - include: scope:source.css
         - include: tag-attributes
 
   tags:

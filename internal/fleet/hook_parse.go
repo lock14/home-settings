@@ -23,8 +23,16 @@ var (
 	hookFullyIdleTrueRe  = regexp.MustCompile(`"fullyIdle"\s*:\s*true\b`)
 	hookTermReasonRe     = regexp.MustCompile(`"terminationReason"\s*:\s*"([^"\\]+)"`)
 	hookErrorFieldRe     = regexp.MustCompile(`"error"\s*:\s*"((?:[^"\\]|\\.)*)"`)
-	hookDataPathRe       = regexp.MustCompile(`"(?:transcriptPath|artifactDirectoryPath)"\s*:\s*"((?:[^"\\]|\\.)+)"`)
-	quotaDirectRe        = regexp.MustCompile(
+	hookMsgFieldRes      = []*regexp.Regexp{
+		regexp.MustCompile(`"message"\s*:\s*"((?:[^"\\]|\\.)*)"`),
+		regexp.MustCompile(`"last-assistant-message"\s*:\s*"((?:[^"\\]|\\.)*)"`),
+		regexp.MustCompile(`"last_assistant_message"\s*:\s*"((?:[^"\\]|\\.)*)"`),
+		regexp.MustCompile(`"summary"\s*:\s*"((?:[^"\\]|\\.)*)"`),
+		regexp.MustCompile(`"title"\s*:\s*"((?:[^"\\]|\\.)*)"`),
+		hookErrorFieldRe,
+	}
+	hookDataPathRe = regexp.MustCompile(`"(?:transcriptPath|artifactDirectoryPath)"\s*:\s*"((?:[^"\\]|\\.)+)"`)
+	quotaDirectRe  = regexp.MustCompile(
 		`(?i)RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|Too\s+Many\s+Requests|` +
 			`(?:HTTP(?:/\d(?:\.\d)?)?|code|status|error)\s*[:="']*\s*429\b`,
 	)
@@ -72,11 +80,7 @@ func isQuotaErrorText(errText string) bool {
 	if quotaDirectRe.MatchString(errText) {
 		return true
 	}
-	loc := quota429Re.FindStringIndex(errText)
-	if loc != nil && quotaWordRe.MatchString(errText[loc[1]:]) {
-		return true
-	}
-	return false
+	return quota429Re.MatchString(errText) && quotaWordRe.MatchString(errText)
 }
 
 func truncateMsg200(val string) string {
@@ -223,8 +227,13 @@ func ParseHookEvent(stdinRaw string, jsonArgs []string) HookEvent {
 					ev.NotifType = "user_canceled"
 				}
 			}
-			if ev.Msg == "" && errText != "" {
-				ev.Msg = truncateMsg200(errText)
+			if ev.Msg == "" {
+				for _, re := range hookMsgFieldRes {
+					if m := re.FindStringSubmatch(s); len(m) > 1 && strings.TrimSpace(m[1]) != "" {
+						ev.Msg = truncateMsg200(m[1])
+						break
+					}
+				}
 			}
 		}
 	}
@@ -255,18 +264,36 @@ func drainReaderWithTimeout(r io.Reader, maxKeep, maxDrain, tailKeep int) string
 		eof  bool
 	}
 	ch := make(chan readRes, 1)
+	stop := make(chan struct{})
+	readerDone := make(chan struct{})
 	go func() {
+		defer close(readerDone)
 		buf := make([]byte, 65536)
 		for {
 			n, err := r.Read(buf)
 			if n > 0 {
 				cp := make([]byte, n)
 				copy(cp, buf[:n])
-				ch <- readRes{data: cp}
+				select {
+				case ch <- readRes{data: cp}:
+				case <-stop:
+					return
+				}
 			}
 			if err != nil {
-				ch <- readRes{eof: true}
+				select {
+				case ch <- readRes{eof: true}:
+				case <-stop:
+				}
 				return
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		if dl, ok := r.(interface{ SetReadDeadline(time.Time) error }); ok {
+			if dl.SetReadDeadline(time.Now()) == nil {
+				<-readerDone
 			}
 		}
 	}()

@@ -98,14 +98,27 @@ fi
 
 # Pre-build native Go CLI once before launching suites so parallel workers never
 # race on cold auto-builds or test against a stale .build/ide binary.
+# Default to -race during test runs so end-to-end suites exercise the Go race
+# detector; `make build` stamps `.build/.ide.mode` as `plain` for production.
 if [ -f "$REPO_DIR/go.mod" ]; then
     GO_BIN="$(command -v go 2>/dev/null || true)"
     if [ -z "$GO_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go" ]; then
         GO_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go"
     fi
     if [ -n "$GO_BIN" ]; then
+        IDE_TEST_RACE="${IDE_TEST_RACE:-1}"
+        desired_ide_mode="plain"
+        go_build_flags=(-trimpath)
+        if [ "$IDE_TEST_RACE" = "1" ]; then
+            desired_ide_mode="race"
+            go_build_flags=(-race -trimpath)
+        fi
+        current_ide_mode=""
+        if [ -f "$REPO_DIR/.build/.ide.mode" ]; then
+            current_ide_mode="$(cat "$REPO_DIR/.build/.ide.mode" 2>/dev/null || true)"
+        fi
         need_go_build=0
-        if [ ! -x "$REPO_DIR/.build/ide" ]; then
+        if [ ! -x "$REPO_DIR/.build/ide" ] || [ "$current_ide_mode" != "$desired_ide_mode" ]; then
             need_go_build=1
         elif [ -n "$(find "$REPO_DIR/go.mod" "$REPO_DIR/cmd" "$REPO_DIR/internal" -type f -newer "$REPO_DIR/.build/ide" 2>/dev/null)" ]; then
             need_go_build=1
@@ -113,9 +126,10 @@ if [ -f "$REPO_DIR/go.mod" ]; then
         if [ "$need_go_build" -eq 1 ]; then
             mkdir -p "$REPO_DIR/.build"
             tmp_ide="$REPO_DIR/.build/.ide.$$.tmp"
-            if env -u GOROOT "$GO_BIN" build -trimpath -o "$tmp_ide" ./cmd/ide; then
+            if env -u GOROOT "$GO_BIN" build "${go_build_flags[@]}" -o "$tmp_ide" ./cmd/ide; then
                 chmod +x "$tmp_ide"
                 mv -f "$tmp_ide" "$REPO_DIR/.build/ide"
+                printf '%s\n' "$desired_ide_mode" > "$REPO_DIR/.build/.ide.mode"
             else
                 rm -f "$tmp_ide"
                 exit 1

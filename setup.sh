@@ -4,7 +4,9 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
+if ! SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"; then
+    SCRIPT_DIR="$(pwd)"
+fi
 REPO_URL="https://github.com/lock14/home-settings.git"
 
 # Self-bootstrapping: If piped through curl or run without repository assets, clone and re-exec
@@ -235,8 +237,18 @@ if [ -n "${HOME_SETTINGS_THEME:-}" ]; then
         echo "Error: Invalid theme name '$HOME_SETTINGS_THEME'" >&2
         exit 1
     fi
-    if [ -x "$SCRIPT_DIR/bin/theme" ] && ! "$SCRIPT_DIR/bin/theme" --dry-run --no-live --set="$HOME_SETTINGS_THEME" >/dev/null; then
-        exit 1
+    if [ -x "$SCRIPT_DIR/bin/theme" ]; then
+        if command -v python3 >/dev/null 2>&1 || [ -x /usr/bin/python3 ]; then
+            if ! PYTHONDONTWRITEBYTECODE=1 "$SCRIPT_DIR/bin/theme" --dry-run --no-live --set="$HOME_SETTINGS_THEME" >/dev/null; then
+                exit 1
+            fi
+        elif [ ! -f "$SCRIPT_DIR/colors/themes/$HOME_SETTINGS_THEME.theme" ] && \
+             [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/themes/$HOME_SETTINGS_THEME.theme" ]; then
+            echo "Error: Unknown theme '$HOME_SETTINGS_THEME' (python3 unavailable for full validation)." >&2
+            exit 1
+        else
+            echo "  Notice: python3 not found yet; deferring theme application until Python is available."
+        fi
     fi
 fi
 

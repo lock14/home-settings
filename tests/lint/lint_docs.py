@@ -1080,10 +1080,19 @@ def main(argv: list[str] | None = None) -> int:
         "CODE_OF_CONDUCT.md",
         "THIRD_PARTY_NOTICES.md",
         os.path.join(".github", "PULL_REQUEST_TEMPLATE.md"),
-        os.path.join(".agents", "rules", "monospace-tui.md"),
-        os.path.join(".agents", "skills", "mono-tui-design", "SKILL.md"),
-        os.path.join(".agents", "skills", "mono-tui-audit", "SKILL.md"),
     ]
+    agents_rules_dir = os.path.join(root_dir, ".agents", "rules")
+    if os.path.isdir(agents_rules_dir):
+        for abs_rule in sorted(glob.glob(os.path.join(agents_rules_dir, "*.md"))):
+            rel_r = os.path.relpath(abs_rule, root_dir)
+            if rel_r not in doc_files:
+                doc_files.append(rel_r)
+    agents_skills_dir = os.path.join(root_dir, ".agents", "skills")
+    if os.path.isdir(agents_skills_dir):
+        for abs_skill in sorted(glob.glob(os.path.join(agents_skills_dir, "*", "SKILL.md"))):
+            rel_s = os.path.relpath(abs_skill, root_dir)
+            if rel_s not in doc_files:
+                doc_files.append(rel_s)
     docs_dir = os.path.join(root_dir, "docs")
     if os.path.isdir(docs_dir):
         for abs_doc in sorted(glob.glob(os.path.join(docs_dir, "**", "*.md"), recursive=True)):
@@ -1096,7 +1105,6 @@ def main(argv: list[str] | None = None) -> int:
         os.path.join(".github", "ISSUE_TEMPLATE", "feature_request.yml"),
         os.path.join(".github", "ISSUE_TEMPLATE", "config.yml"),
         os.path.join(".github", "dependabot.yml"),
-        os.path.join(".github", "workflows", "benchmark.yml"),
         os.path.join(".github", "workflows", "ci.yml"),
         os.path.join(".github", "workflows", "security.yml"),
     ]

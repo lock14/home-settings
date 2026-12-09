@@ -96,7 +96,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 		ln = strings.TrimRight(ln, "\r")
 		switch {
 		case strings.HasPrefix(ln, clPfx):
-			cc := splitPadTrim(ln[len(clPfx):], constants.TmuxSep, 8)
+			cc := constants.SplitPadTrim(ln[len(clPfx):], constants.TmuxSep, 8)
 			cname, csess, csid, cflags, csock := cc[0], cc[1], cc[2], cc[6], cc[7]
 			cact, _ := strconv.Atoi(cc[3])
 			cw, errW := strconv.Atoi(cc[4])
@@ -127,7 +127,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 				}
 			}
 		case strings.HasPrefix(ln, sessPfx):
-			sc := splitPadRaw(ln[len(sessPfx):], constants.TmuxSep, nBase+10)
+			sc := constants.SplitPad(ln[len(sessPfx):], constants.TmuxSep, nBase+10)
 			sname := strings.TrimSpace(sc[0])
 			if sname == "" {
 				continue
@@ -151,7 +151,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 			isSw := strings.TrimSpace(sc[nBase+4])
 			swCl := strings.TrimSpace(sc[nBase+5])
 			swDone := strings.TrimSpace(sc[nBase+6])
-			swDocked := firstNonEmpty(strings.TrimSpace(sc[nBase+7]), strings.TrimSpace(sc[nBase+8]))
+			swDocked := constants.FirstNonEmpty(strings.TrimSpace(sc[nBase+7]), strings.TrimSpace(sc[nBase+8]))
 			if constants.IsSwitcherSessionName(sname) {
 				swRows = append(swRows, swRow{sname, isSw, swCl, swDone})
 				if swDocked != "" {
@@ -163,7 +163,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 				ideSessSet[sname] = true
 			}
 		case strings.HasPrefix(ln, panePfx):
-			pc := splitPadRaw(ln[len(panePfx):], constants.TmuxSep, 15)
+			pc := constants.SplitPad(ln[len(panePfx):], constants.TmuxSep, 15)
 			pr := fleet.ParsePaneRowCols(pc[:13])
 			snap.PaneRows = append(snap.PaneRows, pr)
 			psess := strings.TrimSpace(pr.Sess)
@@ -268,7 +268,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 		if ideCl != "" && !strings.HasPrefix(ideCl, "#{") {
 			chosenCl = ideCl
 		} else {
-			originOrCur := firstNonEmpty(snap.OriginSess, snap.CurSess)
+			originOrCur := constants.FirstNonEmpty(snap.OriginSess, snap.CurSess)
 			if originOrCur != "" {
 				bestAct := -1
 				for _, cr := range clients {
@@ -304,7 +304,7 @@ func QueryOuterSwitcherSnapshot(tc *tmux.Client, targetArg string) *OuterSwitche
 				snap.SockPath = cr.sock
 			}
 		} else if chosenCl == "" {
-			snap.RawCur = firstNonEmpty(snap.OriginSess, tc.Out("display-message", "-p", "#{session_name}"))
+			snap.RawCur = constants.FirstNonEmpty(snap.OriginSess, tc.Out("display-message", "-p", "#{session_name}"))
 		}
 		if chosenCl != "" {
 			for _, sr := range swRows {

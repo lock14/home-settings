@@ -910,6 +910,13 @@ EOF
     fi
 
     # Test VCS prompt PR/MR OSC 8 hyperlink resolution across all 5 forge families, Tier 0 config, Tier 1/2/3 discovery, worktree commondir sharing, TERM=linux fallback, and promptvars safety
+    b_gh=""
+    b_gl=""
+    b_bb=""
+    b_bbs=""
+    b_bbs_u=""
+    b_cb=""
+    b_gt=""
     b_inv="STALE"
     b_zero="STALE"
     _solarized_vcs_build_pr_url -v b_gh "git@github.com:octocat/Hello-World.git" "42"
@@ -2170,7 +2177,7 @@ if command -v dircolors >/dev/null 2>&1; then
         fail "dircolors check" "dircolors failed: $dircolors_out"
     fi
 else
-    pass "dircolors not installed (skipped)"
+    skip "dircolors validity and semantic mapping" "dircolors not installed" "dircolors"
 fi
 
 test_summary

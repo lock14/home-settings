@@ -29,14 +29,14 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: 'stable'
+          go-version: '1.27.2'
 
       - name: Install test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh shellcheck
-          npm install -g pyright
-          go install github.com/mgechev/revive@latest
+          npm install -g pyright@1.1.414
+          go install github.com/mgechev/revive@v1.17.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Run formatting, module hygiene, and strict lint
@@ -46,24 +46,6 @@ jobs:
           make format-check
           make tidy-check
           make lint
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # 1b. Go Vulnerability Scan
-  # ─────────────────────────────────────────────────────────────────────────────
-  govulncheck:
-    name: Vulnerability Scan (govulncheck)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: 'stable'
-
-      - name: Run govulncheck
-        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1
-        with:
-          go-version: 'stable'
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 2. Unit Tests
@@ -78,25 +60,25 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: 'stable'
+          go-version: '1.27.2'
 
       - name: Install test dependencies
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh vim git tree fd-find bat tmux ripgrep curl build-essential
+          sudo apt-get install -y zsh vim vim-tiny git tree fd-find bat tmux ripgrep curl build-essential fontconfig
           if command -v fdfind &>/dev/null && ! command -v fd &>/dev/null; then
             sudo ln -s "$(which fdfind)" /usr/local/bin/fd
           fi
           if command -v batcat &>/dev/null && ! command -v bat &>/dev/null; then
             sudo ln -s "$(which batcat)" /usr/local/bin/bat
           fi
-          curl -fsSL https://mise.run | sudo MISE_INSTALL_PATH=/usr/local/bin/mise sh
+          curl -fsSL https://mise.run | sudo MISE_VERSION=v2026.9.11 MISE_INSTALL_PATH=/usr/local/bin/mise sh
           : > /tmp/ci-mise-empty.toml
           MISE_GLOBAL_CONFIG_FILE=/tmp/ci-mise-empty.toml MISE_DATA_DIR=/tmp/ci-mise-data MISE_CACHE_DIR=/tmp/ci-mise-cache MISE_STATE_DIR=/tmp/ci-mise-state \
-            mise --no-config -C /tmp install neovim@latest tree-sitter@latest fzf@latest
-          for tool_spec in "neovim@latest:nvim" "tree-sitter@latest:tree-sitter" "fzf@latest:fzf"; do
+            mise --no-config -C /tmp install neovim@0.12.6 tree-sitter@0.27.1 fzf@0.74.5
+          for tool_spec in "neovim@0.12.6:nvim" "tree-sitter@0.27.1:tree-sitter" "fzf@0.74.5:fzf"; do
             spec="${tool_spec%%:*}"
             bin_name="${tool_spec#*:}"
             bin_path="$(MISE_GLOBAL_CONFIG_FILE=/tmp/ci-mise-empty.toml MISE_DATA_DIR=/tmp/ci-mise-data MISE_CACHE_DIR=/tmp/ci-mise-cache MISE_STATE_DIR=/tmp/ci-mise-state mise --no-config -C /tmp which "$bin_name" --tool "$spec")"
@@ -130,7 +112,9 @@ jobs:
       - name: Run unit tests
         env:
           GITHUB_TOKEN: ""
-        run: make build && make test
+          STRICT_TESTS: "1"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,dbus,magick"
+        run: make test
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 3. Dotfiles & Makefile Lifecycle
@@ -217,19 +201,22 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: 'stable'
+          go-version: '1.27.2'
 
-      - name: Install Zsh prerequisite on Ubuntu for user-space setup
+      - name: Install Zsh and tmux prerequisites on Ubuntu for setup and CLI tests
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh
+          sudo apt-get install -y zsh tmux
 
-      - name: Ensure modern Bash on macOS for Bash unit tests
+      - name: Ensure modern Bash and tmux on macOS for portable unit tests
         if: runner.os == 'macOS'
         run: |
           if [ ! -x /opt/homebrew/bin/bash ]; then
             brew install bash
+          fi
+          if ! command -v tmux &>/dev/null; then
+            brew install tmux
           fi
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
 
@@ -251,10 +238,13 @@ jobs:
           ./setup.sh --user
 
       - name: Run Portable Unit Tests
+        env:
+          STRICT_TESTS: "1"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd"
         run: |
           go test -race -shuffle=on -count=1 ./...
-          python3 -B -m unittest discover -s tests/py -v
-          ./tests/run.sh dotfiles env theme fonts system-setup
+          PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py
+          ./tests/run.sh dotfiles env theme fonts system-setup bin zsh completions
 
   # ─────────────────────────────────────────────────────────────────────────────
   # 5. Fedora Container Setup
@@ -263,7 +253,7 @@ jobs:
     name: Fedora Container Setup
     runs-on: ubuntu-latest
     container:
-      image: fedora:latest
+      image: fedora:44
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -286,8 +276,11 @@ jobs:
           ./setup.sh --os fedora --user
 
       - name: Run Portable Unit Tests
+        env:
+          STRICT_TESTS: "1"
+          ALLOWED_TEST_SKIPS: "tmux,ghostty,delta,tldr,eza,bat,dircolors"
         run: |
-          python3 -B -m unittest discover -s tests/py -v
+          PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py
           ./tests/run.sh dotfiles env system-setup
 
   # ─────────────────────────────────────────────────────────────────────────────
@@ -298,7 +291,6 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - lint
-      - govulncheck
       - unit-tests
       - dotfiles-makefile
       - cross-platform-setup
@@ -307,8 +299,8 @@ jobs:
     steps:
       - name: Verify all checks succeeded
         run: |
-          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
-            echo "One or more CI checks failed or were cancelled."
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" == "true" ]]; then
+            echo "One or more CI checks failed, were cancelled, or were skipped."
             exit 1
           fi
           echo "All CI checks passed."

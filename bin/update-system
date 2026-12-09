@@ -194,10 +194,35 @@ if [ "$WITH_DEV" = true ]; then
     if command -v mise >/dev/null 2>&1 || [ "$DRY_RUN" = true ]; then
         log_step "Updating Mise plugins and toolchain runtimes..."
         run_cmd mise plugins update
-        run_cmd mise upgrade
-        if [ "$DO_CLEANUP" = true ]; then
-            log_step "Pruning old Mise toolchain versions..."
-            run_cmd mise prune -y
+        mise_lock_path="${XDG_CONFIG_HOME:-$HOME/.config}/mise/mise.lock"
+        skip_mise_upgrade=false
+        if [ "$DRY_RUN" = false ] && [ -L "$mise_lock_path" ] && [ "${HOME_SETTINGS_UPDATE_LOCK:-0}" != "1" ]; then
+            lock_target="$(readlink "$mise_lock_path" 2>/dev/null || true)"
+            if [ -n "$lock_target" ]; then
+                case "$lock_target" in
+                    "$REPO_DIR"/*|"$REPO_DIR")
+                        skip_mise_upgrade=true
+                        ;;
+                    *)
+                        lock_dir="$(cd -P "$(dirname "$mise_lock_path")" 2>/dev/null && pwd || true)"
+                        if [ -n "$lock_dir" ]; then
+                            resolved_lock="$(cd -P "$(dirname "$lock_dir/$lock_target")" 2>/dev/null && pwd || true)"
+                            case "$resolved_lock" in
+                                "$REPO_DIR"|"$REPO_DIR"/*) skip_mise_upgrade=true ;;
+                            esac
+                        fi
+                        ;;
+                esac
+            fi
+        fi
+        if [ "$skip_mise_upgrade" = true ]; then
+            log_warn "Skipping 'mise upgrade' because $mise_lock_path symlinks to tracked $REPO_DIR/mise.lock (set HOME_SETTINGS_UPDATE_LOCK=1 to upgrade and update the lockfile)."
+        else
+            run_cmd mise upgrade
+            if [ "$DO_CLEANUP" = true ]; then
+                log_step "Pruning old Mise toolchain versions..."
+                run_cmd mise prune -y
+            fi
         fi
         refresh_dev_paths
         log_success "Mise toolchains updated."

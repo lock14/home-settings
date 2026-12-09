@@ -383,6 +383,14 @@ def get_xdg_config_home() -> Path:
     return Path(os.environ.get("HOME", str(Path.home()))) / ".config"
 
 
+def get_xdg_cache_home() -> Path:
+    """Resolve XDG_CACHE_HOME or fall back to $HOME/.cache."""
+    xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg:
+        return Path(xdg)
+    return Path(os.environ.get("HOME", str(Path.home()))) / ".cache"
+
+
 def get_user_themes_dirs() -> list[Path]:
     """Return ordered user custom theme search directories without duplicates.
     """
@@ -443,6 +451,19 @@ def parse_theme_kv(path: Path, strict_lines: bool = False) -> dict[str, str]:
     return raw
 
 
+def _sanitize_meta_text(val: str) -> str:
+    """Collapse control/newline bytes so theme metadata stays single-line."""
+    return val.replace("\x00", "").replace("\r", " ").replace("\n", " ").strip()
+
+
+def _validate_asset_basename(val: str, field: str, origin_label: str) -> str:
+    """Ensure theme asset names cannot traverse directories."""
+    cleaned = _sanitize_meta_text(val)
+    if not cleaned or cleaned in (".", "..") or "/" in cleaned or "\\" in cleaned:
+        raise ValueError(f"{origin_label}: invalid {field} '{val}' (must be a plain filename)")
+    return cleaned
+
+
 def _build_normalized_theme(
     raw: dict[str, str],
     origin_label: str,
@@ -458,8 +479,12 @@ def _build_normalized_theme(
 
     base_defaults = SOLARIZED_LIGHT_DEFAULTS if mode == "light" else SOLARIZED_DARK_DEFAULTS
     slug = raw.get("THEME_ID", default_slug).strip().lower().replace("_", "-")
-    label = raw.get("THEME_LABEL", "").strip() or slug_to_label(slug)
-    desc = raw.get("THEME_DESCRIPTION", f"Custom {mode} color theme ({label})").strip()
+    if not SLUG_RE.match(slug):
+        raise ValueError(
+            f"{origin_label}: invalid THEME_ID '{slug}' (expected lowercase letters, numbers, '-' or '_')"
+        )
+    label = _sanitize_meta_text(raw.get("THEME_LABEL", "")) or slug_to_label(slug)
+    desc = _sanitize_meta_text(raw.get("THEME_DESCRIPTION", f"Custom {mode} color theme ({label})"))
 
     holiday_date = raw.get("HOLIDAY_DATE", "").strip().lower()
     if holiday_date:
@@ -492,9 +517,9 @@ def _build_normalized_theme(
         "THEME_CATEGORY": category,
         "THEME_ORDER": str(order_int),
         "HOLIDAY_DATE": holiday_date,
-        "HOLIDAY_ICON": raw.get("HOLIDAY_ICON", "").strip(),
-        "HOLIDAY_BADGE": raw.get("HOLIDAY_BADGE", "").strip(),
-        "HOLIDAY_BANNER": raw.get("HOLIDAY_BANNER", "").strip(),
+        "HOLIDAY_ICON": _sanitize_meta_text(raw.get("HOLIDAY_ICON", "")),
+        "HOLIDAY_BADGE": _sanitize_meta_text(raw.get("HOLIDAY_BADGE", "")),
+        "HOLIDAY_BANNER": _sanitize_meta_text(raw.get("HOLIDAY_BANNER", "")),
         "SOURCE": source,
         "PATH": origin_label,
     }
@@ -524,9 +549,15 @@ def _build_normalized_theme(
 
     pascal_slug = "-".join(part.capitalize() for part in re.split(r"[-_]+", slug) if part)
     snake_slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")
-    theme["BAT_THEME_NAME"] = raw.get("BAT_THEME_NAME", f"{pascal_slug}-TrueColor").strip()
-    theme["BTOP_THEME_NAME"] = raw.get("BTOP_THEME_NAME", snake_slug).strip()
-    theme["GHOSTTY_THEME_NAME"] = raw.get("GHOSTTY_THEME_NAME", _ascii_ghostty_name(label)).strip()
+    theme["BAT_THEME_NAME"] = _validate_asset_basename(
+        raw.get("BAT_THEME_NAME", f"{pascal_slug}-TrueColor"), "BAT_THEME_NAME", origin_label
+    )
+    theme["BTOP_THEME_NAME"] = _validate_asset_basename(
+        raw.get("BTOP_THEME_NAME", snake_slug), "BTOP_THEME_NAME", origin_label
+    )
+    theme["GHOSTTY_THEME_NAME"] = _validate_asset_basename(
+        raw.get("GHOSTTY_THEME_NAME", _ascii_ghostty_name(label)), "GHOSTTY_THEME_NAME", origin_label
+    )
     return theme
 
 
@@ -572,7 +603,11 @@ def discover_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
         for p in candidates:
             if not p.is_file():
                 continue
-            t = parse_theme_file(p, default_slug=p.stem.lower(), source="user")
+            try:
+                t = parse_theme_file(p, default_slug=p.stem.lower(), source="user")
+            except (ValueError, OSError, UnicodeDecodeError) as exc:
+                sys.stderr.write(f"theme: warning: skipping malformed user theme '{p}': {exc}\n")
+                continue
             themes[t["THEME_ID"]] = t
     return {slug: themes[slug] for slug in ordered_theme_slugs(themes)}
 
@@ -595,9 +630,12 @@ def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
         for ext in (".theme", ".conf"):
             cand = udir / f"{slug}{ext}"
             if cand.is_file():
-                parsed = parse_theme_kv(cand, strict_lines=False)
-                origin = str(cand)
-                break
+                try:
+                    parsed = parse_theme_kv(cand, strict_lines=False)
+                    origin = str(cand)
+                    break
+                except (OSError, UnicodeDecodeError):
+                    continue
         if parsed is not None:
             break
 
@@ -608,7 +646,10 @@ def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
             for cand in sorted(list(udir.glob("*.theme")) + list(udir.glob("*.conf"))):
                 if not cand.is_file():
                     continue
-                kv = parse_theme_kv(cand, strict_lines=False)
+                try:
+                    kv = parse_theme_kv(cand, strict_lines=False)
+                except (OSError, UnicodeDecodeError):
+                    continue
                 cand_id = kv.get("THEME_ID", cand.stem).strip().lower().replace("_", "-")
                 if cand_id == slug:
                     parsed = kv

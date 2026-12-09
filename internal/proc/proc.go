@@ -24,15 +24,32 @@ func IsBareShellCmd(cmd string) bool {
 
 // PIDsWithChildren returns the subset of pids that currently own at least one live child process.
 func PIDsWithChildren(pids map[int]bool) map[int]bool {
+	return pidsWithChildrenIn("/proc", pids)
+}
+
+func pidsWithChildrenIn(procRoot string, pids map[int]bool) map[int]bool {
 	found := make(map[int]bool)
 	if len(pids) == 0 {
 		return found
 	}
 
 	myPID := strconv.Itoa(os.Getpid())
-	if _, err := os.Stat(filepath.Join("/proc", myPID, "task", myPID, "children")); err == nil {
+	hasTaskChildren := false
+	if _, err := os.Stat(filepath.Join(procRoot, myPID, "task", myPID, "children")); err == nil {
+		hasTaskChildren = true
+	} else if procRoot != "/proc" {
+		// Mock /proc trees may populate <pid>/task/<tid>/children without our own PID.
 		for pid := range pids {
-			taskDir := filepath.Join("/proc", strconv.Itoa(pid), "task")
+			taskPath := filepath.Join(procRoot, strconv.Itoa(pid), "task")
+			if ents, err := os.ReadDir(taskPath); err == nil && len(ents) > 0 {
+				hasTaskChildren = true
+				break
+			}
+		}
+	}
+	if hasTaskChildren {
+		for pid := range pids {
+			taskDir := filepath.Join(procRoot, strconv.Itoa(pid), "task")
 			entries, err := os.ReadDir(taskDir)
 			if err != nil {
 				continue
@@ -48,13 +65,13 @@ func PIDsWithChildren(pids map[int]bool) map[int]bool {
 		return found
 	}
 
-	if _, err := os.Stat("/proc/stat"); err == nil {
-		if entries, err := os.ReadDir("/proc"); err == nil {
+	if _, err := os.Stat(filepath.Join(procRoot, "stat")); err == nil {
+		if entries, err := os.ReadDir(procRoot); err == nil {
 			for _, ent := range entries {
 				if !isDigits(ent.Name()) {
 					continue
 				}
-				raw, err := os.ReadFile(filepath.Join("/proc", ent.Name(), "stat"))
+				raw, err := os.ReadFile(filepath.Join(procRoot, ent.Name(), "stat"))
 				if err != nil {
 					continue
 				}

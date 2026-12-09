@@ -51,7 +51,7 @@ func (c *Client) DiscoverDisplayEnv(targetArg string, ignoreTmuxEnv bool) {
 		_ = os.Setenv("DISPLAY", ":0")
 	}
 	runDir := fmt.Sprintf("/run/user/%d", os.Getuid())
-	if isDirPath(runDir) {
+	if constants.IsDir(runDir) {
 		waylandSock := filepath.Join(runDir, "wayland-0")
 		if !hasExplicit && os.Getenv("WAYLAND_DISPLAY") == "" && constants.IsSocketPath(waylandSock) {
 			_ = os.Setenv("WAYLAND_DISPLAY", "wayland-0")
@@ -438,7 +438,7 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 	}
 	if !opts.ForceReload && (opts.AlreadyLoaded == nil || (diskVer != "" && opts.LoadedVer == nil)) {
 		raw := c.Out("display-message", "-p", "#{@ide_tmux_conf_loaded}"+constants.TmuxSep+"#{@ide_tmux_conf_ver}")
-		parts := splitPad(raw, constants.TmuxSep, 2)
+		parts := constants.SplitPad(raw, constants.TmuxSep, 2)
 		if opts.AlreadyLoaded == nil {
 			alreadyLoaded = strings.TrimSpace(parts[0]) == "1"
 		}
@@ -450,12 +450,12 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 	needSource := false
 	switch {
 	case opts.ForceReload:
-		needSource = isFilePath(tmuxConf)
+		needSource = constants.IsFile(tmuxConf)
 	case diskVer != "":
 		if !alreadyLoaded || loadedVer != diskVer {
 			needSource = true
 		}
-	case !alreadyLoaded && isFilePath(tmuxConf):
+	case !alreadyLoaded && constants.IsFile(tmuxConf):
 		needSource = true
 	}
 
@@ -476,17 +476,17 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 	tmuxThemeConf := filepath.Join(hsDir, "tmux-theme.conf")
 	migratedV2 := false
 
-	if isFilePath(activeThemeFile) {
+	if constants.IsFile(activeThemeFile) {
 		themeID := readPersistedThemeID(activeThemeFile)
 		needsV2 := !IsV2TmuxThemeConf(tmuxThemeConf)
 		if !needsV2 && themeID != "" && themeID != "solarized-dark" {
 			activeGT := filepath.Join(hsDir, "active", "ghostty", "keybinds.conf")
-			if !isFilePath(activeGT) {
+			if !constants.IsFile(activeGT) {
 				themeBin := resolveThemeBin(opts.IdeSelf)
 				if themeBin != "" {
 					repoRoot := filepath.Dir(filepath.Dir(themeBin))
 					repoGT := filepath.Join(repoRoot, "dotfiles", ".config", "ghostty", "keybinds.conf")
-					if isFilePath(repoGT) {
+					if constants.IsFile(repoGT) {
 						needsV2 = true
 					}
 				}

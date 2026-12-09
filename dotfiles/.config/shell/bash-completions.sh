@@ -87,7 +87,7 @@ _terraform_bash_complete() {
             elif [ "$in_dq" -eq 1 ]; then
                 if [ "$ch" = '"' ]; then
                     in_dq=0
-                elif [ "$ch" = '\' ]; then
+                elif [ "$ch" = "\\" ]; then
                     esc=1
                 else
                     cur_tok="${cur_tok}${ch}"
@@ -104,7 +104,7 @@ _terraform_bash_complete() {
                             in_tok=0
                         fi
                         ;;
-                    '\')
+                    "\\")
                         esc=1
                         in_tok=1
                         cur_q=1

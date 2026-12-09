@@ -3,9 +3,11 @@
 
 TESTS_PASSED=0
 TESTS_FAILED=0
+TESTS_SKIPPED=0
 
 COLOR_PASS="\033[32m"
 COLOR_FAIL="\033[31m"
+COLOR_SKIP="\033[33m"
 COLOR_RESET="\033[0m"
 
 if [ -n "${ZSH_VERSION:-}" ]; then
@@ -146,6 +148,30 @@ fail() {
         printf '    %s\n' "$2"
     fi
     TESTS_FAILED=$((TESTS_FAILED + 1))
+}
+
+skip() {
+    local desc="$1"
+    local reason="${2:-}"
+    local key="${3:-}"
+    if [ "${STRICT_TESTS:-0}" = "1" ] || [ "${CI:-}" = "true" ]; then
+        local allowed=0
+        if [ -n "$key" ] && [ -n "${ALLOWED_TEST_SKIPS:-}" ]; then
+            case ",${ALLOWED_TEST_SKIPS}," in
+                *,"$key",*|*",all,"*) allowed=1 ;;
+            esac
+        fi
+        if [ "$allowed" -eq 0 ]; then
+            fail "$desc" "Unexpected skip in CI/STRICT_TESTS mode${reason:+: $reason}${key:+ (set ALLOWED_TEST_SKIPS=$key to permit)}"
+            return 0
+        fi
+    fi
+    if [ -n "$reason" ]; then
+        printf '  %b↷ SKIP:%b %s (%s)\n' "$COLOR_SKIP" "$COLOR_RESET" "$desc" "$reason"
+    else
+        printf '  %b↷ SKIP:%b %s\n' "$COLOR_SKIP" "$COLOR_RESET" "$desc"
+    fi
+    TESTS_SKIPPED=$((TESTS_SKIPPED + 1))
 }
 
 assert_eq() {
@@ -349,7 +375,7 @@ run_nvim_headless() {
 parse_subshell_results() {
     local pass_prefix="${1:-}"
     local fail_prefix="${2:-}"
-    local line rest parsed=0
+    local line rest s_desc s_reason s_key parsed=0
     while IFS= read -r line; do
         if [[ "$line" == PASS:* ]]; then
             pass "${pass_prefix}${line#PASS:}"
@@ -358,10 +384,24 @@ parse_subshell_results() {
             rest="${line#FAIL:}"
             fail "${fail_prefix}${rest%%:*}" "${rest#*:}"
             parsed=$((parsed + 1))
+        elif [[ "$line" == SKIP:* ]]; then
+            rest="${line#SKIP:}"
+            if [[ "$rest" == *"|"* ]]; then
+                IFS='|' read -r s_desc s_reason s_key <<< "$rest"
+            else
+                s_desc="${rest%%:*}"
+                s_reason=""
+                s_key=""
+                if [[ "$rest" == *":"* ]]; then
+                    s_reason="${rest#*:}"
+                fi
+            fi
+            skip "${pass_prefix}${s_desc}" "$s_reason" "$s_key"
+            parsed=$((parsed + 1))
         fi
     done
     if [ "$parsed" -eq 0 ]; then
-        fail "${fail_prefix}subshell results" "Expected at least one PASS:/FAIL: line from subshell, got 0"
+        fail "${fail_prefix}subshell results" "Expected at least one PASS:/FAIL:/SKIP: line from subshell, got 0"
     fi
 }
 
@@ -376,7 +416,7 @@ lint_python_embeds() {
 test_summary() {
     _hs_cleanup_test_runtime_dir
     printf '\n========================================\n'
-    printf 'Summary: %s passed, %s failed\n' "$TESTS_PASSED" "$TESTS_FAILED"
+    printf 'Summary: %s passed, %s failed, %s skipped\n' "$TESTS_PASSED" "$TESTS_FAILED" "$TESTS_SKIPPED"
     printf '========================================\n'
 
     if [ "$TESTS_FAILED" -gt 0 ]; then

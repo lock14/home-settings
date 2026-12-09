@@ -45,10 +45,14 @@ test_aliases() {
     local expected_aliases=(gcommit gamend gpush gpushf gpull gup gprune gpurge guser-branch tf ide2 ide3 idek qide quit ds update vi ls ll la l)
     if command -v eza >/dev/null 2>&1; then
         expected_aliases+=(e el elm et elt elx)
+    else
+        echo "SKIP:eza aliases (e, el, elm, et, elt, elx)|eza not installed|eza"
     fi
 
     if command -v bat >/dev/null 2>&1 || command -v batcat >/dev/null 2>&1; then
         expected_aliases+=(b)
+    else
+        echo "SKIP:bat alias (b)|bat/batcat not installed|bat"
     fi
 
     for expected_alias in "${expected_aliases[@]}"; do
@@ -188,7 +192,11 @@ test_functions() {
             else
                 echo "FAIL:v()/icd() multi-session targeting:Expected '$SCRIPT_DIR/setup/modules/10-dotfiles.sh|3', 'after_edit', '$SCRIPT_DIR/setup/modules', and 'rejected', got state='$bg_remote_state' checktime='$bg_checktime_line' pwd='$icd_reset_pwd' sid_pwd='$sid_reset_pwd' bad_pid='$bad_pid_target'"
             fi
+        else
+            echo "SKIP:v() and icd() multi-session tmux targeting|tmux not installed|tmux"
         fi
+    else
+        echo "SKIP:v() live Neovim RPC routing|nvim not installed|nvim"
     fi
 
     # Test fs execution with aliases active
@@ -198,6 +206,8 @@ test_functions() {
         else
             echo "FAIL:fs execution:fs failed to list directory"
         fi
+    else
+        echo "SKIP:fs function execution|tree or fd/fdfind not installed|tree_fd"
     fi
 }
 
@@ -1503,5 +1513,20 @@ GITCFG
 }
 
 run_zsh_subtest test_addendum
+
+# M8 regression: interactive zsh -i preserves caller-prepended PATH entries ahead of ~/.local/bin and mise/shims
+zsh_i_home="$(mktemp -d)"
+mkdir -p "$zsh_i_home/.local/bin" "$zsh_i_home/.local/share/mise/shims" "$zsh_i_home/caller_override"
+printf 'source "%s/dotfiles/.zshenv-addendum"\n' "$SCRIPT_DIR" > "$zsh_i_home/.zshenv"
+printf 'source "%s/dotfiles/.zshrc-addendum"\n' "$SCRIPT_DIR" > "$zsh_i_home/.zshrc"
+zsh_i_path_out="$(HOME="$zsh_i_home" XDG_DATA_HOME="$zsh_i_home/.local/share" PATH="$zsh_i_home/caller_override:/usr/bin:/bin" zsh -i -c 'print -r -- "$PATH"' </dev/null 2>/dev/null || true)"
+rm -rf "$zsh_i_home"
+if [[ "$zsh_i_path_out" == "$zsh_i_home/caller_override:"* ]] && \
+   [[ "$zsh_i_path_out" == *"$zsh_i_home/.local/bin:"*"/usr/bin"* ]] && \
+   [[ "$zsh_i_path_out" == *"$zsh_i_home/.local/share/mise/shims:"*"/usr/bin"* ]]; then
+    pass "Interactive zsh -i preserves caller PATH prefix ahead of ~/.local/bin and mise/shims while keeping toolchains ahead of /usr/bin"
+else
+    fail "Interactive zsh -i caller PATH preservation" "Expected caller_override first and ~/.local/bin + mise/shims before /usr/bin, got: $zsh_i_path_out"
+fi
 
 test_summary

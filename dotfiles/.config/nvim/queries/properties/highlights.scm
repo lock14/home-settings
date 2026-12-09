@@ -29,7 +29,7 @@
   (#lua-match? @number "^%d+$")
   (#set! priority 130))
 
-;; Escapes -> Solarized Violet (#6C71C4)
+;; Escapes -> Solarized Cyan (#2AA198)
 (escape) @string.escape
 
 ;; Variable substitutions: ${var.name}

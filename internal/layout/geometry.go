@@ -124,12 +124,14 @@ func ResolveLayoutRoles(tc *tmux.Client, sess string) (string, string, string, s
 		}
 		return ""
 	}
-	edBefore := firstNonEmpty(partAt(0), tc.GetIdeVar(sess, "@ide_editor_before", "IDE_EDITOR_BEFORE"))
-	termBefore := firstNonEmpty(partAt(1), tc.GetIdeVar(sess, "@ide_term_before", "IDE_TERM_BEFORE"))
-	barRole := firstNonEmpty(partAt(2), tc.GetIdeVar(sess, "@ide_bar_role", "IDE_BAR_ROLE"), "term")
-	barBefore := firstNonEmpty(partAt(3), tc.GetIdeVar(sess, "@ide_bar_before", "IDE_BAR_BEFORE"), termBefore, "0")
-	leftRole := firstNonEmpty(partAt(4), tc.GetIdeVar(sess, "@ide_left_role", "IDE_LEFT_ROLE"))
-	rightRole := firstNonEmpty(partAt(5), tc.GetIdeVar(sess, "@ide_right_role", "IDE_RIGHT_ROLE"))
+	edBefore := constants.FirstNonEmpty(partAt(0), tc.GetIdeVar(sess, "@ide_editor_before", "IDE_EDITOR_BEFORE"))
+	termBefore := constants.FirstNonEmpty(partAt(1), tc.GetIdeVar(sess, "@ide_term_before", "IDE_TERM_BEFORE"))
+	barRole := constants.FirstNonEmpty(partAt(2), tc.GetIdeVar(sess, "@ide_bar_role", "IDE_BAR_ROLE"), "term")
+	barBefore := constants.FirstNonEmpty(
+		partAt(3), tc.GetIdeVar(sess, "@ide_bar_before", "IDE_BAR_BEFORE"), termBefore, "0",
+	)
+	leftRole := constants.FirstNonEmpty(partAt(4), tc.GetIdeVar(sess, "@ide_left_role", "IDE_LEFT_ROLE"))
+	rightRole := constants.FirstNonEmpty(partAt(5), tc.GetIdeVar(sess, "@ide_right_role", "IDE_RIGHT_ROLE"))
 
 	if leftRole == "" || rightRole == "" || leftRole == rightRole || leftRole == barRole || rightRole == barRole {
 		switch barRole {
@@ -382,7 +384,7 @@ func UnparkRolePane(tc *tmux.Client, sess, role, mainWin, aiPane, editorPane, te
 	}
 
 	if role == barRole {
-		savedH := firstNonEmpty(
+		savedH := constants.FirstNonEmpty(
 			tc.GetIdeVar(sess, "@ide_bar_height", "IDE_BAR_HEIGHT"),
 			tc.GetIdeVar(sess, "@ide_term_height", "IDE_TERM_HEIGHT"),
 		)
@@ -452,7 +454,7 @@ func UnparkRolePane(tc *tmux.Client, sess, role, mainWin, aiPane, editorPane, te
 				)
 			}
 		} else if firstPane != "" {
-			savedBH := firstNonEmpty(
+			savedBH := constants.FirstNonEmpty(
 				tc.GetIdeVar(sess, "@ide_bar_height", "IDE_BAR_HEIGHT"),
 				tc.GetIdeVar(sess, "@ide_term_height", "IDE_TERM_HEIGHT"),
 			)
@@ -477,7 +479,7 @@ func UnparkRolePane(tc *tmux.Client, sess, role, mainWin, aiPane, editorPane, te
 	}
 	if role == "editor" && sock != "" {
 		sock = nvimrpc.EnsureSessionEditorSocket(tc, sess, sock, editorPane)
-		nvimrpc.RecoverAndChecktime(sock, firstNonEmpty(
+		nvimrpc.RecoverAndChecktime(sock, constants.FirstNonEmpty(
 			tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 			tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 		), "")
@@ -602,7 +604,7 @@ func ParkRolePane(tc *tmux.Client, sess, role, mainWin, aiPane, editorPane, term
 		tc.Runner.Run("select-window", "-t", mainWin, ";", "select-pane", "-t", fallbackPane)
 		if fallbackPane == editorPane && sock != "" {
 			sock = nvimrpc.EnsureSessionEditorSocket(tc, sess, sock, editorPane)
-			nvimrpc.RecoverAndChecktime(sock, firstNonEmpty(
+			nvimrpc.RecoverAndChecktime(sock, constants.FirstNonEmpty(
 				tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 				tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 			), "")
@@ -664,7 +666,7 @@ func SwapIdePane(tc *tmux.Client, rawDir, targetArg string, stderr io.Writer) in
 		for _, ln := range strings.Split(raw, "\n") {
 			ln = strings.TrimRight(ln, "\r")
 			if strings.HasPrefix(ln, optsPfx) {
-				op := splitPad(ln[len(optsPfx):], constants.TmuxSep, 6)
+				op := constants.SplitPad(ln[len(optsPfx):], constants.TmuxSep, 6)
 				editorPane, aiPane, termPane, mainWin, layoutMode, dockedIn = op[0], op[1], op[2], op[3], op[4], op[5]
 			} else if strings.HasPrefix(ln, panePfx) {
 				pp := strings.Split(ln[len(panePfx):], constants.TmuxSep)
@@ -710,7 +712,7 @@ func SwapIdePane(tc *tmux.Client, rawDir, targetArg string, stderr io.Writer) in
 	aiPane = resolveSwapRole(aiPane, "ai", "@ide_ai_pane", "IDE_AI_PANE", true)
 	termPane = resolveSwapRole(
 		termPane, "term", "@ide_term_pane", "IDE_TERM_PANE",
-		firstNonEmpty(layoutMode, "3pane") != "2pane",
+		constants.FirstNonEmpty(layoutMode, "3pane") != "2pane",
 	)
 
 	mainWinValid := false
@@ -787,9 +789,9 @@ func StatusClick(tc *tmux.Client, xStr, targetArg string, stderr io.Writer) int 
 		"#{@ide_role}", "#{@ide_ai_cli}", "#{window_zoomed_flag}", "#{T:status-left}",
 		"#{window_name}", "#{client_width}", "#{@ide_ai_parked}", "#{@ide_ed_parked}", "#{@ide_term_parked}",
 	}, constants.TmuxSep))
-	p := splitPad(info, constants.TmuxSep, 9)
+	p := constants.SplitPad(info, constants.TmuxSep, 9)
 	role := p[0]
-	aiCLI := firstNonEmpty(p[1], "AI")
+	aiCLI := constants.FirstNonEmpty(p[1], "AI")
 	zoomed := p[2] == "1"
 	statusLeftRaw := p[3]
 	winName := p[4]
@@ -845,21 +847,4 @@ func StatusClick(tc *tmux.Client, xStr, targetArg string, stderr io.Writer) int 
 		tc.Runner.Run("resize-pane", "-Z", "-t", "="+sess+":")
 	}
 	return 0
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func splitPad(s, sep string, n int) []string {
-	parts := strings.Split(s, sep)
-	for len(parts) < n {
-		parts = append(parts, "")
-	}
-	return parts[:n]
 }

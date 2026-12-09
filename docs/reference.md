@@ -23,7 +23,7 @@ Pass any combination of these flags to `./setup.sh`:
 | `(default)` | on | Full machine setup: native OS packages via `apt`, `dnf`, or `brew` plus user environment (requires `sudo`) |
 | `--user` | off | Configure user dotfiles, utilities, MesloLGS Nerd Font Mono, and tools only (no `sudo` required) |
 | `--system-only` | off | Provision native OS packages and system runtimes only |
-| `--uninstall[=<target>]` | off | Remove managed artifacts: `all` (default when bare) or comma-separated `dotfiles,fonts,bin` |
+| `--uninstall[=<target>]` | off | Remove managed artifacts (`all` default, or `dotfiles,fonts,bin`), preserving unmanaged `~/.vim/bundle` and `~/.vim/autoload` and restoring `ZSH_THEME="robbyrussell"` |
 | `--os <distro>` | auto | Target OS family override: `ubuntu` (Debian and `apt`), `fedora` (RHEL and `dnf`), or `macos` (Homebrew) |
 | `--db <engine,...>` | `none` | Database server daemons to install: `postgres`, `mariadb`, `all`, or `none` (client CLIs install unless `db` is in `--skip`) |
 | `--gui[=<app,...>]` | `none` | Optional desktop apps: bare `--gui` (or `all`) installs `ghostty,chrome,code`, or pass comma-separated `ghostty,chrome,code,intellij,intellij-ultimate,none` |
@@ -67,7 +67,7 @@ workspaces:
 | `Prefix + b` | Tmux | Toggle top Tmux status bar visibility |
 | `Prefix + r` | Tmux | Refresh active IDE sessions (`ide refresh`) or reload `~/.tmux.conf` |
 | `Alt+?`, `Space ?`, or `Prefix + ?` | Universal | Open interactive keybinding cheatsheet popup (`ide keys`, or `F1` inside `ide -s` and the cheatsheet) |
-| `Click status bar` | Tmux mouse | Left-click session or fleet badge for workspace switcher, attention badge for next waiting AI, pane badges to focus, or `Help`. Right-click for workspace menu |
+| `Click status bar` | Tmux mouse | Left-click, double-click, or triple-click session or `fleet` badge for workspace switcher, `attn` for next waiting AI, or `tab_*` badges to focus (right-click for workspace menu) |
 | `Alt+c` or `Alt+v` | Universal | Copy selection to clipboard and clear highlight (`Escape` clears) or paste from clipboard |
 | `Ctrl+Click` or `Alt+Click` | Shell, AI, and Editor | Open terminal paths, compiler errors, or URLs. In Neovim, follow Markdown links, images, `#anchors`, or code definitions |
 | `gx` | Neovim normal | Open link or image target under cursor (`#anchor`, path, or URL), falling back to go-to-definition |
@@ -237,4 +237,4 @@ Executable utilities symlinked into `~/.local/bin/` (all accept `-h` or `--help`
 | `repeat-until-success` | `-n <attempts>`, `-s, -d <seconds>`, `-t`, `-h, --help`, `<command> [args...]` | Retry a command up to `N` attempts (default `10`) with a configurable delay in seconds (default `30`) |
 | `sum` | `-d <delim>`, `-k <col>`, `-H`, `-a`, `-s`, `-f <fmt>`, `-t`, `-h, --help`, `[numbers... \| files...]` | Sum numbers from stdin, files, or arguments with support for CSV columns, human byte units, averages, and summary statistics |
 | `theme` | `-l, --list`, `--plain`, `-c, --current`, `-s, --set <name>`, `--holiday`, `-p, --preview [name]`, `--env [name]`, `--create <name> [--from <base>] [-f, --force]`, `--path`, `--no-live`, `-n, --dry-run [name]`, `-h, --help`, `[name]` | Switch, preview, or scaffold color themes across terminal emulators, editors, Tmux, prompts, and CLI viewers |
-| `update-system` | `--all`, `--system-only`, `--skip <target,...>`, `--macos-system`, `--os <distro>`, `-i, --interactive`, `-n, --dry-run`, `-h, --help` | Cross-platform system package and toolchain updater (APT, DNF, Homebrew, Pacman, Snap, Flatpak, and Mise) |
+| `update-system` | `--all`, `--system-only`, `--skip <target,...>`, `--macos-system`, `--os <distro>`, `-i, --interactive`, `-n, --dry-run`, `-h, --help` | Cross-platform system package and toolchain updater (APT, DNF, Homebrew, Pacman, Snap, Flatpak, and Mise; set `HOME_SETTINGS_UPDATE_LOCK=1` to upgrade when `mise.lock` symlinks to the repo) |

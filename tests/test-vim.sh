@@ -34,6 +34,8 @@ if command -v vim.tiny >/dev/null 2>&1; then
         fail "dotfiles/.vimrc vim.tiny (-eval)" "vim.tiny failed or emitted errors: $(tr '\n' ' ' < "$TINY_ERR")"
     fi
     rm -f "$TINY_ERR" "$TINY_SAVE"
+else
+    skip "dotfiles/.vimrc vim.tiny (-eval) compatibility" "vim.tiny not installed" "vim_tiny"
 fi
 
 if ! grep -E '^highlight Diff[A-Za-z]+.*[ \t]+$' "$SCRIPT_DIR/dotfiles/.vimrc" >/dev/null 2>&1; then
@@ -568,6 +570,21 @@ else
 fi
 rm -rf "$VIM_KEYMAP_TMP"
 
+# M9 regression: standalone .vimrc :Theme preserves pre-existing theme-env.sh when bin/theme is absent
+VIM_ENV_TMP="$(mktemp -d)"
+mkdir -p "$VIM_ENV_TMP/.config/home-settings"
+cp "$SCRIPT_DIR/dotfiles/.vimrc" "$VIM_ENV_TMP/.vimrc"
+printf '# sentinel theme-env\nexport FZF_DEFAULT_OPTS="--color=bg:#123456"\n' > "$VIM_ENV_TMP/.config/home-settings/theme-env.sh"
+if env -i HOME="$VIM_ENV_TMP" XDG_CONFIG_HOME="$VIM_ENV_TMP/.config" PATH="/usr/bin:/bin" TERM="xterm-256color" \
+    vim -Nu "$VIM_ENV_TMP/.vimrc" -i NONE -es -c "Theme nord" -c "qall!" </dev/null >/dev/null 2>&1 && \
+   grep -Fq '# sentinel theme-env' "$VIM_ENV_TMP/.config/home-settings/theme-env.sh" && \
+   [ "$(cat "$VIM_ENV_TMP/.config/home-settings/theme" 2>/dev/null || true)" = "nord" ]; then
+    pass "Standalone .vimrc :Theme preserves existing theme-env.sh when bin/theme is absent"
+else
+    fail "Standalone .vimrc :Theme theme-env.sh preservation" "theme-env.sh=$(cat "$VIM_ENV_TMP/.config/home-settings/theme-env.sh" 2>/dev/null || true)"
+fi
+rm -rf "$VIM_ENV_TMP"
+
 # Test 5: Verify fallback Vim zero-external-dependency architecture
 echo -e "\n[5/6] Testing fallback Vim zero-external-dependency architecture..."
 if [ ! -f "$SCRIPT_DIR/setup/modules/50-vim.sh" ] && ! grep -q '50-vim.sh' "$SCRIPT_DIR/setup.sh"; then
@@ -763,6 +780,8 @@ EOF
         else
             fail "Lua syntax error" "Lua syntax check failed"
         fi
+    else
+        skip "Neovim Lua syntax and empty XDG_CONFIG_HOME checks" "nvim, luajit, and lua not installed" "nvim"
     fi
 
     C_QUERY="$SCRIPT_DIR/dotfiles/.config/nvim/after/queries/c/highlights.scm"
@@ -2094,6 +2113,8 @@ EOF
         fi
         rm -rf "$TEMP_NVIM_XDG_CONFIG" 2>/dev/null || { sleep 0.2; rm -rf "$TEMP_NVIM_XDG_CONFIG" || true; }
         parse_subshell_results <<< "$NVIM_RESULTS"
+    else
+        skip "Neovim headless syntax and highlight inspection" "nvim not installed" "nvim"
     fi
 
     # Verify that over SSH (SSH_CONNECTION set, DISPLAY unset), init.lua never spoofs DISPLAY=":0" from a background
@@ -2630,6 +2651,9 @@ end
 local test_dir = vim.env.NVIM_FLEET_DIR
 local ide_home = test_dir .. "/mock home"
 local ide_bin = ide_home .. "/.local/bin/ide"
+vim.fn.mkdir(ide_home .. "/.local/bin", "p")
+vim.fn.writefile({ "#!/bin/sh", "printf 'alpha-ws\\nbeta-ws\\n'" }, ide_bin)
+vim.fn.setfperm(ide_bin, "rwxr-xr-x")
 vim.env.HOME = ide_home
 vim.env.TMUX = "/tmp/mock-tmux,999,0"
 vim.env.TMUX_PANE = "%42"
@@ -4626,6 +4650,8 @@ PY
             else
                 fail "Neovim solarized.images standalone PTY E2E" "Expected 'OK', got '$IMG_PTY_OUT'"
             fi
+        else
+            skip "Neovim solarized.images standalone PTY E2E" "python3 or ImageMagick (magick/convert) not installed" "magick"
         fi
 
         if command -v tmux >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && { command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1; }; then
@@ -4959,6 +4985,8 @@ PY
             else
                 fail "Neovim solarized.images live tmux =session lifecycle" "Expected 'OK', got '$IMG_TMUX_OUT'"
             fi
+        else
+            skip "Neovim solarized.images tmux client_termtype & spinner E2E" "tmux, python3, or ImageMagick not installed" "magick"
         fi
 
         # Headless snacks.nvim API surface guard test (verifies M.check_snacks_api + graceful api_mismatch degradation)
@@ -5020,6 +5048,8 @@ EOF
         else
             fail "Neovim solarized.images API surface guard" "Expected SNACKS_API_GUARD_OK, got: $IMG_API_OUT"
         fi
+    else
+        skip "Neovim runtime integration suite (SSH, links, :Theme, LSP, images)" "nvim not installed" "nvim"
     fi
 else
     fail "Neovim init.lua missing" "Expected dotfiles/.config/nvim/init.lua"

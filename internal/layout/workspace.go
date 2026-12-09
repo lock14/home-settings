@@ -17,32 +17,58 @@ import (
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keys"
 	"github.com/lock14/home-settings/internal/nvimrpc"
+	"github.com/lock14/home-settings/internal/proc"
 	"github.com/lock14/home-settings/internal/tmux"
 )
+
+func respawnAIPane(
+	tc *tmux.Client,
+	aiPaneID, targetDir, sess, aiCLI, nvimSocket, initRoot, edPaneID, ideNotifyEnv string,
+) {
+	respArgs := append([]string{"respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir},
+		sessionEnvFlags(sess, aiCLI, nvimSocket, initRoot, edPaneID, ideNotifyEnv)...)
+	if _, rc := tc.Runner.Run(respArgs...); rc != 0 {
+		shell := constants.FirstNonEmpty(os.Getenv("SHELL"), "/bin/zsh")
+		notifyKV := ""
+		if ideNotifyEnv != "" {
+			notifyKV = "IDE_NOTIFY=" + constants.ShellQuote(ideNotifyEnv) + " "
+		}
+		respCmd := fmt.Sprintf(
+			"env IDE_SESSION=%s IDE_AI_CLI=%s NVIM_IDE_SOCKET=%s "+
+				"NVIM_IDE_PANE=%s IDE_INITIAL_ROOT=%s %sFORCE_HYPERLINK=1 %s -l",
+			constants.ShellQuote(sess), constants.ShellQuote(aiCLI), constants.ShellQuote(nvimSocket),
+			constants.ShellQuote(edPaneID), constants.ShellQuote(initRoot), notifyKV, constants.ShellQuote(shell),
+		)
+		tc.Runner.Run("respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir, respCmd)
+	}
+	if aiCmd := nvimrpc.ResolveAICmd(aiCLI); aiCmd != "" {
+		tc.Runner.Run("send-keys", "-t", aiPaneID, " "+aiCmd, "C-m")
+	}
+}
 
 // SwitchOrRestartSessionAgent switches or restarts the AI Agent CLI inside targetArg.
 func SwitchOrRestartSessionAgent(tc *tmux.Client, targetArg, requestedCLI string, focusAI bool, stderr io.Writer) int {
 	sess := tc.ResolveTargetSession(targetArg)
 	if sess == "" || !tc.SessionExists(sess) || !tc.CheckIsIdeSession(sess) {
-		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(firstNonEmpty(sess, targetArg)))
+		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
 		return 1
 	}
 	dock.UndockSessionIfDocked(tc, sess, "")
-	curCLI := firstNonEmpty(tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), os.Getenv("IDE_AI_CLI"), "agy")
+	curCLI := constants.FirstNonEmpty(tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), os.Getenv("IDE_AI_CLI"), "agy")
 	isRestart := requestedCLI == "" || requestedCLI == "restart"
 	newCLI := requestedCLI
 	if isRestart {
 		newCLI = curCLI
 	}
 
-	rt := firstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
-	targetDir := firstNonEmpty(
+	rt := constants.FirstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
+	targetDir := constants.FirstNonEmpty(
 		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 		tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 		constants.SafeGetwd(),
 	)
-	initRoot := firstNonEmpty(tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"), targetDir)
-	nvimSocket := firstNonEmpty(
+	initRoot := constants.FirstNonEmpty(tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"), targetDir)
+	nvimSocket := constants.FirstNonEmpty(
 		tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET"),
 		filepath.Join(rt, "nvim-ide-"+sess+".sock"),
 	)
@@ -65,25 +91,7 @@ func SwitchOrRestartSessionAgent(tc *tmux.Client, targetArg, requestedCLI string
 		return 0
 	}
 
-	respArgs := append([]string{"respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir},
-		sessionEnvFlags(sess, newCLI, nvimSocket, initRoot, edPaneID, ideNotifyEnv)...)
-	if _, rc := tc.Runner.Run(respArgs...); rc != 0 {
-		shell := firstNonEmpty(os.Getenv("SHELL"), "/bin/zsh")
-		notifyKV := ""
-		if ideNotifyEnv != "" {
-			notifyKV = "IDE_NOTIFY=" + constants.ShellQuote(ideNotifyEnv) + " "
-		}
-		respCmd := fmt.Sprintf(
-			"env IDE_SESSION=%s IDE_AI_CLI=%s NVIM_IDE_SOCKET=%s "+
-				"NVIM_IDE_PANE=%s IDE_INITIAL_ROOT=%s %sFORCE_HYPERLINK=1 %s -l",
-			constants.ShellQuote(sess), constants.ShellQuote(newCLI), constants.ShellQuote(nvimSocket),
-			constants.ShellQuote(edPaneID), constants.ShellQuote(initRoot), notifyKV, constants.ShellQuote(shell),
-		)
-		tc.Runner.Run("respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir, respCmd)
-	}
-	if aiCmd := nvimrpc.ResolveAICmd(newCLI); aiCmd != "" {
-		tc.Runner.Run("send-keys", "-t", aiPaneID, " "+aiCmd, "C-m")
-	}
+	respawnAIPane(tc, aiPaneID, targetDir, sess, newCLI, nvimSocket, initRoot, edPaneID, ideNotifyEnv)
 	if focusAI {
 		ToggleMainPane(tc, "focus-ai", sess, false, true, stderr)
 	}
@@ -192,7 +200,7 @@ func QuitIde(tc *tmux.Client, rawTargets []string, forceQuit, isKill bool, stdou
 				)
 				nvimrpc.SendWithFallback(sock, edCmd)
 				if !inPopup {
-					ToggleMainPane(tc, "focus-editor", firstNonEmpty(rt.raw, rt.sess), false, false, stderr)
+					ToggleMainPane(tc, "focus-editor", constants.FirstNonEmpty(rt.raw, rt.sess), false, false, stderr)
 					msgTxt := fmt.Sprintf(
 						"Unsaved changes in '%s' (%d buffer(s))! Save (:wqa) or use --force",
 						rt.sess, modified,
@@ -227,7 +235,7 @@ func QuitIde(tc *tmux.Client, rawTargets []string, forceQuit, isKill bool, stdou
 	for _, it := range toKill {
 		dock.UndockSessionIfDocked(tc, it.sess, "")
 	}
-	runtimeDir := firstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
+	runtimeDir := constants.FirstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
 	for _, it := range toKill {
 		closeAndUnlinkNvimSockets(it.sess, it.sock, runtimeDir, 30, 100*time.Millisecond, false)
 	}
@@ -315,12 +323,14 @@ func CdIdeWorkspace(tc *tmux.Client, rawTarget, targetArg string, stderr io.Writ
 		return 1
 	}
 	initRoot := tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT")
-	curWorkdir := firstNonEmpty(tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"), initRoot, constants.SafeGetwd())
+	curWorkdir := constants.FirstNonEmpty(
+		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"), initRoot, constants.SafeGetwd(),
+	)
 
 	var targetDir string
 	switch {
 	case rawTarget == "--reset" || rawTarget == "~" || rawTarget == "-":
-		if initRoot != "" && isDir(initRoot) {
+		if initRoot != "" && constants.IsDir(initRoot) {
 			targetDir = initRoot
 		} else {
 			targetDir = curWorkdir
@@ -334,16 +344,16 @@ func CdIdeWorkspace(tc *tmux.Client, rawTarget, targetArg string, stderr io.Writ
 			cand2 = filepath.Join(initRoot, rawTarget)
 		}
 		switch {
-		case isDir(cand1):
+		case constants.IsDir(cand1):
 			targetDir = cand1
-		case cand2 != "" && isDir(cand2):
+		case cand2 != "" && constants.IsDir(cand2):
 			targetDir = cand2
 		default:
 			targetDir = filepath.Join(constants.SafeGetwd(), rawTarget)
 		}
 	}
 
-	if !isDir(targetDir) {
+	if !constants.IsDir(targetDir) {
 		_, _ = fmt.Fprintf(stderr, "Error: Directory '%s' does not exist.\n", targetDir)
 		return 1
 	}
@@ -378,9 +388,7 @@ func CdIdeWorkspace(tc *tmux.Client, rawTarget, targetArg string, stderr io.Writ
 			"#{pane_current_command}"+constants.TmuxSep+"#{pane_current_path}",
 		)
 		if termCmd, termPath, ok := strings.Cut(info, constants.TmuxSep); ok {
-			isShell := strings.HasPrefix(termCmd, "zsh") ||
-				strings.HasPrefix(termCmd, "bash") ||
-				strings.HasPrefix(termCmd, "sh")
+			isShell := strings.TrimSpace(termCmd) != "" && proc.IsBareShellCmd(termCmd)
 			if isShell && termPath != targetDir {
 				tc.Runner.Run(
 					"send-keys", "-t", termPane, "C-u",
@@ -404,7 +412,7 @@ func RefreshIdeSessions(tc *tmux.Client, targetArg, ideSelf string, stdout, stde
 		}
 		sess := tc.ResolveTargetSession(targetArg)
 		if sess == "" || !tc.SessionExists(sess) || !tc.CheckIsIdeSession(sess) {
-			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(firstNonEmpty(sess, targetArg)))
+			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
 			return 1
 		}
 		for _, it := range rawSessions {
@@ -447,12 +455,12 @@ func RefreshIdeSessions(tc *tmux.Client, targetArg, ideSelf string, stdout, stde
 			tc.GetIdeVar(it.Sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 			homeDir,
 		} {
-			if cand != "" && isDir(cand) {
+			if cand != "" && constants.IsDir(cand) {
 				fbDir = cand
 				break
 			}
 		}
-		rawSock := firstNonEmpty(it.IdeSock, tc.GetIdeVar(it.Sess, "@ide_socket", "NVIM_IDE_SOCKET"))
+		rawSock := constants.FirstNonEmpty(it.IdeSock, tc.GetIdeVar(it.Sess, "@ide_socket", "NVIM_IDE_SOCKET"))
 		sock := rawSock
 		if hasNvim {
 			sock = nvimrpc.EnsureSessionEditorSocket(tc, it.Sess, rawSock, "")
@@ -487,24 +495,24 @@ func LaunchOrAttachWorkspace(
 	aiCLIFromFlag, detachMode bool,
 	stderr io.Writer,
 ) int {
-	runtimeDir := firstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
-	ideAICLI := firstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
+	runtimeDir := constants.FirstNonEmpty(os.Getenv("XDG_RUNTIME_DIR"), "/tmp")
+	ideAICLI := constants.FirstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
 	ideNotifyEnv, hasNotifyEnv := os.LookupEnv("IDE_NOTIFY")
 
 	var session, targetDir, nvimSocket string
 	sessionExisted := false
 
 	if targetArg != "" && !strings.ContainsRune(targetArg, '/') && targetArg != "." && targetArg != ".." &&
-		!strings.HasPrefix(targetArg, "~") && !isDir(targetArg) &&
+		!strings.HasPrefix(targetArg, "~") && !constants.IsDir(targetArg) &&
 		tc.SessionExists(targetArg) && tc.CheckIsIdeSession(targetArg) {
 		session = targetArg
 		sessionExisted = true
-		targetDir = firstNonEmpty(
+		targetDir = constants.FirstNonEmpty(
 			tc.GetIdeVar(session, "@ide_workdir", "IDE_WORKDIR"),
 			tc.GetIdeVar(session, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 			constants.SafeGetwd(),
 		)
-		nvimSocket = firstNonEmpty(
+		nvimSocket = constants.FirstNonEmpty(
 			tc.GetIdeVar(session, "@ide_socket", "NVIM_IDE_SOCKET"),
 			filepath.Join(runtimeDir, "nvim-ide-"+session+".sock"),
 		)
@@ -514,14 +522,14 @@ func LaunchOrAttachWorkspace(
 		switch {
 		case targetArg == "":
 			wd := constants.SafeGetwd()
-			if !isDir(wd) {
+			if !constants.IsDir(wd) {
 				_, _ = fmt.Fprintf(stderr, "Error: Directory '%s' does not exist.\n", wd)
 				return 1
 			}
 			targetDir, _ = filepath.Abs(wd)
 		case targetArg == "." || targetArg == ".." ||
 			strings.HasPrefix(targetArg, "./") || strings.HasPrefix(targetArg, "../"):
-			if !isDir(targetArg) {
+			if !constants.IsDir(targetArg) {
 				_, _ = fmt.Fprintf(stderr, "Error: Directory '%s' does not exist.\n", targetArg)
 				return 1
 			}
@@ -531,7 +539,7 @@ func LaunchOrAttachWorkspace(
 			if targetArg == "~" || strings.HasPrefix(targetArg, "~/") {
 				candTarget = constants.ExpandUser(targetArg)
 			}
-			if isDir(candTarget) {
+			if constants.IsDir(candTarget) {
 				absCand, _ := filepath.Abs(candTarget)
 				if alreadyResolved {
 					targetDir = absCand
@@ -608,13 +616,25 @@ func LaunchOrAttachWorkspace(
 			"-s", session, "-n", "ide", "-c", targetDir,
 			"-x", strconv.Itoa(cols), "-y", strconv.Itoa(winLines),
 		}, baseEnv...)
-		initInfo := tc.Out(initArgs...)
-		paneAI, mainWin, _ := strings.Cut(initInfo, "\t")
+		initInfo, initRC := tc.Runner.Run(initArgs...)
+		initInfo = strings.TrimRight(initInfo, "\r\n")
+		paneAI, mainWin, okInit := strings.Cut(initInfo, "\t")
+		paneAI, mainWin = strings.TrimSpace(paneAI), strings.TrimSpace(mainWin)
+		if initRC != 0 || !okInit || paneAI == "" || mainWin == "" {
+			_, _ = fmt.Fprintf(stderr, "Error: Failed to create tmux session '%s'.\n", session)
+			return 1
+		}
 		edArgs := append([]string{
 			"split-window", "-h", "-P", "-F", "#{pane_id}",
 			"-t", paneAI, "-l", "50%", "-c", targetDir,
 		}, baseEnv...)
-		paneEditor := tc.Out(edArgs...)
+		paneEditorRaw, edRC := tc.Runner.Run(edArgs...)
+		paneEditor := strings.TrimSpace(paneEditorRaw)
+		if edRC != 0 || paneEditor == "" {
+			tc.Runner.Run("kill-session", "-t", "="+session)
+			_, _ = fmt.Fprintf(stderr, "Error: Failed to create Editor pane for session '%s'.\n", session)
+			return 1
+		}
 
 		termParked := "1"
 		if layoutMode == "3pane" {
@@ -647,7 +667,13 @@ func LaunchOrAttachWorkspace(
 				"-t", mainWin, "-l", "25%", "-c", targetDir,
 			}, baseEnv...)
 			tmArgs = append(tmArgs, "-e", "NVIM_IDE_PANE="+paneEditor)
-			paneTerm = tc.Out(tmArgs...)
+			paneTermRaw, tmRC := tc.Runner.Run(tmArgs...)
+			paneTerm = strings.TrimSpace(paneTermRaw)
+			if tmRC != 0 || paneTerm == "" {
+				tc.Runner.Run("kill-session", "-t", "="+session)
+				_, _ = fmt.Fprintf(stderr, "Error: Failed to create Shell pane for session '%s'.\n", session)
+				return 1
+			}
 			varPairs = append(varPairs, tmux.IdeVarPair{Opt: "@ide_term_pane", Env: "IDE_TERM_PANE", Val: paneTerm})
 		}
 
@@ -693,28 +719,13 @@ func LaunchOrAttachWorkspace(
 				})
 				tc.Runner.Run("kill-session", "-t", "=ai-"+session)
 				aiPaneID := tc.ResolveRolePane(session, "ai", "@ide_ai_pane", "IDE_AI_PANE")
-				initRootVal := firstNonEmpty(tc.GetIdeVar(session, "@ide_initial_root", "IDE_INITIAL_ROOT"), targetDir)
+				initRootVal := constants.FirstNonEmpty(
+					tc.GetIdeVar(session, "@ide_initial_root", "IDE_INITIAL_ROOT"), targetDir,
+				)
 				if tc.PaneExists(aiPaneID) {
-					respArgs := append([]string{"respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir},
-						sessionEnvFlags(session, ideAICLI, nvimSocket, initRootVal, edExisting, ideNotifyEnv)...)
-					if _, rc := tc.Runner.Run(respArgs...); rc != 0 {
-						shell := firstNonEmpty(os.Getenv("SHELL"), "/bin/zsh")
-						notifyKV := ""
-						if ideNotifyEnv != "" {
-							notifyKV = "IDE_NOTIFY=" + constants.ShellQuote(ideNotifyEnv) + " "
-						}
-						respCmd := fmt.Sprintf(
-							"env IDE_SESSION=%s IDE_AI_CLI=%s NVIM_IDE_SOCKET=%s "+
-								"NVIM_IDE_PANE=%s IDE_INITIAL_ROOT=%s %sFORCE_HYPERLINK=1 %s -l",
-							constants.ShellQuote(session), constants.ShellQuote(ideAICLI),
-							constants.ShellQuote(nvimSocket), constants.ShellQuote(edExisting),
-							constants.ShellQuote(initRootVal), notifyKV, constants.ShellQuote(shell),
-						)
-						tc.Runner.Run("respawn-pane", "-k", "-t", aiPaneID, "-c", targetDir, respCmd)
-					}
-					if aiCmd := nvimrpc.ResolveAICmd(ideAICLI); aiCmd != "" {
-						tc.Runner.Run("send-keys", "-t", aiPaneID, " "+aiCmd, "C-m")
-					}
+					respawnAIPane(
+						tc, aiPaneID, targetDir, session, ideAICLI, nvimSocket, initRootVal, edExisting, ideNotifyEnv,
+					)
 				}
 			}
 		}
@@ -770,9 +781,4 @@ func LaunchOrAttachWorkspace(
 		_ = syscall.Exec(tmuxBin, []string{"tmux", "attach-session", "-t", "=" + session}, os.Environ())
 	}
 	return 0
-}
-
-func isDir(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
 }

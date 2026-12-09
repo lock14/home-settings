@@ -847,6 +847,8 @@ finally:
 print("ok" if not bad else "; ".join(bad))
 PY
 )"
+else
+    skip "_terraform Zsh PTY completion checks" "python3 not installed" "python3"
 fi
 
 if tf_comp_err="$(HOME="$MOCK_TF_HOME" PATH="$MOCK_TF_HOME/bin:/usr/bin:/bin" "$ZSH_BIN" -f "$MOCK_TF_HOME/test-tf-comp.zsh" "$SCRIPT_DIR/dotfiles/.zsh-completions" 2>&1)" && [ -z "$tf_comp_err" ] && [ "$tf_zsh_pty" = "ok" ]; then

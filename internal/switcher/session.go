@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -80,21 +81,21 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 	if o.ClientName != "" {
 		if o.Snap.ClientW > 0 && o.Snap.ClientH > 0 {
 			popW := int(float64(o.Snap.ClientW) * 0.90)
-			if minW := minInt(82, o.Snap.ClientW); popW < minW {
+			if minW := min(82, o.Snap.ClientW); popW < minW {
 				popW = minW
 			}
 			if popW > o.Snap.ClientW {
 				popW = o.Snap.ClientW
 			}
 			popH := int(float64(o.Snap.ClientH) * 0.85)
-			if minH := minInt(22, o.Snap.ClientH); popH < minH {
+			if minH := min(22, o.Snap.ClientH); popH < minH {
 				popH = minH
 			}
 			if popH > o.Snap.ClientH {
 				popH = o.Snap.ClientH
 			}
-			swCols = maxInt(20, popW-2)
-			swRows = maxInt(10, popH-2)
+			swCols = max(20, popW-2)
+			swRows = max(10, popH-2)
 			popWArg = strconv.Itoa(popW)
 			popHArg = strconv.Itoa(popH)
 		} else {
@@ -109,8 +110,8 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 		if th <= 0 {
 			th = 48
 		}
-		swCols = maxInt(40, tw)
-		swRows = maxInt(16, th)
+		swCols = max(40, tw)
+		swRows = max(16, th)
 	}
 	if swCols < SideBySideMinCols {
 		return 0, false
@@ -159,7 +160,7 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 			}
 		}
 		targetPane, healedAI = dock.SelectDockableAIPane(initialTop, recAI0, o.Snap.PaneDockMap, o.Snap.SessPanes)
-		initAICLI := firstNonEmpty(initMeta.AICLI, "AI")
+		initAICLI := constants.FirstNonEmpty(initMeta.AICLI, "AI")
 		if busyInitLabel != "" {
 			initLabel = busyInitLabel
 		} else {
@@ -171,7 +172,7 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 	if initialTop != "" && initialEntry.QuitErr == "" {
 		seededSess = initialTop
 	}
-	leftPaneW := maxInt(36, swCols-int(float64(swCols)*0.56)-1)
+	leftPaneW := max(36, swCols-int(float64(swCols)*0.56)-1)
 	seedFileArg := ""
 	if seededSess != "" {
 		seedFileArg = seedFile
@@ -183,7 +184,7 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 		HexMap:              hexMap,
 		SupportsModernBinds: supportsModernBinds,
 		SwSess:              swSess,
-		PaneH:               maxInt(1, swRows-1),
+		PaneH:               max(1, swRows-1),
 		PaneW:               leftPaneW,
 		SeedSess:            seededSess,
 		SeedFile:            seedFileArg,
@@ -411,13 +412,34 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 			}()
 			select {
 			case <-doneWait:
-			case <-time.After(300 * time.Millisecond):
+			case <-time.After(600 * time.Millisecond):
 			}
 			dock.CleanupSwitcherSession(tc, swSess)
 			_ = os.RemoveAll(swTmpDir)
 		})
 	}
-	defer cleanupSwState()
+	sigCh := make(chan os.Signal, 4)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	var pendingSig os.Signal
+	consumeSig := func() os.Signal {
+		if pendingSig != nil {
+			return pendingSig
+		}
+		select {
+		case s := <-sigCh:
+			pendingSig = s
+		default:
+		}
+		return pendingSig
+	}
+	defer func() {
+		consumeSig()
+		cleanupSwState()
+		signal.Stop(sigCh)
+		if sig, ok := pendingSig.(syscall.Signal); ok {
+			_ = syscall.Kill(os.Getpid(), sig)
+		}
+	}()
 
 	useFifo := syscall.Mkfifo(inFile, 0o600) == nil
 	if useFifo {
@@ -491,7 +513,10 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 	initOK := false
 	func() {
 		defer signalDockDecided()
-		dock.WithSwitcherLock(swSess, sockPath, func(_ *[]os.Signal) {
+		lockSig := dock.WithSwitcherLockDefer(swSess, sockPath, func(hasSignal func() bool) {
+			if hasSignal() || consumeSig() != nil {
+				return
+			}
 			borderStyle := fmt.Sprintf("fg=%s,bg=%s", hexMap["BASE01"], hexMap["BASE03"])
 			initCmd := []string{
 				"new-session", "-d", "-P", "-F", "#{pane_id}::#{window_id}",
@@ -512,7 +537,8 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_switcher", "1", ";",
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_owner_pid", strconv.Itoa(os.Getpid()), ";",
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_client", o.ClientName, ";",
-				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_origin", firstNonEmpty(o.OriginSess, o.CurSess), ";",
+				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_origin",
+				constants.FirstNonEmpty(o.OriginSess, o.CurSess), ";",
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_result_file", resFile, ";",
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_mode", "sessions", ";",
 				"set-option", "-q", "-t", "="+swSess+":", "@ide_sw_visited_ai", "0", ";",
@@ -535,7 +561,7 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 			}
 			fzfPane, swWin, _ := strings.Cut(initLines[0], "::")
 			fzfPane, swWin = strings.TrimSpace(fzfPane), strings.TrimSpace(swWin)
-			slotParts := splitPadTrim(initLines[1], "::", 4)
+			slotParts := constants.SplitPadTrim(initLines[1], "::", 4)
 			slotPane := slotParts[0]
 			slotTTY = slotParts[1]
 			slotW, _ = strconv.Atoi(slotParts[2])
@@ -566,12 +592,15 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 			tc.Runner.Run(wireCmds...)
 			initOK = true
 		})
-		if initOK && slotTTY != "" && slotW > 0 && slotH > 0 {
-			initPrevPane := firstNonEmpty(targetPane, initialEntry.PreviewPane)
+		if lockSig != nil && pendingSig == nil {
+			pendingSig = lockSig
+		}
+		if initOK && consumeSig() == nil && slotTTY != "" && slotW > 0 && slotH > 0 {
+			initPrevPane := constants.FirstNonEmpty(targetPane, initialEntry.PreviewPane)
 			preview.WriteSlotTTYViewport(tc, slotTTY, slotW, slotH, initPrevPane, esc, "")
 		}
 	}()
-	if !initOK {
+	if !initOK || consumeSig() != nil {
 		return 0, false
 	}
 
@@ -652,11 +681,11 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 	}
 
 	if resObj.Action == "launch" && resObj.Target != "" {
-		effLayout := firstNonEmpty(resObj.Layout, o.LayoutMode)
-		effAgent := firstNonEmpty(resObj.Agent, o.AICLI)
+		effLayout := constants.FirstNonEmpty(resObj.Layout, o.LayoutMode)
+		effAgent := constants.FirstNonEmpty(resObj.Agent, o.AICLI)
 		effFromFlag := resObj.Agent != "" || o.AICLIFromFlag
 		return LaunchPickedWorkspace(
-			tc, resObj.Target, o.IdeSelf, firstNonEmpty(o.OriginSess, o.CurSess),
+			tc, resObj.Target, o.IdeSelf, constants.FirstNonEmpty(o.OriginSess, o.CurSess),
 			effLayout, effAgent, effFromFlag, false, sockPath,
 		), true
 	}
@@ -669,53 +698,14 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 				"display-message", "-p", "-t", "="+resObj.Target+":",
 				"#{@ide_role}"+constants.TmuxSep+"#{@ide_ai_parked}",
 			)
-			tp := splitPadTrim(tInfo, constants.TmuxSep, 2)
+			tp := constants.SplitPadTrim(tInfo, constants.TmuxSep, 2)
 			if tp[0] == "ai" && tp[1] != "1" {
 				fleet.AckAISession(tc, []string{resObj.Target}, false, true, true)
 			}
 		}
-		rc := dock.SwitchOrAttachSession(tc, resObj.Target, firstNonEmpty(o.OriginSess, o.CurSess), sockPath)
+		rc := dock.SwitchOrAttachSession(tc, resObj.Target, constants.FirstNonEmpty(o.OriginSess, o.CurSess), sockPath)
 		fleet.AckAISession(tc, []string{resObj.Target}, true, false, false)
 		return rc, true
 	}
 	return 0, true
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func splitPadRaw(s, sep string, n int) []string {
-	parts := strings.Split(s, sep)
-	for len(parts) < n {
-		parts = append(parts, "")
-	}
-	return parts[:n]
-}
-
-func splitPadTrim(s, sep string, n int) []string {
-	raw := splitPadRaw(s, sep, n)
-	for i := range raw {
-		raw[i] = strings.TrimSpace(raw[i])
-	}
-	return raw
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

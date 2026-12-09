@@ -5,10 +5,23 @@ local M = {}
 
 local unpack_fn = table.unpack or unpack
 
+local function resolve_ide_bin()
+    local cand = vim.fn.expand("$HOME/.local/bin/ide")
+    if vim.fn.executable(cand) == 1 then
+        return cand
+    end
+    local exe = vim.fn.exepath("ide")
+    return (exe ~= "") and exe or nil
+end
+
 -- Runs `ide` for this Editor's own workspace, naming $IDE_SESSION explicitly when set so `ide`
 -- never guesses a session. Outside an `ide` session, `ide` falls back to exact $TMUX_PANE lookup.
 function M.ide_job(...)
-    local cmd = { vim.fn.expand("$HOME/.local/bin/ide"), ... }
+    local ide_bin = resolve_ide_bin()
+    if not ide_bin then
+        return
+    end
+    local cmd = { ide_bin, ... }
     local sess = vim.env.IDE_SESSION
     if sess and sess ~= "" then
         table.insert(cmd, sess)
@@ -30,7 +43,11 @@ local function tmux_ide_launcher(subcmd)
         if not vim.env.TMUX then
             return
         end
-        local cmd = { vim.fn.expand("$HOME/.local/bin/ide"), subcmd }
+        local ide_bin = resolve_ide_bin()
+        if not ide_bin then
+            return
+        end
+        local cmd = { ide_bin, subcmd }
         local opts = { detach = true }
         local sess = vim.env.IDE_SESSION
         if sess and sess ~= "" then
@@ -184,9 +201,13 @@ end
 
 local function open_ide_keys_popup()
     if vim.env.TMUX then
+        local ide_bin = resolve_ide_bin()
+        if not ide_bin then
+            return
+        end
         local pane = vim.env.TMUX_PANE or ""
         local t_flag = (pane ~= "") and ("-t " .. tmux_dquote(pane) .. " ") or ""
-        local sh_cmd = vim.fn.shellescape(vim.fn.expand("$HOME/.local/bin/ide")) .. " keys"
+        local sh_cmd = vim.fn.shellescape(ide_bin) .. " keys"
         local sh_q = tmux_dquote(sh_cmd)
         local p_wide_tall = "display-popup " .. t_flag .. "-E -w 108 -h 34 " .. sh_q
         local p_wide_fit = "display-popup " .. t_flag .. "-E -w 108 -h 100% " .. sh_q
@@ -270,7 +291,11 @@ local function quit_ide_or_nvim(force, target_sessions)
                 M.ide_job("quit")
             end
         else
-            local cmd = { vim.fn.expand("$HOME/.local/bin/ide"), "quit" }
+            local ide_bin = resolve_ide_bin()
+            if not ide_bin then
+                return
+            end
+            local cmd = { ide_bin, "quit" }
             if force then
                 table.insert(cmd, "--force")
             end
@@ -285,8 +310,8 @@ local function quit_ide_or_nvim(force, target_sessions)
 end
 
 local function complete_ide_sessions(arg_lead)
-    local ide_bin = vim.fn.expand("$HOME/.local/bin/ide")
-    if vim.fn.executable(ide_bin) ~= 1 then
+    local ide_bin = resolve_ide_bin()
+    if not ide_bin then
         return {}
     end
     local lines = vim.fn.systemlist({ ide_bin, "list", "--plain" })
@@ -339,7 +364,10 @@ local function run_ide_send(opts)
         target = vim.env.IDE_SESSION or ""
     end
     local mode_flag = opts.bang and "--switch" or "--no-focus"
-    local ide_bin = vim.fn.expand("$HOME/.local/bin/ide")
+    local ide_bin = resolve_ide_bin()
+    if not ide_bin then
+        return
+    end
     local l1 = math.min(opts.line1 or vim.fn.line("."), opts.line2 or vim.fn.line("."))
     local l2 = math.max(opts.line1 or vim.fn.line("."), opts.line2 or vim.fn.line("."))
     local has_range = (opts.range or 0) > 0
@@ -565,15 +593,6 @@ local function maybe_bind_editor_ide_socket()
                         cur = next_ppid
                     end
                     return "outside_pane"
-                end
-
-                local function resolve_ide_bin()
-                    local cand = vim.fn.expand("$HOME/.local/bin/ide")
-                    if vim.fn.executable(cand) == 1 then
-                        return cand
-                    end
-                    local exe = vim.fn.exepath("ide")
-                    return (exe ~= "") and exe or nil
                 end
 
                 local function delegate_heal_or_bind(bind_fn, unlink_first)

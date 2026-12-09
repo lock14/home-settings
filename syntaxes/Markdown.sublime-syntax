@@ -102,7 +102,7 @@ contexts:
         - include: scope:source.c
 
     # C++
-    - match: '^(\s*)(`{3,}|~{3,})\s*(cpp|c\+\+|cxx)\b.*$'
+    - match: '^(\s*)(`{3,}|~{3,})\s*(cpp|c\+\+|cxx)(?=\s|$).*$'
       captures:
         2: punctuation.definition.raw.code-fence.begin.markdown
         3: punctuation.definition.raw.code-fence.language.markdown
@@ -230,6 +230,292 @@ contexts:
             0: punctuation.definition.raw.code-fence.end.markdown
           pop: true
         - include: scope:source.makefile
+
+    # YAML
+    - match: '^(\s*)(`{3,}|~{3,})\s*(yaml|yml)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.yaml
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.yaml
+
+    # JSON
+    - match: '^(\s*)(`{3,}|~{3,})\s*(json|jsonc|json5)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.json
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.json
+
+    # TOML
+    - match: '^(\s*)(`{3,}|~{3,})\s*(toml)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.toml
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.toml
+
+    # TypeScript / JavaScript
+    - match: '^(\s*)(`{3,}|~{3,})\s*(typescript|ts|tsx|javascript|js|jsx|mjs|cjs)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.ts
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.ts
+
+    # HTML
+    - match: '^(\s*)(`{3,}|~{3,})\s*(html|htm|xhtml)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: text.html
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:text.html
+
+    # CSS
+    - match: '^(\s*)(`{3,}|~{3,})\s*(css)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.css
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.css
+
+    # XML
+    - match: '^(\s*)(`{3,}|~{3,})\s*(xml|svg|plist)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: text.xml
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:text.xml
+
+    # Java Properties
+    - match: '^(\s*)(`{3,}|~{3,})\s*(properties|ini)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.properties
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.properties
+
+    # Protocol Buffers
+    - match: '^(\s*)(`{3,}|~{3,})\s*(proto|protobuf)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.proto
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.proto
+
+    # Protocol Buffer Text Format
+    - match: '^(\s*)(`{3,}|~{3,})\s*(textproto|pbtxt|textpb|prototxt)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.textproto
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.textproto
+
+    # C#
+    - match: '^(\s*)(`{3,}|~{3,})\s*(cs|csharp|c#)(?=\s|$).*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.cs
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.cs
+
+    # Scala
+    - match: '^(\s*)(`{3,}|~{3,})\s*(scala|sc)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.scala
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.scala
+
+    # Ruby
+    - match: '^(\s*)(`{3,}|~{3,})\s*(ruby|rb)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.ruby
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.ruby
+
+    # Elixir
+    - match: '^(\s*)(`{3,}|~{3,})\s*(elixir|ex|exs)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.elixir
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.elixir
+
+    # Haskell
+    - match: '^(\s*)(`{3,}|~{3,})\s*(haskell|hs)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.haskell
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.haskell
+
+    # OCaml
+    - match: '^(\s*)(`{3,}|~{3,})\s*(ocaml|ml|mli)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.ocaml
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.ocaml
+
+    # Clojure
+    - match: '^(\s*)(`{3,}|~{3,})\s*(clojure|clj|cljs|cljc|edn)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.clojure
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.clojure
+
+    # Lean 4
+    - match: '^(\s*)(`{3,}|~{3,})\s*(lean|lean4)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.lean
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.lean
+
+    # GraphQL
+    - match: '^(\s*)(`{3,}|~{3,})\s*(graphql|graphqls|gql)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.graphql
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.graphql
+
+    # Starlark / Bazel
+    - match: '^(\s*)(`{3,}|~{3,})\s*(starlark|bzl|bazel)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.starlark
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.starlark
+
+    # Rego
+    - match: '^(\s*)(`{3,}|~{3,})\s*(rego)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.rego
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.rego
+
+    # Zig
+    - match: '^(\s*)(`{3,}|~{3,})\s*(zig)\b.*$'
+      captures:
+        2: punctuation.definition.raw.code-fence.begin.markdown
+        3: punctuation.definition.raw.code-fence.language.markdown
+      push:
+        - meta_content_scope: source.zig
+        - match: '^\1\2\s*$'
+          captures:
+            0: punctuation.definition.raw.code-fence.end.markdown
+          pop: true
+        - include: scope:source.zig
 
     # Generic Fenced Code Block
     - match: '^(\s*)(`{3,}|~{3,})\s*([a-zA-Z0-9_.-]*)\s*$'

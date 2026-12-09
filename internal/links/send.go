@@ -28,7 +28,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 			candRoots = append(candRoots, r)
 		}
 	}
-	baseCWD := firstNonEmpty(aiCWD, workdir, initRoot)
+	baseCWD := constants.FirstNonEmpty(aiCWD, workdir, initRoot)
 
 	existingTarget := func(p string) string {
 		if p == "" {
@@ -118,7 +118,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	} else {
 		parent := filepath.Dir(absPath)
 		realParent := parent
-		if isDir(parent) {
+		if constants.IsDir(parent) {
 			if rp, err := filepath.EvalSymlinks(parent); err == nil {
 				realParent = rp
 			}
@@ -127,7 +127,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	}
 
 	realBase := baseCWD
-	if baseCWD != "" && isDir(baseCWD) {
+	if baseCWD != "" && constants.IsDir(baseCWD) {
 		if rp, err := filepath.EvalSymlinks(baseCWD); err == nil {
 			realBase = rp
 		}
@@ -136,7 +136,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	inWorkspace := false
 	for _, cr := range candRoots {
 		rr := cr
-		if isDir(cr) {
+		if constants.IsDir(cr) {
 			if rp, err := filepath.EvalSymlinks(cr); err == nil {
 				rr = rp
 			}
@@ -248,9 +248,13 @@ func SendToAI(
 		tmPane := tc.ResolveRolePane(sess, "term", "@ide_term_pane", "IDE_TERM_PANE")
 		mainWin := tc.ResolveMainWin(sess, edPane, aiPane, tmPane)
 		if tc.PaneIsParked(aiPane, mainWin) {
+			wasZoomed := mainWin != "" && tc.Out("display-message", "-p", "-t", mainWin, "#{window_zoomed_flag}") == "1"
 			layout.UnparkRolePane(tc, sess, "ai", mainWin, aiPane, edPane, tmPane, "")
 			if tc.PaneExists(prevPane) {
 				tc.Runner.Run("select-pane", "-t", prevPane)
+				if wasZoomed && tc.Out("display-message", "-p", "-t", mainWin, "#{window_zoomed_flag}") == "0" {
+					tc.Runner.Run("resize-pane", "-Z", "-t", prevPane)
+				}
 			}
 		}
 	}

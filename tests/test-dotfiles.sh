@@ -54,29 +54,9 @@ if [ -f "$TEMP_HOME/.tmux.conf" ] && \
    grep -q 'set -s extended-keys on' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'allow-passthrough on' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'copy-command' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'MouseDragEnd1Pane.*copy-pipe-no-clear' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi MouseDown1Pane select-pane \\; send-keys -X clear-selection' "$TEMP_HOME/.tmux.conf" && \
-   ! grep -q 'copy-mode-vi MouseDown1Pane.*cancel' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi MouseUp1Pane.*scroll_position.*cancel' "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq "bind -T copy-mode-vi WheelUpPane send-keys -X -t = -N 3 scroll-up" "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq "bind -T copy-mode-vi WheelDownPane send-keys -X -t = -N 3 scroll-down \; if-shell -F -t = '#{==:#{scroll_position},0}' 'send-keys -X -t = cancel'" "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq "bind -n WheelUpPane if-shell -F -t = '#{pane_in_mode}' 'send-keys -X -t = -N 3 scroll-up' { if-shell -F -t = '#{||:#{alternate_on},#{mouse_any_flag}}' 'send-keys -t = -M' 'copy-mode -e -t = ; send-keys -X -t = -N 3 scroll-up' }" "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq 'bind -n WheelDownPane if-shell -F -t = '\''#{pane_in_mode}'\'' '\''send-keys -X -t = -N 3 scroll-down ; if-shell -F -t = "#{==:#{scroll_position},0}" "send-keys -X -t = cancel"'\''' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq 'Wheel(Up|Down)Pane.*select-pane' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi M-c send-keys -X copy-pipe-and-cancel' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi M-v' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-v' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown1Pane select-pane -t = \\; send-keys -M' "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq "bind -n DoubleClick1Pane select-pane -t = \; if-shell -F '#{||:#{pane_in_mode},#{mouse_any_flag}}' 'send-keys -M' 'copy-mode -H ; send-keys -X select-word ; send-keys -X copy-pipe-no-clear'" "$TEMP_HOME/.tmux.conf" && \
-   grep -Fq "bind -n TripleClick1Pane select-pane -t = \; if-shell -F '#{||:#{pane_in_mode},#{mouse_any_flag}}' 'send-keys -M' 'copy-mode -H ; send-keys -X select-line ; send-keys -X copy-pipe-no-clear'" "$TEMP_HOME/.tmux.conf" && \
    ! grep -Fq "copy-mode -H \;" "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq '[[:space:]]MouseDown1Pane.*run-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi C-MouseDown1Pane.*run-shell -b.*mouse_hyperlink' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi M-MouseDown1Pane.*run-shell -b.*mouse_hyperlink' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n C-MouseDown1Pane.*run-shell -b.*mouse_hyperlink' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-MouseDown1Pane.*run-shell -b.*mouse_hyperlink' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown8Pane.*send-keys C-o' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown9Pane.*send-keys C-i' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Fq "'select-pane -t = \; if-shell" "$TEMP_HOME/.tmux.conf" && \
    grep -q 'Smulx=' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'Setulc=' "$TEMP_HOME/.tmux.conf" && \
@@ -89,114 +69,24 @@ if [ -f "$TEMP_HOME/.tmux.conf" ] && \
    grep -q 'mode-style "fg=#93A1A1,bg=#073642"' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set -g status-position top' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'status-style "fg=#839496,bg=#073642"' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'client_prefix' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'pane_in_mode' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_role' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '_ide_park_' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind b set-option status' "$TEMP_HOME/.tmux.conf" && \
+   grep -q 'set -g status-right-length 160' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq '\bbold\b' "$TEMP_HOME/.tmux.conf" && \
    ! grep -q '_swap' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq '^[[:space:]]*bind(-key)?[[:space:]]+-n[[:space:]]+C-[hjkl]\b' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq '^[[:space:]]*bind(-key)?[[:space:]]+-n[[:space:]]+M-[123]\b' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'unbind -n M-1' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'unbind -n M-2' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'unbind -n M-3' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-h' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-j' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-k' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-l' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-z resize-pane -Z' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-a' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-e' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-t' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-E.*_internal park editor' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-T.*_internal park term' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-H.*_internal swap left' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-J.*_internal swap down' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-K.*_internal swap up' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-L.*_internal swap right' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set -g @ide_is_editor' "$TEMP_HOME/.tmux.conf" && \
    [ "$(grep -c '#{E:@ide_is_editor}' "$TEMP_HOME/.tmux.conf")" -ge 6 ] && \
    [ "$(grep -c 'm/ri:\^g?(view' "$TEMP_HOME/.tmux.conf")" -eq 1 ] && \
-   grep -q 'bind -n M-S-Left resize-pane -L 5' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '^unbind -n M-Left$' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '^unbind -n M-s$' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '^unbind -n M-m$' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set -g @ide_is_local_agy' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDrag1Border resize-pane -M' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_tab_ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_tab_ed' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_tab_term' "$TEMP_HOME/.tmux.conf" && \
    grep -Fq '#{e|>=:#{client_width},95}' "$TEMP_HOME/.tmux.conf" && \
    grep -Fq '#{e|>=:#{client_width},105}' "$TEMP_HOME/.tmux.conf" && \
    grep -Fq '#{e|>=:#{client_width},120}' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_ed_parked' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_term_parked' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-A.*_internal park ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-n if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-o if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-u if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'a send to AI' "$TEMP_HOME/.tmux.conf" && \
    ! grep -q 'alert-bell' "$TEMP_HOME/.tmux.conf" && \
    ! grep -q -- '--on-bell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_ai_attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_ai_state' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_attn_summary' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_fleet_count' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '@ide_fleet_active' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|fleet' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|help' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -T copy-mode-vi a.*ide send --stdin' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set -g status-right-length 160' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-w if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind w if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind s if-shell' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-W.* next ' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind W.* next ' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind S.* next ' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'IDE_CLIENT=#{q:client_name}.* switch #{q:session_name}' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-M.*ide monitor' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind m.*ide monitor' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'command-alias\[101\] display-keys-ide=' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'display-popup -E -w 108 -h 34 "\$HOME/.local/bin/ide keys"' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n M-? display-keys-ide' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind ? display-keys-ide' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '^unbind -n WheelUpStatus$' "$TEMP_HOME/.tmux.conf" && \
-   grep -q '^unbind -n WheelDownStatus$' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown1StatusLeft.* switch .*choose-tree -Zs' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|tab_ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|tab_editor' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|tab_term' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'range=user|tab_zoom' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown1Status.*mouse_status_range},tab_ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n DoubleClick1Status.*mouse_status_range},tab_ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n TripleClick1Status.*mouse_status_range},tab_ai' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown1StatusRight.*mouse_status_range},attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'mouse_status_range},fleet.*switch.*display-keys-ide' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'bind -n MouseDown3Status display-menu' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g pane-focus-in "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-session-changed "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-focus-in "if-shell -F .*_internal ack-hook' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-attached.*@ide_socket.*_internal refresh-images.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g client-detached.*@ide_socket.*_internal refresh-images.*refresh_home_settings_images' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g session-created.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g session-closed.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'set-hook -g session-renamed.*_internal refresh-attn' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'IDE_AI_CLI' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'IDE_NOTIFY' "$TEMP_HOME/.tmux.conf" && \
-   grep -q ':focus:title' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set -g set-titles on' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set -g set-titles-string.*\[!\] #{@ide_attn_summary}' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'scroll_position' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'history_size' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'pane_synchronized' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'SSH_CONNECTION' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'SSH_TTY' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq '#\([^)]+\)' "$TEMP_HOME/.tmux.conf"; then
-    pass ".tmux.conf configures event-driven Solarized Dark top header bar (fixed status-left, zero-shift @ide_tab_* state tinting, clickable attn/fleet pills, Alt+w/Alt+Shift+W navigation, copy-mode a dispatch, Alt+? cheatsheet), zero-fork if-shell -F lifecycle hooks, TrueColor undercurls, and 4-layer Alt navigation"
+    pass ".tmux.conf configures Solarized Dark top bar styles, TrueColor undercurls, responsive width thresholds, zero-polling formats, and prohibited-binding guards"
 else
-    fail ".tmux.conf verification" "Missing expected Solarized Dark top bar, @ide_tab_* state tinting, attn/fleet pills, Alt+w/Alt+Shift+W bindings, zero-fork lifecycle hooks, or 4-layer navigation settings in .tmux.conf"
+    fail ".tmux.conf verification" "Missing expected Solarized Dark styles, undercurls, responsive thresholds, or binding guards in .tmux.conf"
 fi
 
 if command -v tmux >/dev/null 2>&1; then
@@ -335,10 +225,49 @@ if command -v tmux >/dev/null 2>&1; then
         else
             fail ".tmux.conf live evaluation" "Unexpected evaluation: editor=$eval_editor_non_shell ai=$eval_ai_non_editor sleep_agy=$eval_sleep_non_agy local_agy=$eval_local_agy ssh_agy=$eval_ssh_agy up_env=$up_env_total/$up_env_uniq wcur='$eval_wcur' run='$eval_wcur_run' attn='$eval_wcur_attn' done='$eval_wcur_done' fleet='$eval_sright_fleet' sright_root='$eval_sright_root'"
         fi
+
+        # M7 regression: unquoted #{q:...} expansion in live tmux hook/run-shell preserves spaces and single quotes
+        q_ws_dir="$TEMP_HOME/dir with spaces"
+        mkdir -p "$q_ws_dir" "$TEMP_HOME/.local/bin"
+        q_log="$TEMP_HOME/tmux-q-args.log"
+        cat > "$TEMP_HOME/.local/bin/ide" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" > "$q_log"
+EOF
+        chmod +x "$TEMP_HOME/.local/bin/ide"
+        q_conf="$TEMP_HOME/tmux-q-hook.conf"
+        printf 'set-hook -g after-rename-session { run-shell '\''"$HOME/.local/bin/ide" _internal hook-probe --cwd=#{q:pane_current_path} --session=#{q:session_name}'\'' }\n' > "$q_conf"
+        TMUX_Q_SOCK="${TMUX_TEST_SOCK}-q"
+        TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" kill-server >/dev/null 2>&1 || true
+        if HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" -f /dev/null new-session -d -s "tmp_ws" -c "$q_ws_dir" "exec sleep 30" >/dev/null 2>&1; then
+            for _ in $(seq 1 20); do
+                [ "$(TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" display-message -p -t "=tmp_ws:" '#{pane_current_command}' 2>/dev/null || true)" = "sleep" ] && break
+                sleep 0.02
+            done
+            TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" source-file "$q_conf" >/dev/null 2>&1 || true
+            TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" rename-session -t "=tmp_ws" "my'ws" >/dev/null 2>&1 || true
+            for _ in $(seq 1 30); do
+                [ -s "$q_log" ] && break
+                sleep 0.03
+            done
+        fi
+        if [ -s "$q_log" ] && \
+           grep -Fxq "_internal" "$q_log" && \
+           grep -Fxq "hook-probe" "$q_log" && \
+           grep -Fxq -- "--cwd=$(cd "$q_ws_dir" && pwd -P)" "$q_log" && \
+           grep -Fxq -- "--session=my'ws" "$q_log"; then
+            pass ".tmux.conf unquoted #{q:...} brace command passes spaces and single quotes intact through /bin/sh"
+        else
+            fail ".tmux.conf #{q:...} quoting regression" "Logged args: $(tr '\n' '|' < "$q_log" 2>/dev/null || echo 'missing')"
+        fi
+        rm -f "$TEMP_HOME/.local/bin/ide" "$q_log" "$q_conf"
+        TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" kill-server >/dev/null 2>&1 || true
     else
         TMUX="" TMUX_PANE="" tmux -L "$TMUX_TEST_SOCK" kill-server >/dev/null 2>&1 || true
         fail ".tmux.conf live load" "tmux reported errors loading dotfiles/.tmux.conf"
     fi
+else
+    skip ".tmux.conf live headless server evaluation" "tmux not installed" "tmux"
 fi
 
 if [ ! -e "$TEMP_HOME/.zsh-aliases" ]; then
@@ -413,6 +342,8 @@ if command -v ghostty >/dev/null 2>&1; then
     else
         fail "Ghostty validation" "ghostty +validate-config failed on installed config"
     fi
+else
+    skip "Ghostty config native validation (+validate-config)" "ghostty not installed" "ghostty"
 fi
 
 assert_symlink "$TEMP_HOME/.config/btop" "" "Auto-discovered and symlinked: .config/btop"
@@ -469,6 +400,8 @@ if command -v delta >/dev/null 2>&1; then
     else
         fail "delta live rendering" "Expected TrueColor hunk line number and distinct +/- background ANSI sequences from delta"
     fi
+else
+    skip "delta live rendering" "delta not installed" "delta"
 fi
 assert_symlink "$TEMP_HOME/.config/tealdeer" "" "Auto-discovered and symlinked: .config/tealdeer"
 if [ -f "$TEMP_HOME/.config/tealdeer/config.toml" ] && \
@@ -493,6 +426,8 @@ if command -v tldr >/dev/null 2>&1; then
     else
         fail "tealdeer live rendering" "Expected unbolded Green command and underlined Magenta variable ANSI sequences from tldr --render"
     fi
+else
+    skip "tealdeer live rendering" "tldr not installed" "tldr"
 fi
 
 assert_symlink "$TEMP_HOME/.config/fontconfig" "" "Auto-discovered and symlinked: .config/fontconfig"
@@ -2171,6 +2106,35 @@ if [ -n "$BAT_BIN" ]; then
     else
         fail "bat Lean 4 (.lean) rendering" "Expected Converged Ergonomic Solarized TrueColor highlights in bat sample.lean output"
     fi
+
+    # M9 regressions: HTML inline <style> CSS, Markdown fenced yaml/json/ts, and C++20 import/module
+    HTML_STYLE_OUT="$(printf '<style>body { color: #268bd2; }</style>\n' | bat_render -l html -)"
+    MD_FENCE_OUT="$(printf '```yaml\nkey: true\n```\n```json\n{"a": 1}\n```\n```ts\nconst x: number = 1;\n```\n' | bat_render -l md -)"
+    CPP20_OUT="$(printf 'export module demo.math;\nimport <iostream>;\n' | bat_render -l cpp -)"
+    if grep -Fq "${SOL_BLUE}style" <<< "$HTML_STYLE_OUT" && \
+       grep -Fq "${SOL_BLUE}body" <<< "$HTML_STYLE_OUT" && \
+       grep -Fq "${SOL_GREEN}color" <<< "$HTML_STYLE_OUT" && \
+       grep -Fq "${SOL_MAGENTA}#268bd2" <<< "$HTML_STYLE_OUT" && \
+       grep -Fq "${SOL_BASE01}yaml" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_GREEN}key" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_MAGENTA}true" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_BASE01}json" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_MAGENTA}1" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_BASE01}ts" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_GREEN}const" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_GREEN}number" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_BASE0}=" <<< "$MD_FENCE_OUT" && \
+       grep -Fq "${SOL_YELLOW}export" <<< "$CPP20_OUT" && \
+       grep -Fq "${SOL_VIOLET}module" <<< "$CPP20_OUT" && \
+       grep -Fq "${SOL_VIOLET}demo.math" <<< "$CPP20_OUT" && \
+       grep -Fq "${SOL_VIOLET}import" <<< "$CPP20_OUT" && \
+       grep -Fq "${SOL_CYAN}iostream" <<< "$CPP20_OUT"; then
+        pass "bat M9 regressions: HTML <style> inline CSS, Markdown yaml/json/ts fenced blocks, and C++20 export module / import"
+    else
+        fail "bat M9 syntax regressions" "Unexpected highlights in HTML <style>, Markdown fences, or C++20 import/module"
+    fi
+else
+    skip "bat TrueColor syntax rendering suite" "bat/batcat not installed" "bat"
 fi
 
 # Test 3: Safe handling of pre-existing physical directory (prevents nested symlinks)

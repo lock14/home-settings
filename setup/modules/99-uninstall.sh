@@ -39,6 +39,8 @@ uninstall_dotfiles() {
 
     unlink_path "$xdg_config/mise/config.toml"
     unlink_path "$xdg_config/mise/mise.lock"
+    unlink_path "$xdg_config/mise/.mise/locks"
+    [ "$DRY_RUN" = true ] || rmdir "$xdg_config/mise/.mise" "$xdg_config/mise" 2>/dev/null || true
     unlink_glob_targets "$REPO_DIR/colors" '*.tmTheme' "$xdg_config/bat/themes"
     unlink_glob_targets "$REPO_DIR/dotfiles/.dir-colors" '*' "$HOME/.dir-colors"
     unlink_glob_targets "$REPO_DIR/syntaxes" '*.sublime-syntax' "$xdg_config/bat/syntaxes"
@@ -78,6 +80,13 @@ uninstall_dotfiles() {
     # Remove # home-settings source blocks added to ~/.zshenv, ~/.zshrc, and ~/.bashrc by setup/modules/60-shell.sh
     remove_shell_rc_hook "$HOME/.zshenv" ".zshenv-addendum"
     remove_shell_rc_hook "$HOME/.zshrc" ".zshrc-addendum"
+    if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ] && grep -Fq 'ZSH_THEME="powerlevel10k/powerlevel10k"' "$HOME/.zshrc"; then
+        if [ "$DRY_RUN" = true ]; then
+            echo "  [DryRun] Restore ZSH_THEME=\"robbyrussell\" in $HOME/.zshrc"
+        else
+            sed_in_place "$HOME/.zshrc" 's|ZSH_THEME="powerlevel10k/powerlevel10k"|ZSH_THEME="robbyrussell"|g'
+        fi
+    fi
     remove_shell_rc_hook "$HOME/.bashrc" ".bashrc-addendum"
 
     # Remove managed AI CLI lifecycle hooks (agy, claude, codex) while preserving user settings
@@ -104,7 +113,6 @@ uninstall_dotfiles() {
 
         rebuild_bat_cache
         rm -rf "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/fzf-zsh-plugin" 2>/dev/null || true
-        rm -rf "$HOME/.vim/bundle" "$HOME/.vim/autoload" 2>/dev/null || true
     fi
 
     echo "  Dotfile symlinks uninstalled."
@@ -114,6 +122,20 @@ uninstall_bin() {
     echo "  Removing bin utilities from $HOME/.local/bin..."
     local local_bin="$HOME/.local/bin"
     if [ -d "$local_bin" ]; then
+        local built_ide="$REPO_DIR/.build/ide"
+        local ide_symlinked_to_build=0
+        if [ -L "$local_bin/ide" ] && _is_managed_symlink "$local_bin/ide" "$built_ide"; then
+            local raw_ide_link ide_canon built_canon
+            raw_ide_link="$(readlink "$local_bin/ide" 2>/dev/null || true)"
+            if [ -n "$raw_ide_link" ] && [[ "$raw_ide_link" != /* ]]; then
+                raw_ide_link="$local_bin/$raw_ide_link"
+            fi
+            ide_canon="$(_canonicalize_ownership_path "$raw_ide_link" || true)"
+            built_canon="$(_canonicalize_ownership_path "$built_ide" || true)"
+            if [ -n "$ide_canon" ] && [ "$ide_canon" = "$built_canon" ]; then
+                ide_symlinked_to_build=1
+            fi
+        fi
         local bin_dir="$REPO_DIR/bin"
         if [ -d "$bin_dir" ]; then
             local f
@@ -121,6 +143,15 @@ uninstall_bin() {
                 [ -f "$f" ] || continue
                 unlink_path "$local_bin/$(basename "$f")"
             done
+        fi
+        if [ "$ide_symlinked_to_build" -eq 1 ]; then
+            unlink_path "$local_bin/ide" "$built_ide"
+            if [ "$DRY_RUN" = true ]; then
+                echo "  [DryRun] rm -f $built_ide"
+            else
+                rm -f "$built_ide"
+                rmdir "$REPO_DIR/.build" 2>/dev/null || true
+            fi
         fi
         local shim shim_target
         for shim in "$local_bin/fd" "$local_bin/bat"; do
@@ -156,9 +187,16 @@ uninstall_fonts() {
             unlink_path "$xdg_config/fontconfig/conf.d"
         elif [ -L "$fc_alias_dest" ]; then
             unlink_path "$fc_alias_dest"
-        elif [ -e "$fc_alias_dest" ] && ! [ "$fc_alias_dest" -ef "$fc_alias_src" ]; then
-            rm -f "$fc_alias_dest"
+        elif [ -f "$fc_alias_dest" ] && ! [ "$fc_alias_dest" -ef "$fc_alias_src" ]; then
+            if { [ -f "$fc_alias_src" ] && cmp -s "$fc_alias_src" "$fc_alias_dest"; } || \
+               { grep -Fq "Alias legacy MesloLGS NF to MesloLGS Nerd Font Mono" "$fc_alias_dest" && grep -Fq "MesloLGS Nerd Font Mono" "$fc_alias_dest"; }; then
+                rm -f "$fc_alias_dest"
+            fi
         fi
+        rmdir "$xdg_config/fontconfig/conf.d" "$xdg_config/fontconfig" 2>/dev/null || true
+        local font_cache_dir="${HOME_SETTINGS_FONT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/home-settings/fonts}"
+        rm -rf "$font_cache_dir" 2>/dev/null || true
+        rmdir "${XDG_CACHE_HOME:-$HOME/.cache}/home-settings" 2>/dev/null || true
         if command -v fc-cache >/dev/null 2>&1; then
             fc-cache -f "$font_dir" >/dev/null 2>&1 || true
         fi
