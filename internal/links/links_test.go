@@ -35,9 +35,23 @@ func (f *fakeRunner) RunWithInput(in []byte, args ...string) (string, int) {
 	return f.Run(args...)
 }
 
+func shortSockDir(t *testing.T) string {
+	t.Helper()
+	base := "/tmp"
+	if resolved, err := filepath.EvalSymlinks(base); err == nil && len(resolved) < 32 {
+		base = resolved
+	}
+	dir, err := os.MkdirTemp(base, "hs-")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func startFakeNvimSock(t *testing.T, onReq func(method string, args []any)) string {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "nvim.sock")
+	sock := filepath.Join(shortSockDir(t), "nvim.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ suites locally. Every script enforces `set -euo pipefail` for fail-fast safety.
 | Format check | `make format-check` | Verify Go source files under `cmd/` and `internal/` match `gofmt -s` |
 | Module hygiene | `make tidy-check` | Verify `go.mod` is valid, tidy, and free of external dependencies |
 | Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, `pyright`, `gofmt`, `go vet`, `revive`, doc and keybind parity, and theme sync (`STRICT_LINT=1` enforces `shellcheck --severity=info`, `gofmt`, `pyright`, and `revive`) |
-| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 12 domain suites (`18` Go `-race -shuffle=on` packages, `21` Python unit tests in `tests/py/`, and `822+` shell, Zsh, and IDE fleet assertions with `-race` `.build/ide` test builds and an explicit `SKIPPED` counter) |
+| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 12 domain suites (`18` Go `-race -shuffle=on` packages, `21` Python unit tests in `tests/py/`, and `822+` shell, Zsh, and IDE fleet assertions with opt-in `IDE_TEST_RACE=1` and an explicit `SKIPPED` counter) |
 | Go benchmarks | `make bench` | Run Go micro-benchmarks with allocation tracking (`-benchmem`) |
 | Targeted suite | `make test-<suite>` | Run a single suite (`make test-go`, `make test-py`, `make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, or `make test-fonts`) |
 | Full verification | `make check` | Run `format-check`, `tidy-check`, `lint`, `test`, and personal path hygiene checks |

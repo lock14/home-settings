@@ -166,7 +166,17 @@ func TestCommonHelpersAndSockets(t *testing.T) {
 	if SafeGetwd() == "" {
 		t.Fatal("SafeGetwd returned empty")
 	}
-	sock := filepath.Join(tmp, "s.sock")
+	sockBase := "/tmp"
+	if resolved, err := filepath.EvalSymlinks(sockBase); err == nil && len(resolved) < 32 {
+		sockBase = resolved
+	}
+	sockDir, err := os.MkdirTemp(sockBase, "hs-")
+	if err != nil {
+		sockDir = tmp
+	} else {
+		defer func() { _ = os.RemoveAll(sockDir) }()
+	}
+	sock := filepath.Join(sockDir, "s.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

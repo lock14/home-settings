@@ -78,14 +78,29 @@ func TestIsBareShellCmdAndChildDetection(t *testing.T) {
 	}
 }
 
+func shortSockDir(t *testing.T) string {
+	t.Helper()
+	base := "/tmp"
+	if resolved, err := filepath.EvalSymlinks(base); err == nil && len(resolved) < 32 {
+		base = resolved
+	}
+	dir, err := os.MkdirTemp(base, "hs-")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func TestMockProcChildrenAndDiscoverPaneNvimSockets(t *testing.T) {
 	tmp := t.TempDir()
+	sockDir := shortSockDir(t)
 	procRoot := filepath.Join(tmp, "proc")
-	sockHint := filepath.Join(tmp, "nvim-ide-ws.sock")
-	sockCmd := filepath.Join(tmp, "nvim-cmd.sock")
-	sockEnv := filepath.Join(tmp, "nvim-from-env.sock")
-	sockNested := filepath.Join(tmp, "nvim-nested.sock")
-	sockDead := filepath.Join(tmp, "nvim-dead.sock")
+	sockHint := filepath.Join(sockDir, "nvim-ide-ws.sock")
+	sockCmd := filepath.Join(sockDir, "nvim-cmd.sock")
+	sockEnv := filepath.Join(sockDir, "nvim-from-env.sock")
+	sockNested := filepath.Join(sockDir, "nvim-nested.sock")
+	sockDead := filepath.Join(sockDir, "nvim-dead.sock")
 
 	for _, sp := range []string{sockHint, sockCmd, sockEnv, sockNested} {
 		ln, err := net.Listen("unix", sp)

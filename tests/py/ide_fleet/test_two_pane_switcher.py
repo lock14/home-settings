@@ -552,6 +552,7 @@ class TestTwoPaneSwitcher(unittest.TestCase):
                 )
             )
 
+            time.sleep(0.05)
             os.write(self.client_mfd, b"zzz-no-match")
             self.assertTrue(wait_until(lambda: "zzz-no-match" in self.sb.tmux_out("capture-pane", "-p", "-t", fzf_adv), timeout=4.0))
             os.write(self.client_mfd, b"\x1br")

@@ -146,11 +146,13 @@ uninstall_bin() {
         fi
         if [ "$ide_symlinked_to_build" -eq 1 ]; then
             unlink_path "$local_bin/ide" "$built_ide"
-            if [ "$DRY_RUN" = true ]; then
-                echo "  [DryRun] rm -f $built_ide"
-            else
-                rm -f "$built_ide"
-                rmdir "$REPO_DIR/.build" 2>/dev/null || true
+            if [ "${HOME_SETTINGS_PRESERVE_BUILD:-0}" != "1" ]; then
+                if [ "$DRY_RUN" = true ]; then
+                    echo "  [DryRun] rm -f $built_ide $REPO_DIR/.build/.ide.mode"
+                else
+                    rm -f "$built_ide" "$REPO_DIR/.build/.ide.mode"
+                    rmdir "$REPO_DIR/.build" 2>/dev/null || true
+                fi
             fi
         fi
         local shim shim_target

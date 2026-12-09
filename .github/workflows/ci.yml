@@ -30,6 +30,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.2'
+          cache: false
 
       - name: Install test dependencies
         run: |
@@ -61,6 +62,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.2'
+          cache: false
 
       - name: Install test dependencies
         env:
@@ -202,6 +204,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.2'
+          cache: false
 
       - name: Install Zsh and tmux prerequisites on Ubuntu for setup and CLI tests
         if: runner.os == 'Linux'

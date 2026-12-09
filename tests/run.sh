@@ -98,15 +98,22 @@ fi
 
 # Pre-build native Go CLI once before launching suites so parallel workers never
 # race on cold auto-builds or test against a stale .build/ide binary.
-# Default to -race during test runs so end-to-end suites exercise the Go race
-# detector; `make build` stamps `.build/.ide.mode` as `plain` for production.
+# Default to plain mode for fast E2E runs and live workstation symlinks; pass
+# IDE_TEST_RACE=1 (when CGO_ENABLED=1) to instrument .build/ide with -race.
 if [ -f "$REPO_DIR/go.mod" ]; then
     GO_BIN="$(command -v go 2>/dev/null || true)"
     if [ -z "$GO_BIN" ] && [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go" ]; then
         GO_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/go"
     fi
     if [ -n "$GO_BIN" ]; then
-        IDE_TEST_RACE="${IDE_TEST_RACE:-1}"
+        IDE_TEST_RACE="${IDE_TEST_RACE:-0}"
+        if [ "$IDE_TEST_RACE" = "1" ]; then
+            cgo_enabled="$(env -u GOROOT "$GO_BIN" env CGO_ENABLED 2>/dev/null || echo 0)"
+            if [ "$cgo_enabled" != "1" ]; then
+                echo "Warning: IDE_TEST_RACE=1 requires CGO_ENABLED=1; falling back to plain .build/ide." >&2
+                IDE_TEST_RACE="0"
+            fi
+        fi
         desired_ide_mode="plain"
         go_build_flags=(-trimpath)
         if [ "$IDE_TEST_RACE" = "1" ]; then
@@ -138,6 +145,9 @@ if [ -f "$REPO_DIR/go.mod" ]; then
     fi
 fi
 
+# Prevent parallel setup/uninstall test suites from clobbering or deleting the shared .build/ide binary mid-run.
+export HOME_SETTINGS_PRESERVE_BUILD=1
+
 if [ "${#SELECTED_SPECS[@]}" -eq 1 ]; then
     spec="${SELECTED_SPECS[0]}"
     rest="${spec#*:}"
@@ -148,6 +158,7 @@ fi
 
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT INT TERM
+export IDE_TEST_PARALLEL=1
 
 pids=()
 for spec in "${SELECTED_SPECS[@]}"; do

@@ -62,12 +62,26 @@ func TestMsgPackCodecAndDepthGuard(t *testing.T) {
 	}
 }
 
+func shortSockDir(t *testing.T) string {
+	t.Helper()
+	base := "/tmp"
+	if resolved, err := filepath.EvalSymlinks(base); err == nil && len(resolved) < 32 {
+		base = resolved
+	}
+	dir, err := os.MkdirTemp(base, "hs-")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func startFakeNvimServer(
 	t *testing.T,
 	handler func(req []any, conn net.Conn),
 ) string {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "nvim.sock")
+	sock := filepath.Join(shortSockDir(t), "nvim.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +222,7 @@ func TestHeadlessFallbackAndAICmdResolve(t *testing.T) {
 	nvimCache = make(map[string]string)
 	nvimCacheMu.Unlock()
 
-	deadSock := filepath.Join(tmp, "dead.sock")
+	deadSock := filepath.Join(shortSockDir(t), "dead.sock")
 	deadLn, err := net.Listen("unix", deadSock)
 	if err != nil {
 		t.Fatal(err)
