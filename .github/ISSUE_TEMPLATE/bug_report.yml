@@ -1,0 +1,62 @@
+name: Bug report
+description: Report broken provisioning, dotfile, shell, editor, theme, or IDE workspace behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Provide your environment details and exact terminal output so the issue can be reproduced locally.
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Ubuntu 24.04 LTS
+        - Ubuntu 22.04 LTS
+        - Debian 12+
+        - Fedora 38+
+        - RHEL, Rocky, Alma, or CentOS Stream 9+
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Shell, terminal, and COLORTERM
+      description: Include shell version, terminal emulator, tmux version if relevant, and COLORTERM value.
+      placeholder: "zsh 5.9, Ghostty 1.1, tmux 3.5a, COLORTERM=truecolor"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: List the exact commands or keybindings that trigger the bug.
+      placeholder: |
+        1. Run `./setup.sh --user`
+        2. Run `ide` in a Git repository
+        3. Press `Alt+w`
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: State what should happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and terminal output
+      description: Paste relevant command output, error messages, or failing `make check` lines.
+      render: shell
+    validations:
+      required: true

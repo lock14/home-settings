@@ -19,8 +19,8 @@ suites locally. Every script enforces `set -euo pipefail` for fail-fast safety.
 | Go formatting | `make format` | Format all Go source files under `cmd/` and `internal/` with `gofmt -s` |
 | Format check | `make format-check` | Verify Go source files under `cmd/` and `internal/` match `gofmt -s` |
 | Module hygiene | `make tidy-check` | Verify `go.mod` is valid, tidy, and free of external dependencies |
-| Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, `pyright`, `gofmt`, `go vet`, `revive`, doc and keybind parity, and theme sync |
-| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 12 domain suites (Go `-race -shuffle=on`, Python, and shell integration assertions) |
+| Static lint | `make lint` | Run `./tests/lint.sh` across shell syntax, ShellCheck, Python 3.9+ AST, `pyright`, `gofmt`, `go vet`, `revive`, doc and keybind parity, and theme sync (`STRICT_LINT=1` enforces `shellcheck --severity=info`, `gofmt`, `pyright`, and `revive`) |
+| Full test suite | `make test` | Run `./tests/run.sh` in parallel across all 12 domain suites (`18` Go `-race -shuffle=on` packages, `21` Python unit tests in `tests/py/`, and `822+` shell, Zsh, and IDE fleet assertions with opt-in `IDE_TEST_RACE=1` and an explicit `SKIPPED` counter) |
 | Go benchmarks | `make bench` | Run Go micro-benchmarks with allocation tracking (`-benchmem`) |
 | Targeted suite | `make test-<suite>` | Run a single suite (`make test-go`, `make test-py`, `make test-system-setup`, `make test-dotfiles`, `make test-bin`, `make test-theme`, `make test-ide-fleet`, `make test-env`, `make test-zsh`, `make test-completions`, `make test-vim`, or `make test-fonts`) |
 | Full verification | `make check` | Run `format-check`, `tidy-check`, `lint`, `test`, and personal path hygiene checks |
@@ -34,6 +34,9 @@ and automated tests:
 
 ```text
 home-settings/
+├── SECURITY.md                      # Private vulnerability reporting and provisioner security boundaries
+├── CODE_OF_CONDUCT.md               # Contributor Covenant v2.1 community standards
+├── .github/                         # CI, CodeQL security workflows, Dependabot, and issue or PR templates
 ├── setup.sh                         # Zero-prerequisite provisioning CLI and remote bootstrapper
 ├── Makefile                         # Declarative task runner (install, system, uninstall, lint, test, check)
 ├── .mise.toml                       # Mise toolchains (Java, Node, Go, Python, Rust, Lean 4, Terraform, CLIs)
@@ -120,8 +123,9 @@ home-settings/
     ├── test-helper.sh               # Shared assertion, sandbox, tmux, and headless Neovim library
     ├── sync-treesitter.lua          # Headless Tree-sitter parser installer reading treesitter.lua
     ├── lint/                        # Standalone Python 3.9+ documentation and AST linters
+    ├── py/                          # Python unit tests (21 tests) and modular tests/py/ide_fleet/ unittest suite
     ├── fixtures/sample-code/        # Polyglot sample files for bat, Vim, and Neovim syntax tests
-    └── test-*.{sh,zsh}              # 12 domain test suites (500+ assertions)
+    └── test-*.{sh,zsh}              # 12 domain test suites (822+ shell, Zsh, and fleet assertions)
 ```
 
 ## Common contributor workflows
@@ -166,3 +170,8 @@ Before opening a pull request:
    whenever adding or changing flags, shortcuts, or environment variables.
 4. Write imperative commit subjects targeting 50 characters (hard cap 72) with 72-column wrapped bodies, and keep pull
    request descriptions lean with `## Summary` and `## Verification` sections.
+
+## Code of conduct and security
+
+Participation in this repository is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report suspected security
+vulnerabilities privately by following [SECURITY.md](SECURITY.md) rather than opening a public issue.
