@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,9 +11,11 @@ import (
 
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/nvimrpc"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -73,7 +74,7 @@ func (s *toggleState) parseSnapshot(raw string) {
 	for _, ln := range strings.Split(raw, "\n") {
 		ln = strings.TrimRight(ln, "\r")
 		if strings.HasPrefix(ln, optsPfx) {
-			op := constants.SplitPad(ln[len(optsPfx):], constants.TmuxSep, 16)
+			op := shellutil.SplitPad(ln[len(optsPfx):], constants.TmuxSep, 16)
 			s.editorPane, s.aiPane, s.termPane, s.mainWin, s.layoutMode, s.sock, s.aiCLI =
 				op[0], op[1], op[2], op[3], op[4], op[5], op[6]
 			s.initRoot, s.workdirOpt, s.lastPaneID, s.lastNonAI, s.quitErrCur =
@@ -180,7 +181,7 @@ func (s *toggleState) healMissingPanes(needTerm bool) {
 		}
 	}
 
-	rawCurDir := constants.FirstNonEmpty(s.panes[s.editorPane].path, s.panes[s.aiPane].path)
+	rawCurDir := shellutil.FirstNonEmpty(s.panes[s.editorPane].path, s.panes[s.aiPane].path)
 	s.curDir = s.tc.NormalizePaneCWD(rawCurDir, s.sess, "", s.workdirOpt, s.initRoot)
 	if s.initRoot == "" {
 		s.initRoot = s.curDir
@@ -190,7 +191,7 @@ func (s *toggleState) healMissingPanes(needTerm bool) {
 		return
 	}
 	s.layoutMutated = true
-	wasZoomed := constants.FirstNonEmpty(
+	wasZoomed := shellutil.FirstNonEmpty(
 		s.tc.Out("display-message", "-p", "-t", s.mainWin, "#{window_zoomed_flag}"),
 		"0",
 	)
@@ -229,7 +230,7 @@ func (s *toggleState) healMissingPanes(needTerm bool) {
 				{Opt: "@ide_ai_msg", Env: "IDE_AI_MSG", Val: ""},
 			})
 			s.snapAIState, s.snapAIAttn, s.snapAIMsg = "", "0", ""
-			if aiCmd := nvimrpc.ResolveAICmd(s.aiCLI); aiCmd != "" {
+			if aiCmd := proc.ResolveAICmd(s.aiCLI); aiCmd != "" {
 				s.tc.Runner.Run("send-keys", "-t", s.aiPane, " "+aiCmd, "C-m")
 			}
 		}
@@ -346,7 +347,16 @@ func (s *toggleState) focusAIWithAck() {
 	s.focusWinPane(s.aiPane)
 }
 
-func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Writer) int {
+// ToggleOpts configures ToggleMainPane behavior without package-level callbacks.
+type ToggleOpts struct {
+	SkipChecktime   bool
+	ClearQuitErr    bool
+	OnUndockPreview func(tc *tmux.Client, swSess, targetSess string)
+}
+
+func handleSwitcherPaneToggle(
+	tc *tmux.Client, swSess, mode string, onUndock func(tc *tmux.Client, swSess, targetSess string), stderr io.Writer,
+) int {
 	raw := tc.Out("display-message", "-p", "-t", "="+swSess+":", strings.Join([]string{
 		"#{@ide_switcher}", "#{@ide_sw_fzf_pane}", "#{@ide_sw_slot_pane}",
 		"#{@ide_sw_docked_pane}", "#{@ide_sw_docked_sess}", "#{@ide_sw_selected_sess}",
@@ -356,7 +366,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 	if !strings.Contains(raw, constants.TmuxSep) {
 		return 0
 	}
-	p := constants.SplitPad(raw, constants.TmuxSep, 12)
+	p := shellutil.SplitPad(raw, constants.TmuxSep, 12)
 	for i := range p {
 		p[i] = strings.TrimSpace(p[i])
 	}
@@ -365,7 +375,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 	if isSw != "1" || swMode == "new" {
 		return 0
 	}
-	activeTarget := constants.FirstNonEmpty(dockedSess, selSess)
+	activeTarget := shellutil.FirstNonEmpty(dockedSess, selSess)
 
 	if mode == "toggle" || mode == "ai" || mode == "focus-ai" {
 		wantRight := mode == "focus-ai" || actPane == fzfPane
@@ -383,7 +393,7 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 				targetP = dockedPane
 			}
 			if targetP != "" && swWin != "" && tc.PaneExists(targetP) {
-				FocusPanePreservingZoom(tc, swWin, targetP, actPane, constants.FirstNonEmpty(swZoom, "0"), true, nil)
+				FocusPanePreservingZoom(tc, swWin, targetP, actPane, shellutil.FirstNonEmpty(swZoom, "0"), true, nil)
 				if dockedPane != "" && targetP == dockedPane && dockedSess != "" {
 					tc.Runner.Run("set-option", "-q", "-t", "="+swSess+":", "@ide_sw_visited_ai", "1")
 					fleet.AckAISession(tc, []string{dockedSess}, true, true, true)
@@ -396,8 +406,8 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 			FocusPanePreservingZoom(tc, swWin, fzfPane, actPane, "0", true, nil)
 			if dockedPane != "" {
 				dock.UndockSwitcherSession(tc, swSess)
-				if activeTarget != "" && OnUndockPreview != nil {
-					OnUndockPreview(tc, swSess, activeTarget)
+				if activeTarget != "" && onUndock != nil {
+					onUndock(tc, swSess, activeTarget)
 				}
 			}
 		}
@@ -416,7 +426,10 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 				Action: "switch", Target: activeTarget, Pressed: pressedKey, ResFileHint: resFile,
 			})
 			if resFile == "" && swClient != "" {
-				ToggleMainPane(tc, focusMode, activeTarget, false, true, stderr)
+				ToggleMainPane(
+					tc, focusMode, activeTarget,
+					ToggleOpts{ClearQuitErr: true, OnUndockPreview: onUndock}, stderr,
+				)
 				tc.Runner.Run("switch-client", "-c", swClient, "-t", "="+activeTarget)
 			}
 		}
@@ -425,10 +438,12 @@ func handleSwitcherPaneToggle(tc *tmux.Client, swSess, mode string, stderr io.Wr
 }
 
 // ToggleMainPane focuses, bounces back, unparks, or parks ai, editor, or term panes.
-func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clearQuitErr bool, stderr io.Writer) int {
+func ToggleMainPane(tc *tmux.Client, mode, targetArg string, opts ToggleOpts, stderr io.Writer) int {
 	if constants.IsSwitcherSessionName(targetArg) {
-		return handleSwitcherPaneToggle(tc, targetArg, mode, stderr)
+		return handleSwitcherPaneToggle(tc, targetArg, mode, opts.OnUndockPreview, stderr)
 	}
+	skipChecktime := opts.SkipChecktime
+	clearQuitErr := opts.ClearQuitErr
 	sess := tc.ResolveTargetSession(targetArg)
 	if sess == "" {
 		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(sess))
@@ -445,7 +460,7 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 
 	if cleanDocked := strings.TrimSpace(s.snapDockedIn); constants.IsSwitcherSessionName(cleanDocked) {
 		if dock.PaneInSwitcherSession(tc, cleanDocked) {
-			return handleSwitcherPaneToggle(tc, cleanDocked, mode, stderr)
+			return handleSwitcherPaneToggle(tc, cleanDocked, mode, opts.OnUndockPreview, stderr)
 		}
 		dock.UndockSessionIfDocked(tc, sess, cleanDocked)
 		if out2, rc2 := s.querySnapshot(); rc2 == 0 && out2 != "" {
@@ -460,7 +475,7 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 		s.pendingCmds = append(s.pendingCmds, "set-option", "-q", "-u", "-t", "="+sess+":", "@ide_quit_err")
 	}
 
-	needTerm := constants.FirstNonEmpty(s.layoutMode, "3pane") != "2pane" ||
+	needTerm := shellutil.FirstNonEmpty(s.layoutMode, "3pane") != "2pane" ||
 		mode == "term" || mode == "focus-term" || mode == "toggle-term"
 	s.editorPane = s.resolveCachedRole(s.editorPane, "editor", "@ide_editor_pane", "NVIM_IDE_PANE", true)
 	s.aiPane = s.resolveCachedRole(s.aiPane, "ai", "@ide_ai_pane", "IDE_AI_PANE", true)
@@ -482,14 +497,10 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 		s.sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
 	if s.sock == "" {
-		rt := os.Getenv("XDG_RUNTIME_DIR")
-		if rt == "" {
-			rt = "/tmp"
-		}
-		s.sock = filepath.Join(rt, "nvim-ide-"+sess+".sock")
+		s.sock = envpath.DefaultSessionSocketPath(sess)
 	}
 	if s.aiCLI == "" {
-		s.aiCLI = constants.FirstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
+		s.aiCLI = shellutil.FirstNonEmpty(os.Getenv("IDE_AI_CLI"), "agy")
 	}
 
 	s.healMissingPanes(needTerm)
@@ -512,9 +523,9 @@ func ToggleMainPane(tc *tmux.Client, mode, targetArg string, skipChecktime, clea
 			strings.Join([]string{
 				"#{pane_id}", "#{@ide_role}", "#{@ide_last_pane}", "#{window_zoomed_flag}",
 			}, constants.TmuxSep))
-		wp := constants.SplitPad(winState, constants.TmuxSep, 4)
+		wp := shellutil.SplitPad(winState, constants.TmuxSep, 4)
 		s.activePane, s.activeRole, s.lastPane = wp[0], wp[1], wp[2]
-		s.mainWinZoomed = constants.FirstNonEmpty(wp[3], "0")
+		s.mainWinZoomed = shellutil.FirstNonEmpty(wp[3], "0")
 	}
 	s.startedInAI = s.activePane == s.aiPane || s.activeRole == "ai"
 

@@ -9,6 +9,7 @@ import re
 import textwrap
 
 from theme_lib.generators import (
+    compile_ansi_ls_colors,
     generate_btop_theme_text,
     generate_ghostty_theme_text,
     generate_tmtheme_text,
@@ -16,11 +17,14 @@ from theme_lib.generators import (
 from theme_lib.palette import (
     FIXED_MMDD_RE,
     NTH_WEEKDAY_RE,
+    AllColorKey,
+    SpecFieldKey,
+    ThemePalette,
     discover_builtin_themes,
     ordered_theme_slugs,
 )
 
-SPEC_COLOR_KEYS: tuple[str, ...] = (
+SPEC_COLOR_KEYS: tuple[AllColorKey, ...] = (
     "BASE03",
     "BASE02",
     "BASE04",
@@ -46,7 +50,7 @@ SPEC_COLOR_KEYS: tuple[str, ...] = (
     "MIX_BASE1",
 )
 
-SPEC_FIELD_ORDER: tuple[str, ...] = (
+SPEC_FIELD_ORDER: tuple[SpecFieldKey, ...] = (
     "THEME_LABEL",
     "THEME_MODE",
     "BAT_THEME_NAME",
@@ -54,7 +58,7 @@ SPEC_FIELD_ORDER: tuple[str, ...] = (
 )
 
 
-def _pack_spec_fields(theme: dict[str, str]) -> str:
+def _pack_spec_fields(theme: ThemePalette) -> str:
     return "|".join(theme[k] for k in SPEC_FIELD_ORDER)
 
 
@@ -99,7 +103,7 @@ def _format_backtick_list(slugs: list[str], mark_default: bool = False) -> str:
     return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 
-def _build_vim_builtin_block(themes: dict[str, dict[str, str]], slugs: list[str]) -> str:
+def _build_vim_builtin_block(themes: dict[str, ThemePalette], slugs: list[str]) -> str:
     order_lines: list[str] = ["let s:builtin_theme_order = ["]
     chunk: list[str] = []
     for idx, slug in enumerate(slugs):
@@ -149,7 +153,7 @@ def _vim_holiday_expr(rule: str) -> str:
     raise ValueError(f"Unsupported holiday rule for Vim codegen: {rule}")
 
 
-def _build_vim_holiday_block(themes: dict[str, dict[str, str]], slugs: list[str]) -> str:
+def _build_vim_holiday_block(themes: dict[str, ThemePalette], slugs: list[str]) -> str:
     entries: list[tuple[str, str]] = []
     for slug in slugs:
         rule = themes[slug].get("HOLIDAY_DATE", "").strip()
@@ -163,7 +167,7 @@ def _build_vim_holiday_block(themes: dict[str, dict[str, str]], slugs: list[str]
     return "\n".join(lines)
 
 
-def _build_bash_palette_block(themes: dict[str, dict[str, str]], slugs: list[str]) -> str:
+def _build_bash_palette_block(themes: dict[str, ThemePalette], slugs: list[str]) -> str:
     lines: list[str] = ["_HS_BUILTIN_THEME_ORDER=("]
     chunk: list[str] = []
     for idx, slug in enumerate(slugs):
@@ -195,7 +199,7 @@ def _build_bash_palette_block(themes: dict[str, dict[str, str]], slugs: list[str
     max_hpat = max((len(s) + 1 for s in h_slugs), default=18)
     for slug in h_slugs:
         pat = f"{slug})"
-        icon = _bash_dq_escape(themes[slug]["HOLIDAY_ICON"])
+        icon = _bash_dq_escape(themes[slug].get("HOLIDAY_ICON", ""))
         lines.append(f'        {pat:<{max_hpat}} REPLY="{icon}" ;;')
     lines.append("        *) return 1 ;;")
     lines.append("    esac")
@@ -227,7 +231,7 @@ def _bash_holiday_expr(rule: str) -> str:
     raise ValueError(f"Unsupported holiday rule for Bash codegen: {rule}")
 
 
-def _build_bash_holiday_block(themes: dict[str, dict[str, str]], slugs: list[str]) -> str:
+def _build_bash_holiday_block(themes: dict[str, ThemePalette], slugs: list[str]) -> str:
     lines: list[str] = []
     for slug in slugs:
         rule = themes[slug].get("HOLIDAY_DATE", "").strip()
@@ -298,6 +302,13 @@ def _build_color_arch_catalog_block(classic_slugs: list[str], holiday_slugs: lis
             )
         )
     return "\n".join(lines)
+
+
+def _build_bash_ansi_ls_colors_block(repo_dir: Path) -> str:
+    compiled = compile_ansi_ls_colors(repo_dir)
+    if not compiled:
+        return ""
+    return f'_HS_ANSI_LS_COLORS="{_bash_dq_escape(compiled)}"'
 
 
 def sync_managed_repo_assets(repo_dir: Path, check_only: bool = False) -> list[str]:
@@ -393,6 +404,17 @@ def sync_managed_repo_assets(repo_dir: Path, check_only: bool = False) -> list[s
             "# END GENERATED BUILTIN THEMES",
             _build_bash_palette_block(themes, slugs),
         )
+        if (repo_dir / "dotfiles" / ".dir-colors" / "dircolors").is_file() and (
+            "# BEGIN GENERATED ANSI LS_COLORS" in updated_bp
+        ):
+            ansi_block = _build_bash_ansi_ls_colors_block(repo_dir)
+            if ansi_block:
+                updated_bp = _replace_bounded_block(
+                    updated_bp,
+                    "# BEGIN GENERATED ANSI LS_COLORS",
+                    "# END GENERATED ANSI LS_COLORS",
+                    ansi_block,
+                )
         _sync_file(bash_palette_path, updated_bp)
 
     bash_cli_path = repo_dir / "dotfiles" / ".config" / "shell" / "bash-theme-cli.sh"

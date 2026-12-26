@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lock14/home-settings/internal/constants"
-	"github.com/lock14/home-settings/internal/keys"
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/theme"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 type sortKey struct {
@@ -127,10 +127,10 @@ func ComputeColumns(entries []Entry, minSessW, maxSessW, maxCliW, maxGitW int) C
 			}
 		}
 		gitLabels[i] = gitLbl
-		sessW = max(sessW, constants.VisibleWidth(e.Sess))
-		cliW = max(cliW, constants.VisibleWidth(e.AICLI))
-		stateW = max(stateW, constants.VisibleWidth(stLbl))
-		gitW = max(gitW, constants.VisibleWidth(gitLbl))
+		sessW = max(sessW, ansi.VisibleWidth(e.Sess))
+		cliW = max(cliW, ansi.VisibleWidth(e.AICLI))
+		stateW = max(stateW, ansi.VisibleWidth(stLbl))
+		gitW = max(gitW, ansi.VisibleWidth(gitLbl))
 	}
 	sessW = min(max(sessW, minSessW), maxSessW)
 	cliW = min(max(cliW, 5), maxCliW)
@@ -174,7 +174,7 @@ func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 
 	tier := theme.DetectColorTier()
 	useColor := isTTY && tier != "nocolor"
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 	curGlyph, attnGlyph := "*", "!"
 	if nf {
 		curGlyph, attnGlyph = "▸", "󰂚"
@@ -185,7 +185,7 @@ func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 	if rawC, err := strconv.Atoi(strings.TrimSpace(os.Getenv("IDE_LIST_COLUMNS"))); err == nil && rawC > 0 {
 		ttyCols = rawC
 	} else if isTTY {
-		ttyCols, _ = keys.TerminalSize()
+		ttyCols, _ = tty.TerminalSize()
 		if ttyCols <= 0 {
 			ttyCols = 120
 		}
@@ -205,7 +205,7 @@ func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 
 	wsHdr := "WORKSPACE"
 	if ttyCols > 0 {
-		wsHdr = constants.TruncVisible("WORKSPACE", max(4, ttyCols-prefixCols), "…")
+		wsHdr = ansi.TruncVisible("WORKSPACE", max(4, ttyCols-prefixCols), "…")
 	}
 	if useColor {
 		_, _ = fmt.Fprintf(
@@ -220,17 +220,17 @@ func PrintList(tc *tmux.Client, w io.Writer, plain, jsonOut, isTTY bool) int {
 	}
 
 	for i, e := range entries {
-		gl := gitLabels[i]
+		gl := ansi.SanitizeTerminalText(gitLabels[i])
 		hasWTWarn := len(e.WorktreePeers) > 0
 		extraSfx := 0
 		if hasWTWarn {
 			extraSfx = 2
 		}
-		sp := fitPath(e.ShortPath, ttyCols, prefixCols, extraSfx)
-		sPad := constants.PadVisible(constants.TruncVisible(e.Sess, sessW, "…"), sessW)
-		cPad := constants.PadVisible(constants.TruncVisible(e.AICLI, cliW, "…"), cliW)
-		stPad := constants.PadVisible(constants.TruncVisible(e.StateLabel, stateW, "…"), stateW)
-		gPad := constants.PadVisible(constants.TruncVisible(gl, gitW, "…"), gitW)
+		sp := ansi.SanitizeTerminalText(fitPath(e.ShortPath, ttyCols, prefixCols, extraSfx))
+		sPad := ansi.PadVisible(ansi.TruncVisible(e.Sess, sessW, "…"), sessW)
+		cPad := ansi.PadVisible(ansi.TruncVisible(e.AICLI, cliW, "…"), cliW)
+		stPad := ansi.PadVisible(ansi.TruncVisible(e.StateLabel, stateW, "…"), stateW)
+		gPad := ansi.PadVisible(ansi.TruncVisible(gl, gitW, "…"), gitW)
 		if useColor {
 			attnC := esc["ORANGE"]
 			if e.State == "DONE" {
@@ -284,28 +284,28 @@ func fitPath(pathText string, ttyCols, prefixCols, extraSfx int) string {
 		return pathText
 	}
 	budget := max(8, ttyCols-prefixCols-extraSfx)
-	if constants.VisibleWidth(pathText) <= budget {
+	if ansi.VisibleWidth(pathText) <= budget {
 		return pathText
 	}
 	trimmed := strings.TrimRight(pathText, "/")
 	base := filepath.Base(trimmed)
 	if base != "" && strings.Contains(strings.Trim(pathText, "/"), "/") {
 		tail := "/" + base
-		tailW := constants.VisibleWidth(tail)
+		tailW := ansi.VisibleWidth(tail)
 		if tailW+2 <= budget {
 			headBudget := budget - tailW - 1
 			prefixLen := len(pathText) - len(tail)
 			if prefixLen < 1 {
 				prefixLen = 1
 			}
-			head := strings.TrimRight(constants.TruncVisible(pathText[:prefixLen], headBudget+1, "…"), "…")
+			head := strings.TrimRight(ansi.TruncVisible(pathText[:prefixLen], headBudget+1, "…"), "…")
 			cand := head + "…" + tail
-			if constants.VisibleWidth(cand) <= budget {
+			if ansi.VisibleWidth(cand) <= budget {
 				return cand
 			}
 		}
 	}
-	return constants.TruncVisible(pathText, budget, "…")
+	return ansi.TruncVisible(pathText, budget, "…")
 }
 
 func padCols(cols []string, n int) []string {

@@ -1531,4 +1531,32 @@ else
     fail "Interactive zsh -i caller PATH preservation" "Expected caller_override first and ~/.local/bin + mise/shims before /usr/bin, got: $zsh_i_path_out"
 fi
 
+# Phase 1 security regressions: Zsh OSC 8 control-byte guard and git ls-remote leading '-' guard
+zsh_sec_dir="$(mktemp -d)"
+zsh_sec_out="$(Z_SEC_DIR="$zsh_sec_dir" Z_P10K_VCS="$SCRIPT_DIR/dotfiles/.config/shell/p10k-vcs.zsh" zsh -f -c '
+    emulate -L zsh
+    source "$Z_P10K_VCS"
+    git init -q -b feat/sec "$Z_SEC_DIR/repo"
+    git -C "$Z_SEC_DIR/repo" config user.email t@e.com
+    git -C "$Z_SEC_DIR/repo" config user.name T
+    print -r -- hi > "$Z_SEC_DIR/repo/a"
+    git -C "$Z_SEC_DIR/repo" add a
+    git -C "$Z_SEC_DIR/repo" commit -qm init
+    git -C "$Z_SEC_DIR/repo" remote add origin "--upload-pack=touch $Z_SEC_DIR/pwned"
+    GIT_PR_CACHE_DIR="$Z_SEC_DIR/cache" _p9k_vcs_refresh_pr_cache "$Z_SEC_DIR/repo" "$Z_SEC_DIR/repo/.git" "feat/sec" "origin" "--upload-pack=touch $Z_SEC_DIR/pwned" "" "$Z_SEC_DIR/cache/r.state" ""
+    bad_url=$'\''https://example.com/1\x07\x1b]52;c;AAAA\x07'\''
+    git -C "$Z_SEC_DIR/repo" config branch.feat/sec.pr 9
+    git -C "$Z_SEC_DIR/repo" config branch.feat/sec.prurl "$bad_url"
+    cd "$Z_SEC_DIR/repo"
+    POWERLEVEL9K_VCS_HYPERLINK=true _p9k_solarized_prompt_vcs
+    [[ ! -e "$Z_SEC_DIR/pwned" ]] && print -r -- "LS_OK"
+    [[ "$my_git_format" != *$'\''\x1b]52'\''* ]] && print -r -- "OSC_OK"
+' </dev/null 2>/dev/null || true)"
+rm -rf "$zsh_sec_dir"
+if [[ "$zsh_sec_out" == *"LS_OK"* && "$zsh_sec_out" == *"OSC_OK"* ]]; then
+    pass "Zsh p10k-vcs guards git ls-remote against leading '-' URLs and blocks control bytes in OSC 8 hyperlinks"
+else
+    fail "Zsh p10k-vcs security regressions" "Output: $zsh_sec_out"
+fi
+
 test_summary

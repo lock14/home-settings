@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lock14/home-settings/internal/envpath"
 	"io"
 	"math"
 	"net"
@@ -16,7 +17,10 @@ import (
 	"time"
 )
 
-const maxMsgPackDepth = 32
+const (
+	maxMsgPackDepth   = 32
+	maxMsgPackBufSize = 16 << 20
+)
 
 // Status classifies the outcome of a direct Neovim socket RPC call.
 type Status string
@@ -240,7 +244,7 @@ func decodeAt(data []byte, pos, depth int) (any, int, error) {
 			extLen = int(binary.BigEndian.Uint32(data[pos : pos+4]))
 		}
 		pos += hdrW
-		if extLen < 0 || pos+1+extLen > total {
+		if extLen < 0 || extLen > total-pos-1 {
 			return nil, pos, errIncompleteMsgPack
 		}
 		return nil, pos + 1 + extLen, nil
@@ -267,7 +271,7 @@ func decodeArray(data []byte, pos, cnt, depth int) ([]any, int, error) {
 }
 
 func decodeMap(data []byte, pos, cnt, depth int) (map[string]any, int, error) {
-	if cnt < 0 || cnt*2 > len(data)-pos {
+	if cnt < 0 || cnt > (len(data)-pos)/2 {
 		return nil, pos, errIncompleteMsgPack
 	}
 	m := make(map[string]any, cnt)
@@ -411,7 +415,7 @@ func Call(sock, method string, params []string, timeout time.Duration) (Status, 
 
 // CallAny invokes method(params...) with structured MsgPack arguments over AF_UNIX.
 func CallAny(sock, method string, params []any, timeout time.Duration) (Status, any) {
-	if sock == "" {
+	if sock == "" || !envpath.IsOwnedSocketPath(sock) {
 		return StatusConnErr, nil
 	}
 	if timeout <= 0 {
@@ -438,6 +442,9 @@ func CallAny(sock, method string, params []any, timeout time.Duration) (Status, 
 	for {
 		n, err := conn.Read(chunk)
 		if n > 0 {
+			if len(buf)+n > maxMsgPackBufSize {
+				return StatusConnErr, nil
+			}
 			buf = append(buf, chunk[:n]...)
 			pos := 0
 			for pos < len(buf) {

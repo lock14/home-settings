@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/hooks"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 var (
@@ -107,13 +108,20 @@ func LocateGitDirs(workdir string) GitDirs {
 	}
 
 	commonDir := gitDir
-	if raw, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-		commonRel := strings.TrimRight(strings.TrimSpace(firstLine(string(raw))), "/")
-		if commonRel != "" && commonRel != "." {
-			if filepath.IsAbs(commonRel) {
-				commonDir = filepath.Clean(commonRel)
-			} else {
-				commonDir = filepath.Clean(filepath.Join(gitDir, commonRel))
+	commonFile := filepath.Join(gitDir, "commondir")
+	if st, err := os.Stat(commonFile); err == nil && st.Mode().IsRegular() {
+		if f, oerr := os.Open(commonFile); oerr == nil {
+			raw, rerr := io.ReadAll(io.LimitReader(f, 64<<10))
+			_ = f.Close()
+			if rerr == nil {
+				commonRel := strings.TrimRight(strings.TrimSpace(firstLine(string(raw))), "/")
+				if commonRel != "" && commonRel != "." {
+					if filepath.IsAbs(commonRel) {
+						commonDir = filepath.Clean(commonRel)
+					} else {
+						commonDir = filepath.Clean(filepath.Join(gitDir, commonRel))
+					}
+				}
 			}
 		}
 	}
@@ -374,7 +382,7 @@ func callVCSSummaryHook(workdir string) (SummaryResult, bool) {
 	}
 	prURL := ""
 	if len(parts) > 3 {
-		prURL = constants.SanitizeHTTPURL(parts[3])
+		prURL = shellutil.SanitizeHTTPURL(parts[3])
 	}
 	return SummaryResult{BranchBadge: branch, Dirty: dirty, Detail: detail, PRURL: prURL}, true
 }

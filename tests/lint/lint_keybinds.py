@@ -650,10 +650,12 @@ def _check_editor_and_hooks_docs_parity(root: Path, errors: list[str]) -> set[st
             if req_vim not in vtxt:
                 errors.append(f"{vimrc_path}: portable .vimrc missing core mapping '{req_vim}'")
 
-    hooks_sh = root / "setup" / "modules" / "75-ai-hooks.sh"
-    if hooks_sh.is_file() and "alt+g" in hooks_sh.read_text(encoding="utf-8"):
+    hooks_src = root / "libexec" / "ai_hooks_lib" / "reconcile.py"
+    if not hooks_src.is_file():
+        hooks_src = root / "setup" / "modules" / "75-ai-hooks.sh"
+    if hooks_src.is_file() and "alt+g" in hooks_src.read_text(encoding="utf-8"):
         if "alt+g" not in doc_prose.lower() or "alt+g" not in doc_tables.lower():
-            errors.append(f"setup/modules/75-ai-hooks.sh: 'alt+g' override missing dual representation in {doc_label}")
+            errors.append(f"{hooks_src.relative_to(root)}: 'alt+g' override missing dual representation in {doc_label}")
 
     return nvim_leader_set
 
@@ -741,12 +743,16 @@ def lint_keybinds(root_dir: str) -> list[str]:
 
     with _isolated_libexec_env(libexec_dir):
         from theme_lib.generators import generate_ghostty_config_text, generate_tmux_theme_text
-        from theme_lib.palette import SOLARIZED_DARK_DEFAULTS
+        from theme_lib.palette import SOLARIZED_DARK_DEFAULTS, ThemePalette
 
-        sample_theme = dict(SOLARIZED_DARK_DEFAULTS)
+        sample_theme: ThemePalette = {**SOLARIZED_DARK_DEFAULTS}
         _check_cli_usage_parity(ide_path, str(km_dump.get("usage_text", "")), errors)
         _check_theme_artifact_dedup(
-            root, sample_theme, generate_tmux_theme_text, generate_ghostty_config_text, errors
+            root,
+            dict(sample_theme),  # type: ignore[arg-type]
+            generate_tmux_theme_text,  # type: ignore[arg-type]
+            generate_ghostty_config_text,  # type: ignore[arg-type]
+            errors,
         )
         tmux_root_binds = _check_tmux_bindings_and_chrome(
             root,

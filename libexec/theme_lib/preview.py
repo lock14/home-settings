@@ -14,7 +14,7 @@ import sys
 import unicodedata
 
 from theme_lib.generators import build_fzf_color_opts
-from theme_lib.palette import get_holiday_meta, hex_to_rgb, ordered_theme_slugs
+from theme_lib.palette import get_holiday_meta, hex_to_rgb, ordered_theme_slugs, ThemePalette
 from theme_lib.reload import apply_theme
 
 ANSI_SGR_RE = re.compile(r"\033\[[0-9;]*m")
@@ -217,14 +217,14 @@ def pad_preview_line(content: str, bg_code: str, width: int, left_pad: int = 2, 
     return f"{prefix}{' ' * rem}{reset_code}"
 
 
-def format_swatch_strip(theme: dict[str, str]) -> str:
+def format_swatch_strip(theme: ThemePalette) -> str:
     """Render a compact 10-block TrueColor swatch strip for list and fzf views.
     """
     swatches = [fg_esc(theme[k]) + "██" for k in SWATCH_STRIP_KEYS]
     return "".join(swatches) + "\033[0m"
 
 
-def render_preview(theme: dict[str, str]) -> int:
+def render_preview(theme: ThemePalette) -> int:
     """Render a rectangular TrueColor (or NO_COLOR/ASCII-safe) palette and
     semantic code preview card.
     """
@@ -306,7 +306,7 @@ def render_preview(theme: dict[str, str]) -> int:
     lines.extend(
         [
             _pad(
-                f"{c_org}{theme['THEME_LABEL']} {c_b01}({theme['THEME_ID']} | {theme['THEME_MODE']} | {theme['SOURCE']})",
+                f"{c_org}{theme['THEME_LABEL']} {c_b01}({theme['THEME_ID']} | {theme['THEME_MODE']} | {theme.get('SOURCE', 'builtin')})",
                 b02,
             ),
             _pad(f"{c_b0}{theme['THEME_DESCRIPTION']}", b02),
@@ -416,7 +416,7 @@ def render_preview(theme: dict[str, str]) -> int:
 
 
 def list_themes(
-    themes: dict[str, dict[str, str]],
+    themes: dict[str, ThemePalette],
     current_slug: str,
     plain: bool = False,
 ) -> int:
@@ -451,17 +451,17 @@ def list_themes(
         if show_strip:
             strip = format_swatch_strip(t)
             print(
-                f"{marker} {slug:<18} {t['THEME_MODE']:<5}  {t['SOURCE']:<7}  {strip}  {tail_text}"
+                f"{marker} {slug:<18} {t['THEME_MODE']:<5}  {t.get('SOURCE', 'builtin'):<7}  {strip}  {tail_text}"
             )
         else:
             print(
-                f"{marker} {slug:<18} {t['THEME_MODE']:<5}  {t['SOURCE']:<7}  {tail_text}"
+                f"{marker} {slug:<18} {t['THEME_MODE']:<5}  {t.get('SOURCE', 'builtin'):<7}  {tail_text}"
             )
     return 0
 
 
 def run_fzf_picker(
-    themes: dict[str, dict[str, str]],
+    themes: dict[str, ThemePalette],
     current_slug: str,
     repo_dir: Path,
     dry_run: bool = False,
@@ -500,11 +500,11 @@ def run_fzf_picker(
             if term_cols < 76:
                 lines.append(f"{slug:<18}  {active_tag}  {strip}  {display_label}")
             else:
-                lines.append(f"{slug:<18}  {active_tag}  {t['THEME_MODE']:<5}  {t['SOURCE']:<7}  {strip}  {display_label}")
+                lines.append(f"{slug:<18}  {active_tag}  {t['THEME_MODE']:<5}  {t.get('SOURCE', 'builtin'):<7}  {strip}  {display_label}")
         elif term_cols < 76:
             lines.append(f"{slug:<18}  {active_tag}  {display_label}")
         else:
-            lines.append(f"{slug:<18}  {active_tag}  {t['THEME_MODE']:<5}  {t['SOURCE']:<7}  {display_label}")
+            lines.append(f"{slug:<18}  {active_tag}  {t['THEME_MODE']:<5}  {t.get('SOURCE', 'builtin'):<7}  {display_label}")
 
     if term_cols < 90:
         height_arg = "--height=95%"

@@ -1,12 +1,27 @@
 #!/bin/bash
 # Shared shell RC block management, Oh-My-Zsh git sync, and Zsh CLI completion helpers.
 
-# Clone a shallow Git plugin/theme repository or fast-forward an existing clone.
+# Clone a shallow Git plugin/theme repository (optionally pinned to a commit SHA) or fast-forward an existing clone.
 sync_git_plugin_repo() {
     local repo_url="$1"
     local dest_dir="$2"
+    local pinned_commit="${3:-}"
     if [ -d "$dest_dir/.git" ]; then
         git -C "$dest_dir" pull --ff-only
+    elif [ -n "$pinned_commit" ]; then
+        rm -rf "$dest_dir"
+        local tmp_dir="${dest_dir}.tmp.$$.${BASHPID:-$RANDOM}"
+        rm -rf "$tmp_dir"
+        mkdir -p "$tmp_dir"
+        if git -C "$tmp_dir" init -q && \
+           git -C "$tmp_dir" remote add origin "$repo_url" && \
+           retry_cmd 3 2 git -C "$tmp_dir" fetch --depth=1 origin "$pinned_commit" && \
+           git -C "$tmp_dir" checkout -q -B main FETCH_HEAD; then
+            mv "$tmp_dir" "$dest_dir"
+        else
+            rm -rf "$tmp_dir"
+            return 1
+        fi
     else
         if [ -d "$dest_dir" ]; then
             rm -rf "$dest_dir"
@@ -41,6 +56,7 @@ remove_shell_rc_hook() {
 
     local tmp_rc
     tmp_rc="$(mktemp "${rc_file}.tmp.XXXXXX")"
+    trap 'rm -f "$tmp_rc" 2>/dev/null || true' EXIT INT TERM
     cp -p "$rc_file" "$tmp_rc" 2>/dev/null || true
     awk -v addendum="$addendum_name" '
         function is_comment(s) {
@@ -71,6 +87,7 @@ remove_shell_rc_hook() {
         }
     ' "$rc_file" > "$tmp_rc"
     mv -f "$tmp_rc" "$rc_file"
+    trap - EXIT INT TERM
 }
 
 # Write a generated Zsh completion file atomically after validating non-empty '#' header output.

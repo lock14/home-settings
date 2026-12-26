@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/tmux"
 	"github.com/lock14/home-settings/internal/vcs"
@@ -112,7 +113,7 @@ func querySessionLinkVars(
 }
 
 func gitLSFilesUniqueMatch(gitRoot, cand string) string {
-	if constants.WhichExecutable("git") == "" {
+	if envpath.WhichExecutable("git") == "" {
 		return ""
 	}
 	suffix := "/" + cand
@@ -142,7 +143,7 @@ func gitLSFilesUniqueMatch(gitRoot, cand string) string {
 		for _, rel := range strings.Split(out.String(), "\n") {
 			if rel == cand || strings.HasSuffix(rel, suffix) {
 				p := filepath.Join(gitRoot, rel)
-				if !seen[p] && constants.IsFile(p) {
+				if !seen[p] && envpath.IsFile(p) {
 					seen[p] = true
 					matches = append(matches, p)
 					if len(matches) > 1 {
@@ -168,7 +169,7 @@ func ResolvePrivateLink(tc *tmux.Client, linkWord, linkCWD, targetArg string) st
 	var wdHint, irHint string
 	if os.Getenv("IDE_WORKDIR") == "" ||
 		os.Getenv("IDE_INITIAL_ROOT") == "" ||
-		(linkCWD != "" && !constants.IsDir(linkCWD)) {
+		(linkCWD != "" && !envpath.IsDir(linkCWD)) {
 		if os.Getenv("TMUX") != "" || targetArg != "" {
 			sess = tc.ResolveTargetSession(targetArg)
 		}
@@ -297,7 +298,7 @@ func directWorkspacePath(cand, cwd, workdir, initRoot string) string {
 		return ""
 	}
 	if strings.HasPrefix(cand, "~/") {
-		cand = constants.ExpandUser(cand)
+		cand = envpath.ExpandUser(cand)
 	}
 	if strings.HasPrefix(cand, "/") {
 		if pathExists(cand) {
@@ -322,7 +323,7 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 		return ""
 	}
 	if strings.HasPrefix(cand, "~/") {
-		cand = constants.ExpandUser(cand)
+		cand = envpath.ExpandUser(cand)
 	}
 	if strings.HasPrefix(cand, "/") {
 		if pathExists(cand) {
@@ -342,7 +343,7 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 
 	seenGit := make(map[string]bool)
 	for _, base := range []string{cwd, workdir, initRoot} {
-		if base == "" || seenGit[base] || !constants.IsDir(base) {
+		if base == "" || seenGit[base] || !envpath.IsDir(base) {
 			continue
 		}
 		seenGit[base] = true
@@ -389,7 +390,7 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 	visited := 0
 	seenScan := make(map[string]bool)
 	for _, base := range []string{initRoot, workdir, cwd} {
-		if base == "" || seenScan[base] || !constants.IsDir(base) {
+		if base == "" || seenScan[base] || !envpath.IsDir(base) {
 			continue
 		}
 		seenScan[base] = true
@@ -407,7 +408,7 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 				continue
 			}
 			full := filepath.Join(base, ent.Name())
-			if constants.IsDir(full) {
+			if envpath.IsDir(full) {
 				curLevel = append(curLevel, full)
 			}
 		}
@@ -435,12 +436,12 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 					entPath := filepath.Join(dPath, ent.Name())
 					if ent.Name() == firstSeg {
 						if restRel == "" {
-							if constants.IsFile(entPath) {
+							if envpath.IsFile(entPath) {
 								globMatches = append(globMatches, entPath)
 							}
-						} else if constants.IsDir(entPath) {
+						} else if envpath.IsDir(entPath) {
 							candFull := filepath.Join(entPath, restRel)
-							if constants.IsFile(candFull) {
+							if envpath.IsFile(candFull) {
 								globMatches = append(globMatches, candFull)
 							}
 						}
@@ -448,7 +449,7 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 							break
 						}
 					}
-					if !dCapped && depth < 3 && !skipScanDirs[ent.Name()] && constants.IsDir(entPath) {
+					if !dCapped && depth < 3 && !skipScanDirs[ent.Name()] && envpath.IsDir(entPath) {
 						nextLevel = append(nextLevel, entPath)
 					}
 				}

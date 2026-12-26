@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/keymap"
 	"github.com/lock14/home-settings/internal/launcher"
@@ -22,6 +23,7 @@ import (
 	"github.com/lock14/home-settings/internal/sessions"
 	"github.com/lock14/home-settings/internal/switcher"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 	"github.com/lock14/home-settings/internal/vcs"
 )
 
@@ -64,14 +66,14 @@ func normalizeAICLI(aiCLI string, fromFlag bool) bool {
 		_ = os.Setenv("IDE_AI_CLI", "codex")
 		return true
 	}
-	if constants.WhichExecutable(aiCLI) != "" || constants.IsExecFile(aiCLI) {
+	if envpath.WhichExecutable(aiCLI) != "" || envpath.IsExecFile(aiCLI) {
 		_ = os.Setenv("IDE_AI_CLI", aiCLI)
 		return true
 	}
 	if !fromFlag {
 		fb := "agy"
 		for _, c := range []string{"agy", "claude", "codex"} {
-			if constants.WhichExecutable(c) != "" {
+			if envpath.WhichExecutable(c) != "" {
 				fb = c
 				break
 			}
@@ -129,7 +131,7 @@ func parseOpenLinkArgs(rem []string) (href, word, cwd, target string) {
 	if hasNamedFlag {
 		for _, p := range pos {
 			switch {
-			case cwd == "" && constants.IsDir(p):
+			case cwd == "" && envpath.IsDir(p):
 				cwd = p
 			case word == "":
 				word = p
@@ -140,18 +142,18 @@ func parseOpenLinkArgs(rem []string) (href, word, cwd, target string) {
 		return href, word, cwd, target
 	}
 	switch {
-	case len(rem) >= 3 && constants.IsDir(rem[2]) &&
-		(len(rem) >= 4 || !(filepath.IsAbs(rem[1]) && constants.IsDir(rem[1]) && !filepath.IsAbs(rem[2]))):
+	case len(rem) >= 3 && envpath.IsDir(rem[2]) &&
+		(len(rem) >= 4 || !(filepath.IsAbs(rem[1]) && envpath.IsDir(rem[1]) && !filepath.IsAbs(rem[2]))):
 		href, word, cwd = rem[0], rem[1], rem[2]
 		if len(rem) >= 4 {
 			target = rem[3]
 		}
-	case len(rem) >= 2 && constants.IsDir(rem[1]):
+	case len(rem) >= 2 && envpath.IsDir(rem[1]):
 		word, cwd = rem[0], rem[1]
 		if len(rem) >= 3 {
 			target = rem[2]
 		}
-	case len(rem) >= 1 && constants.IsDir(rem[0]):
+	case len(rem) >= 1 && envpath.IsDir(rem[0]):
 		cwd = rem[0]
 		if len(rem) >= 2 {
 			target = rem[1]
@@ -224,8 +226,12 @@ func dumpKeymapJSON() int {
 	return 0
 }
 
+func syncSwitcherPreview(tc *tmux.Client, swSess, targetSess string) {
+	preview.SyncSwitcherSlotPreview(tc, swSess, targetSess, nil, "")
+}
+
 func requireTmux() bool {
-	if constants.WhichExecutable("tmux") == "" {
+	if envpath.WhichExecutable("tmux") == "" {
 		fmt.Fprintln(os.Stderr, "Error: 'tmux' is not installed. Run './setup.sh' to install core packages.")
 		return false
 	}
@@ -373,7 +379,9 @@ func dispatchInternal(rem []string) int {
 		if len(rest) > 0 {
 			arg0 = rest[0]
 		}
-		return layout.ToggleMainPane(tc, "toggle", arg0, false, false, os.Stderr)
+		return layout.ToggleMainPane(
+			tc, "toggle", arg0, layout.ToggleOpts{OnUndockPreview: syncSwitcherPreview}, os.Stderr,
+		)
 
 	case "show", "focus", "park":
 		if len(rest) == 0 || (rest[0] != "ai" && rest[0] != "editor" && rest[0] != "term") {
@@ -387,12 +395,22 @@ func dispatchInternal(rem []string) int {
 		}
 		switch op {
 		case "show":
-			return layout.ToggleMainPane(tc, role, sess, false, false, os.Stderr)
+			return layout.ToggleMainPane(
+				tc, role, sess, layout.ToggleOpts{OnUndockPreview: syncSwitcherPreview}, os.Stderr,
+			)
 		case "focus":
 			skipCheck := os.Getenv("IDE_SKIP_CHECKTIME") == "1"
-			return layout.ToggleMainPane(tc, "focus-"+role, sess, skipCheck, false, os.Stderr)
+			return layout.ToggleMainPane(
+				tc, "focus-"+role, sess,
+				layout.ToggleOpts{SkipChecktime: skipCheck, OnUndockPreview: syncSwitcherPreview},
+				os.Stderr,
+			)
 		default:
-			return layout.ToggleMainPane(tc, "toggle-"+role, sess, false, false, os.Stderr)
+			return layout.ToggleMainPane(
+				tc, "toggle-"+role, sess,
+				layout.ToggleOpts{OnUndockPreview: syncSwitcherPreview},
+				os.Stderr,
+			)
 		}
 
 	case "swap":
@@ -429,7 +447,7 @@ func runList(args []string) int {
 		fmt.Fprintln(os.Stderr, "Error: '--plain' and '--json' cannot be combined.")
 		return 1
 	}
-	if constants.WhichExecutable("tmux") == "" {
+	if envpath.WhichExecutable("tmux") == "" {
 		if jsonOut {
 			fmt.Println("[]")
 			return 0
@@ -441,9 +459,7 @@ func runList(args []string) int {
 		return 1
 	}
 	tc := tmux.Default()
-	st, err := os.Stdout.Stat()
-	isTTY := err == nil && (st.Mode()&os.ModeCharDevice != 0)
-	return fleet.PrintList(tc, os.Stdout, plain, jsonOut, isTTY)
+	return fleet.PrintList(tc, os.Stdout, plain, jsonOut, tty.IsCharTTY(os.Stdout))
 }
 
 func looksLikeJSONObj(raw string) bool {
@@ -556,7 +572,7 @@ func runVCS(args []string) int {
 			}
 		}
 		if dir == "" {
-			dir = constants.SafeGetwd()
+			dir = envpath.SafeGetwd()
 		}
 		res := vcs.Summary(dir)
 		if jsonOut {
@@ -612,7 +628,7 @@ func runVCS(args []string) int {
 		if len(args) >= 2 {
 			dir = args[1]
 		} else {
-			dir = constants.SafeGetwd()
+			dir = envpath.SafeGetwd()
 		}
 		vcs.MarkGitPRCacheStale(dir)
 		return 0
@@ -624,7 +640,7 @@ func runVCS(args []string) int {
 }
 
 func runMonitor() int {
-	constants.CalibratePath()
+	envpath.CalibratePath()
 	for _, mon := range []string{"btop", "htop", "top"} {
 		if path, err := exec.LookPath(mon); err == nil {
 			_ = syscall.Exec(path, []string{mon}, os.Environ())

@@ -120,6 +120,8 @@ class FleetSandbox:
             "TERM": "xterm-256color",
             "LANG": utf8_lang,
         }
+        if os.environ.get("GORACE"):
+            self.base_env["GORACE"] = os.environ["GORACE"]
         self._clients: list[tuple[subprocess.Popen[bytes], int]] = []
 
     def run_cmd(

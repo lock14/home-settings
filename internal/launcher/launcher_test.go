@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -69,8 +69,8 @@ func TestReadTTYKeyFromPipe(t *testing.T) {
 
 func TestFitANSICardCellAndDeletePrevWord(t *testing.T) {
 	got := FitANSICardCell("\x1b[36mabcdefghij\x1b[0m", 6, "\x1b[0m", "…")
-	if constants.VisibleWidth(got) != 6 {
-		t.Fatalf("visible width = %d, want 6 (%q)", constants.VisibleWidth(got), got)
+	if ansi.VisibleWidth(got) != 6 {
+		t.Fatalf("visible width = %d, want 6 (%q)", ansi.VisibleWidth(got), got)
 	}
 	if !strings.Contains(got, "abcde…") {
 		t.Fatalf("unexpected truncated cell: %q", got)

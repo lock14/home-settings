@@ -237,18 +237,8 @@ func TestHeadlessFallbackAndAICmdResolve(t *testing.T) {
 	if err != nil || !strings.Contains(string(argsRaw), "--remote-expr") {
 		t.Fatalf("expected --remote-expr call in %q: %v", string(argsRaw), err)
 	}
-
-	// ResolveAICmd executable check
-	fakeAI := filepath.Join(tmp, "agy")
-	if err := os.WriteFile(fakeAI, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if cmd := ResolveAICmd("agy"); !strings.Contains(cmd, "agy") {
-		t.Fatalf("ResolveAICmd(agy) = %q", cmd)
-	}
-	if cmd := ResolveAICmd("nonexistent-ai-tool-xyz"); !strings.Contains(cmd, "agy") {
-		t.Fatalf("expected fallback to agy, got %q", cmd)
-	}
+	tc := &tmux.Client{Runner: &fakeTmuxRunner{}}
+	NotifySessionEditorImages(tc, "demo")
 }
 
 type fakeTmuxRunner struct {
@@ -395,5 +385,21 @@ func TestResolveNvimBinNumericSort(t *testing.T) {
 	want := filepath.Join(v011, "nvim")
 	if got != want {
 		t.Fatalf("ResolveNvimBin() = %q, want %q", got, want)
+	}
+}
+
+func TestMsgPackOverflowAndSafeRemoteFileLua(t *testing.T) {
+	// map32 with count = 0x40000000 must fail safely without 32-bit overflow panic.
+	badMap := []byte{0xDF, 0x40, 0x00, 0x00, 0x00, 0x01, 0x02}
+	if _, _, err := Decode(badMap, 0); err == nil {
+		t.Fatal("expected error for oversized map32 header")
+	}
+	// ext32 with oversized length must fail safely without overflow.
+	badExt := []byte{0xC9, 0x7F, 0xFF, 0xFF, 0xFF, 0x01}
+	if _, _, err := Decode(badExt, 0); err == nil {
+		t.Fatal("expected error for oversized ext32 header")
+	}
+	if !strings.Contains(remoteFileLua, `fp:find("[\r\n]")`) {
+		t.Fatal("expected remoteFileLua to reject CR/LF in filenames before vim.cmd edit")
 	}
 }

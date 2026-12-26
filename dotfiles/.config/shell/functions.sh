@@ -409,8 +409,9 @@ _hs_theme_is_query_call() {
 _hs_init_fzf() {
     local shell_ext="${1:-bash}"
     command -v fzf >/dev/null 2>&1 || return 1
-    if fzf "--${shell_ext}" >/dev/null 2>&1; then
-        eval "$(fzf "--${shell_ext}")"
+    local fzf_init=""
+    if fzf_init="$(fzf "--${shell_ext}" 2>/dev/null)" && [ -n "$fzf_init" ]; then
+        eval "$fzf_init"
         return 0
     fi
     local fzf_dir

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 )
 
 func TestFooterPackingAndExpectSpecs(t *testing.T) {
@@ -14,8 +14,8 @@ func TestFooterPackingAndExpectSpecs(t *testing.T) {
 	}
 	for _, w := range []int{20, 40, 56, 80, 120} {
 		out := FormatSessionsFooterLabel(w, true, " · ")
-		if constants.VisibleWidth(out) > w-2 {
-			t.Fatalf("footer width %d exceeded bound %d: %q", constants.VisibleWidth(out), w-2, out)
+		if ansi.VisibleWidth(out) > w-2 {
+			t.Fatalf("footer width %d exceeded bound %d: %q", ansi.VisibleWidth(out), w-2, out)
 		}
 	}
 	if FzfKeyToDisplayChord("alt-o", false) != "Alt+o" ||

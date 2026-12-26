@@ -14,7 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 // ScandirChildDirs lists immediate subdirectory names of parent once, caching results.
@@ -70,7 +71,7 @@ func CollectConfiguredWorkspaceRoots(
 		if s == "" {
 			continue
 		}
-		norm, err := filepath.Abs(constants.ExpandUser(s))
+		norm, err := filepath.Abs(envpath.ExpandUser(s))
 		if err != nil || seenRoots[norm] {
 			continue
 		}
@@ -99,7 +100,7 @@ func ResolveWorkspaceTarget(rawTarget string) string {
 	if hookOut := Call("ide_resolve_workspace", time.Second, rawTarget); hookOut != "" {
 		for _, ln := range strings.Split(hookOut, "\n") {
 			if first := strings.TrimSpace(ln); first != "" {
-				exp := constants.ExpandUser(first)
+				exp := envpath.ExpandUser(first)
 				if st, err := os.Stat(exp); err == nil && st.IsDir() {
 					if abs, err := filepath.Abs(exp); err == nil {
 						return abs
@@ -134,7 +135,7 @@ func ResolveWorkspaceTarget(rawTarget string) string {
 				if mountOut := Call("ide_resolve_workspace", time.Second, wsRoot); mountOut != "" {
 					for _, ln := range strings.Split(mountOut, "\n") {
 						if first := strings.TrimSpace(ln); first != "" {
-							exp := constants.ExpandUser(first)
+							exp := envpath.ExpandUser(first)
 							if st, err := os.Stat(exp); err == nil && st.IsDir() {
 								if abs, err := filepath.Abs(exp); err == nil {
 									return abs
@@ -167,20 +168,20 @@ func ResolveCustomSessionName(targetDir string) string {
 // SanitizeSessionName derives a clean tmux session name from ide_session_name or basename.
 func SanitizeSessionName(raw string) string {
 	if custom := ResolveCustomSessionName(raw); custom != "" {
-		return constants.SanitizeNameToken(custom)
+		return shellutil.SanitizeNameToken(custom)
 	}
 	trimmed := strings.TrimRight(raw, "/")
 	base := filepath.Base(raw)
 	if trimmed != "" {
 		base = filepath.Base(trimmed)
 	}
-	return constants.SanitizeNameToken(base)
+	return shellutil.SanitizeNameToken(base)
 }
 
 // DefaultWorkspaceParent returns $IDE_WORKSPACE_PARENT or $HOME.
 func DefaultWorkspaceParent() string {
 	if raw := strings.TrimSpace(os.Getenv("IDE_WORKSPACE_PARENT")); raw != "" {
-		if abs, err := filepath.Abs(constants.ExpandUser(raw)); err == nil {
+		if abs, err := filepath.Abs(envpath.ExpandUser(raw)); err == nil {
 			return abs
 		}
 	}
@@ -285,7 +286,7 @@ func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactive
 				}
 			}
 			for i := len(outLines) - 1; i >= 0; i-- {
-				exp, err := filepath.Abs(constants.ExpandUser(outLines[i]))
+				exp, err := filepath.Abs(envpath.ExpandUser(outLines[i]))
 				if err == nil {
 					if st, err := os.Stat(exp); err == nil && st.IsDir() {
 						return exp, ""
@@ -313,7 +314,7 @@ func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactive
 
 	var targetDir string
 	if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "~/") || strings.HasPrefix(clean, "./") {
-		abs, err := filepath.Abs(constants.ExpandUser(clean))
+		abs, err := filepath.Abs(envpath.ExpandUser(clean))
 		if err != nil {
 			return "", fmt.Sprintf("Failed to resolve directory '%s': %v", clean, err)
 		}

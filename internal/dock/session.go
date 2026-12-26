@@ -7,7 +7,11 @@ import (
 	"syscall"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
+	"github.com/lock14/home-settings/internal/nvimrpc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 // FindSwitcherForClient returns an active ai-sw-* session currently bound to clientName.
@@ -22,7 +26,7 @@ func FindSwitcherForClient(tc *tmux.Client, clientName string) string {
 		if !strings.Contains(ln, constants.TmuxSep) {
 			continue
 		}
-		p := constants.SplitPad(ln, constants.TmuxSep, 4)
+		p := shellutil.SplitPad(ln, constants.TmuxSep, 4)
 		if constants.IsSwitcherSessionName(strings.TrimSpace(p[0])) &&
 			strings.TrimSpace(p[1]) == "1" &&
 			strings.TrimSpace(p[2]) == clientName &&
@@ -101,12 +105,12 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 			ln = strings.TrimRight(ln, "\r")
 			switch {
 			case strings.HasPrefix(ln, swPfx):
-				swParts = constants.SplitPad(ln[len(swPfx):], constants.TmuxSep, 12)
+				swParts = shellutil.SplitPad(ln[len(swPfx):], constants.TmuxSep, 12)
 				for i := range swParts {
 					swParts[i] = strings.TrimSpace(swParts[i])
 				}
 			case strings.HasPrefix(ln, sessPfx):
-				sc := constants.SplitPad(ln[len(sessPfx):], constants.TmuxSep, 7)
+				sc := shellutil.SplitPad(ln[len(sessPfx):], constants.TmuxSep, 7)
 				if sn := strings.TrimSpace(sc[0]); sn != "" {
 					sessMeta[sn] = sMeta{
 						strings.TrimSpace(sc[1]), strings.TrimSpace(sc[2]), strings.TrimSpace(sc[3]),
@@ -114,7 +118,7 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 					}
 				}
 			case strings.HasPrefix(ln, panePfx):
-				parsePaneRow(constants.SplitPad(ln[len(panePfx):], constants.TmuxSep, 10))
+				parsePaneRow(shellutil.SplitPad(ln[len(panePfx):], constants.TmuxSep, 10))
 			}
 		}
 
@@ -196,7 +200,7 @@ func SessionIntoSwitcher(tc *tmux.Client, swSess, targetSess string, cancelCheck
 				}, constants.TmuxSep))
 				for _, ln2 := range strings.Split(out2, "\n") {
 					if ln2 != "" {
-						parsePaneRow(constants.SplitPad(ln2, constants.TmuxSep, 10))
+						parsePaneRow(shellutil.SplitPad(ln2, constants.TmuxSep, 10))
 					}
 				}
 			}
@@ -364,7 +368,7 @@ func CloseSwitcherSession(tc *tmux.Client, swSess string, opts CloseSwitcherOpts
 		resFile = strings.TrimSpace(tc.Out("show-options", "-qv", "-t", "="+swSess+":", "@ide_sw_result_file"))
 	}
 	if opts.Action != "" && resFile != "" {
-		_ = constants.WriteSwitcherResult(resFile, constants.SwitcherResult{
+		_ = WriteSwitcherResult(resFile, SwitcherResult{
 			Action: opts.Action, Target: opts.Target, Pressed: opts.Pressed, Agent: opts.Agent, Layout: opts.Layout,
 		})
 	}
@@ -427,12 +431,12 @@ func CleanupSwitcherSession(tc *tmux.Client, swSess string) {
 		for _, ln := range strings.Split(snapOut, "\n") {
 			ln = strings.TrimRight(ln, "\r")
 			if strings.HasPrefix(ln, swPfx) {
-				swParts = constants.SplitPad(ln[len(swPfx):], constants.TmuxSep, 10)
+				swParts = shellutil.SplitPad(ln[len(swPfx):], constants.TmuxSep, 10)
 				for i := range swParts {
 					swParts[i] = strings.TrimSpace(swParts[i])
 				}
 			} else if strings.HasPrefix(ln, panePfx) {
-				pc := constants.SplitPad(ln[len(panePfx):], constants.TmuxSep, 7)
+				pc := shellutil.SplitPad(ln[len(panePfx):], constants.TmuxSep, 7)
 				pid := strings.TrimSpace(pc[0])
 				if pid == "" {
 					continue
@@ -582,13 +586,13 @@ func SwitchOrAttachSession(tc *tmux.Client, targetSess, originSess, sockPath str
 				})
 				if swRF == "" && outerCl != "" {
 					if _, rc := tc.Runner.Run("switch-client", "-c", outerCl, "-t", "="+targetSess); rc == 0 {
-						tc.NotifySessionEditorImages(targetSess)
+						nvimrpc.NotifySessionEditorImages(tc, targetSess)
 					}
 				}
 				return 0
 			}
 			if _, rc := tc.Runner.Run("switch-client", "-c", ideClient, "-t", "="+targetSess); rc == 0 {
-				tc.NotifySessionEditorImages(targetSess)
+				nvimrpc.NotifySessionEditorImages(tc, targetSess)
 				return 0
 			}
 		}
@@ -601,24 +605,21 @@ func SwitchOrAttachSession(tc *tmux.Client, targetSess, originSess, sockPath str
 				})
 				if swRF2 == "" && outerCl2 != "" {
 					if _, rc := tc.Runner.Run("switch-client", "-c", outerCl2, "-t", "="+targetSess); rc == 0 {
-						tc.NotifySessionEditorImages(targetSess)
+						nvimrpc.NotifySessionEditorImages(tc, targetSess)
 					}
 				}
 				return 0
 			}
 			if _, rc := tc.Runner.Run("switch-client", "-t", "="+targetSess); rc == 0 {
-				tc.NotifySessionEditorImages(targetSess)
+				nvimrpc.NotifySessionEditorImages(tc, targetSess)
 			}
 			return 0
 		}
 	}
-	stIn, errIn := os.Stdin.Stat()
-	stOut, errOut := os.Stdout.Stat()
-	isTTY := errIn == nil && errOut == nil && stIn.Mode()&os.ModeCharDevice != 0 && stOut.Mode()&os.ModeCharDevice != 0
-	if os.Getenv("IDE_NO_ATTACH") == "1" || !isTTY {
+	if os.Getenv("IDE_NO_ATTACH") == "1" || !tty.IsStdioTTY() {
 		return 0
 	}
-	tmuxBin := constants.WhichExecutable("tmux")
+	tmuxBin := envpath.WhichExecutable("tmux")
 	if tmuxBin == "" {
 		return 1
 	}

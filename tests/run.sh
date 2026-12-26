@@ -118,6 +118,7 @@ if [ -f "$REPO_DIR/go.mod" ]; then
         go_build_flags=(-trimpath)
         if [ "$IDE_TEST_RACE" = "1" ]; then
             desired_ide_mode="race"
+            export GORACE="${GORACE:-atexit_sleep_ms=0}"
             go_build_flags=(-race -trimpath)
         fi
         current_ide_mode=""

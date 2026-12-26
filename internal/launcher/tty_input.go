@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/lock14/home-settings/internal/keys"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 func parseCSIRune(raw string) rune {
@@ -81,11 +81,16 @@ func DecodeCSIUOrModOther(s string) (kind, text string, ok bool) {
 
 func readOneByte(fd int) (byte, bool) {
 	var b [1]byte
-	n, err := syscall.Read(fd, b[:])
-	if err != nil || n <= 0 {
-		return 0, false
+	for {
+		n, err := syscall.Read(fd, b[:])
+		if err == syscall.EINTR {
+			continue
+		}
+		if err != nil || n <= 0 {
+			return 0, false
+		}
+		return b[0], true
 	}
-	return b[0], true
 }
 
 // ReadTTYKey reads one logical key event (kind, text) from raw TTY fd.
@@ -95,7 +100,7 @@ func ReadTTYKey(fd int) (string, string) {
 		return "eof", ""
 	}
 	if b0 == 0x1b {
-		if !keys.WaitReadable(fd, 30*time.Millisecond) {
+		if !tty.WaitReadable(fd, 30*time.Millisecond) {
 			return "esc", ""
 		}
 		b1, ok := readOneByte(fd)
@@ -105,7 +110,7 @@ func ReadTTYKey(fd int) (string, string) {
 		if b1 == '[' {
 			var seq []byte
 			for len(seq) < 24 {
-				if !keys.WaitReadable(fd, 20*time.Millisecond) {
+				if !tty.WaitReadable(fd, 20*time.Millisecond) {
 					break
 				}
 				ch, ok := readOneByte(fd)
@@ -143,7 +148,7 @@ func ReadTTYKey(fd int) (string, string) {
 				var pasted []byte
 				endSeq := []byte("\x1b[201~")
 				for len(pasted) < 4096 {
-					if !keys.WaitReadable(fd, 30*time.Millisecond) {
+					if !tty.WaitReadable(fd, 30*time.Millisecond) {
 						break
 					}
 					pch, ok := readOneByte(fd)
@@ -170,7 +175,7 @@ func ReadTTYKey(fd int) (string, string) {
 			return "noop", ""
 		}
 		if b1 == 'O' {
-			if keys.WaitReadable(fd, 15*time.Millisecond) {
+			if tty.WaitReadable(fd, 15*time.Millisecond) {
 				b2, ok := readOneByte(fd)
 				if ok {
 					switch b2 {
@@ -251,7 +256,7 @@ func ReadTTYKey(fd int) (string, string) {
 		need = 3
 	}
 	for i := 0; i < need; i++ {
-		if !keys.WaitReadable(fd, 20*time.Millisecond) {
+		if !tty.WaitReadable(fd, 20*time.Millisecond) {
 			break
 		}
 		nxt, ok := readOneByte(fd)

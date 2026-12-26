@@ -7,16 +7,20 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keymap"
-	"github.com/lock14/home-settings/internal/keys"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/theme"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 // AgentCycleOrder defines the canonical Tab-cycle order for AI CLI selection.
@@ -54,10 +58,10 @@ func FitANSICardCell(content string, maxW int, cRst, ellipsis string) string {
 	if ellipsis == "" {
 		ellipsis = "…"
 	}
-	if constants.VisibleWidth(content) <= maxW {
-		return constants.PadVisible(content, maxW)
+	if ansi.VisibleWidth(content) <= maxW {
+		return ansi.PadVisible(content, maxW)
 	}
-	return constants.PadVisible(constants.TruncVisible(content, maxW, ellipsis)+cRst, maxW)
+	return ansi.PadVisible(ansi.TruncVisible(content, maxW, ellipsis)+cRst, maxW)
 }
 
 type cardChrome struct {
@@ -72,7 +76,7 @@ type cardChrome struct {
 func buildCardChrome(
 	maxBoxW int, titlePlain string, minTitleW int, footerHints []string, cB01, cBlue, cRst string,
 ) cardChrome {
-	cols, _ := keys.TerminalSize()
+	cols, _ := tty.TerminalSize()
 	if cols <= 0 {
 		cols = 80
 	}
@@ -117,8 +121,8 @@ func buildCardChrome(
 		if titleCap < 1 {
 			titleCap = 1
 		}
-		titleTrunc := constants.TruncVisible(titlePlain, titleCap, ell)
-		topFill := innerW - 1 - constants.VisibleWidth(titleTrunc)
+		titleTrunc := ansi.TruncVisible(titlePlain, titleCap, ell)
+		topFill := innerW - 1 - ansi.VisibleWidth(titleTrunc)
 		if topFill < 0 {
 			topFill = 0
 		}
@@ -129,7 +133,7 @@ func buildCardChrome(
 	}
 
 	ftrTxt := keymap.FormatCardFooter(footerHints, innerW, sep)
-	botFill := innerW - 1 - constants.VisibleWidth(ftrTxt)
+	botFill := innerW - 1 - ansi.VisibleWidth(ftrTxt)
 	if botFill < 0 {
 		botFill = 0
 	}
@@ -160,11 +164,11 @@ func PreviewCreateTarget(rawName string, useHook bool, parentDir string) (string
 		return "ide_create_workspace " + shown, false
 	}
 	if clean == "" {
-		return constants.ShortenHome(parentDir) + "/<name> (mkdir)", false
+		return envpath.ShortenHome(parentDir) + "/<name> (mkdir)", false
 	}
 	var cand string
 	if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "~/") || strings.HasPrefix(clean, "./") {
-		cand, _ = filepath.Abs(constants.ExpandUser(clean))
+		cand, _ = filepath.Abs(envpath.ExpandUser(clean))
 	} else {
 		cand, _ = filepath.Abs(filepath.Join(parentDir, clean))
 	}
@@ -174,7 +178,7 @@ func PreviewCreateTarget(rawName string, useHook bool, parentDir string) (string
 	if exists {
 		sfx = "(exists)"
 	}
-	return constants.ShortenHome(cand) + " " + sfx, exists
+	return envpath.ShortenHome(cand) + " " + sfx, exists
 }
 
 // CreateWorkspaceResult represents the outcome of RunCreateWorkspaceDialog.
@@ -183,11 +187,6 @@ type CreateWorkspaceResult struct {
 	Dir    string
 	Agent  string
 	Layout string
-}
-
-func isCharTTY(f *os.File) bool {
-	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 // RunCreateWorkspaceDialog renders the interactive "New IDE >" workspace creation card and provisions on Enter.
@@ -214,7 +213,7 @@ func RunCreateWorkspaceDialog(
 	cursor := len(chars)
 	errMsg := ""
 
-	if !isCharTTY(os.Stdin) || !isCharTTY(os.Stdout) {
+	if !tty.IsCharTTY(os.Stdin) || !tty.IsCharTTY(os.Stdout) {
 		scanner := bufio.NewScanner(os.Stdin)
 		if !scanner.Scan() {
 			return nil
@@ -234,16 +233,36 @@ func RunCreateWorkspaceDialog(
 	}
 
 	fd := int(os.Stdin.Fd())
-	savedAttrs, err := keys.MakeRaw(fd)
+	savedAttrs, err := tty.MakeRaw(fd)
 	if err != nil {
 		return nil
 	}
-	defer func() {
-		_ = keys.Restore(fd, savedAttrs)
+	sigCh := make(chan os.Signal, 2)
+	stopSig := make(chan struct{})
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	restoreTTY := func() {
+		_ = tty.Restore(fd, savedAttrs)
 		_, _ = io.WriteString(os.Stdout, "\x1b[H\x1b[2J\x1b[?25h")
+	}
+	go func() {
+		select {
+		case s := <-sigCh:
+			restoreTTY()
+			signal.Stop(sigCh)
+			if sig, ok := s.(syscall.Signal); ok {
+				_ = syscall.Kill(os.Getpid(), sig)
+			}
+			os.Exit(128)
+		case <-stopSig:
+		}
+	}()
+	defer func() {
+		signal.Stop(sigCh)
+		close(stopSig)
+		restoreTTY()
 	}()
 
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 	tier := theme.DetectColorTier()
 	_, esc := theme.LoadActivePalette()
 	useColor := tier != "nocolor"
@@ -285,13 +304,13 @@ func RunCreateWorkspaceDialog(
 			availInputW = 8
 		}
 		startIdx := 0
-		for cursor > startIdx && constants.VisibleWidth(string(chars[startIdx:cursor])) > availInputW {
+		for cursor > startIdx && ansi.VisibleWidth(string(chars[startIdx:cursor])) > availInputW {
 			startIdx++
 		}
 		var visSlice []rune
 		usedW := 0
 		for _, r := range chars[startIdx:] {
-			cw := constants.CharCellWidth(r)
+			cw := ansi.CharCellWidth(r)
 			if usedW+cw > availInputW {
 				break
 			}
@@ -299,7 +318,7 @@ func RunCreateWorkspaceDialog(
 			usedW += cw
 		}
 		shownName := string(visSlice)
-		curOffsetCols := constants.VisibleWidth(string(chars[startIdx:cursor]))
+		curOffsetCols := ansi.VisibleWidth(string(chars[startIdx:cursor]))
 		nameRowContent := fmt.Sprintf("%s%s%s%s%s", cYellow, promptPfx, cB1, shownName, cRst)
 
 		agentParts := make([]string, 0, len(agents))
@@ -311,7 +330,7 @@ func RunCreateWorkspaceDialog(
 			}
 		}
 		agentLbl := fmt.Sprintf("%sAgent  :%s %s", cB01, cRst, strings.Join(agentParts, "  "))
-		if constants.VisibleWidth(agentLbl) > ch.innerW-2 {
+		if ansi.VisibleWidth(agentLbl) > ch.innerW-2 {
 			agentLbl = fmt.Sprintf("%sAgent  :%s %s%s %s%s%s", cB01, cRst, cCyan, ptr, cB1, agents[agentIdx], cRst)
 		}
 
@@ -325,11 +344,11 @@ func RunCreateWorkspaceDialog(
 		}
 		layLbl := fmt.Sprintf(
 			"%sLayout :%s %s%s%s",
-			cB01, cRst, cB0, constants.TruncVisible(layDesc, valMax, ell), cRst,
+			cB01, cRst, cB0, ansi.TruncVisible(layDesc, valMax, ell), cRst,
 		)
 
 		tgtStr, tgtExists := PreviewCreateTarget(nameStr, useHook, parentDir)
-		tgtVal := constants.TruncVisible(tgtStr, valMax, ell)
+		tgtVal := ansi.TruncVisible(tgtStr, valMax, ell)
 		tgtC := cGreen
 		if tgtExists {
 			tgtC = cYellow
@@ -345,12 +364,12 @@ func RunCreateWorkspaceDialog(
 			if base == "" || base == "." || base == "/" {
 				base = nameStr
 			}
-			sessPreview = constants.SanitizeNameToken(base)
+			sessPreview = shellutil.SanitizeNameToken(base)
 			sessColor = cBlue
 		}
 		sessLbl := fmt.Sprintf(
 			"%sSession:%s %s%s%s",
-			cB01, cRst, sessColor, constants.TruncVisible(sessPreview, valMax, ell), cRst,
+			cB01, cRst, sessColor, ansi.TruncVisible(sessPreview, valMax, ell), cRst,
 		)
 
 		rowsOut := []string{
@@ -368,7 +387,7 @@ func RunCreateWorkspaceDialog(
 			if errCap < 10 {
 				errCap = 10
 			}
-			cleanErr := constants.TruncVisible(constants.SanitizeAgentMsg(errMsg, 240), errCap, ell)
+			cleanErr := ansi.TruncVisible(ansi.SanitizeAgentMsg(errMsg, 240), errCap, ell)
 			rowsOut = append(rowsOut, boxRow(fmt.Sprintf("%s%s%s", cOrange, cleanErr, cRst)))
 		} else {
 			rowsOut = append(rowsOut, boxRow(""))
@@ -474,7 +493,7 @@ func RunCreateWorkspaceDialog(
 				errMsg = "Enter a workspace name (or press Esc to cancel)."
 				continue
 			}
-			_ = keys.Restore(fd, savedAttrs)
+			_ = tty.Restore(fd, savedAttrs)
 			_, _ = fmt.Fprintf(os.Stdout, "\x1b[H\x1b[2J%sCreating workspace '%s'...%s\n", cCyan, candidate, cRst)
 			createdDir, createErr := hooks.CreateWorkspaceDirectory(candidate, 0, true)
 			if createdDir != "" && createErr == "" {
@@ -489,7 +508,7 @@ func RunCreateWorkspaceDialog(
 			if errMsg == "" {
 				errMsg = fmt.Sprintf("Could not create workspace '%s'.", candidate)
 			}
-			if _, rerr := keys.MakeRaw(fd); rerr != nil {
+			if _, rerr := tty.MakeRaw(fd); rerr != nil {
 				return nil
 			}
 		}
@@ -510,7 +529,7 @@ func RunAgentPickerDialog(sess, curAgent, curState, backLabel string) string {
 		}
 	}
 
-	if !isCharTTY(os.Stdin) || !isCharTTY(os.Stdout) {
+	if !tty.IsCharTTY(os.Stdin) || !tty.IsCharTTY(os.Stdout) {
 		scanner := bufio.NewScanner(os.Stdin)
 		if !scanner.Scan() {
 			return ""
@@ -528,20 +547,40 @@ func RunAgentPickerDialog(sess, curAgent, curState, backLabel string) string {
 	}
 
 	fd := int(os.Stdin.Fd())
-	savedAttrs, err := keys.MakeRaw(fd)
+	savedAttrs, err := tty.MakeRaw(fd)
 	if err != nil {
 		return ""
 	}
-	defer func() {
-		_ = keys.Restore(fd, savedAttrs)
+	sigCh := make(chan os.Signal, 2)
+	stopSig := make(chan struct{})
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	restoreTTY := func() {
+		_ = tty.Restore(fd, savedAttrs)
 		_, _ = io.WriteString(os.Stdout, "\x1b[H\x1b[2J\x1b[?25h")
+	}
+	go func() {
+		select {
+		case s := <-sigCh:
+			restoreTTY()
+			signal.Stop(sigCh)
+			if sig, ok := s.(syscall.Signal); ok {
+				_ = syscall.Kill(os.Getpid(), sig)
+			}
+			os.Exit(128)
+		case <-stopSig:
+		}
+	}()
+	defer func() {
+		signal.Stop(sigCh)
+		close(stopSig)
+		restoreTTY()
 	}()
 
 	selIdx := 0
 	if curState == "QUOTA" && len(options) > 1 {
 		selIdx = 1
 	}
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 	tier := theme.DetectColorTier()
 	_, esc := theme.LoadActivePalette()
 	useColor := tier != "nocolor"
@@ -597,7 +636,7 @@ func RunAgentPickerDialog(sess, curAgent, curState, backLabel string) string {
 		}
 		for idx, opt := range options {
 			numHint := fmt.Sprintf("%d.", idx+1)
-			cleanLbl := constants.TruncVisible(opt.label, lblCap, ell)
+			cleanLbl := ansi.TruncVisible(opt.label, lblCap, ell)
 			if idx == selIdx {
 				rowsOut = append(rowsOut, row(fmt.Sprintf("%s%s %s %s%s%s", cCyan, ptr, numHint, cB1, cleanLbl, cRst)))
 			} else {

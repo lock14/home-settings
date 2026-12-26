@@ -25,30 +25,37 @@ _ide_bin_dir="$(cd -P -- "$_ide_dir" && pwd)"
 _ide_repo_dir="${_ide_bin_dir%/*}"
 _ide_native="$_ide_repo_dir/.build/ide"
 
-if [ ! -x "$_ide_native" ]; then
+_ide_stale() {
+    [ ! -x "$_ide_native" ] && return 0
+    [ -f "$_ide_repo_dir/go.mod" ] && [ -n "$(find "$_ide_repo_dir/go.mod" "$_ide_repo_dir/cmd" "$_ide_repo_dir/internal" -type f -newer "$_ide_native" 2>/dev/null | head -n 1)" ]
+}
+if _ide_stale; then
     _ide_mise_data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
     _ide_go="$(command -v go 2>/dev/null || true)"
     case "$_ide_go" in
         ''|*/mise/shims/go)
-            if [ -x "$_ide_mise_data/installs/go/latest/bin/go" ]; then
-                _ide_go="$_ide_mise_data/installs/go/latest/bin/go"
-            elif [ -z "$_ide_go" ] && [ -x "$_ide_mise_data/shims/go" ]; then
-                _ide_go="$_ide_mise_data/shims/go"
-            fi
-            ;;
+            if [ -x "$_ide_mise_data/installs/go/latest/bin/go" ]; then _ide_go="$_ide_mise_data/installs/go/latest/bin/go"
+            elif [ -z "$_ide_go" ] && [ -x "$_ide_mise_data/shims/go" ]; then _ide_go="$_ide_mise_data/shims/go"; fi ;;
     esac
     if [ -z "$_ide_go" ] || [ ! -f "$_ide_repo_dir/go.mod" ]; then
-        echo "Error: Native 'ide' binary ($_ide_native) is not built and 'go' was not found. Run 'make build' or './setup.sh'." >&2
-        exit 1
-    fi
-    mkdir -p "$_ide_repo_dir/.build"
-    _ide_tmp="$_ide_native.tmp.$$"
-    if (cd "$_ide_repo_dir" && env -u GOROOT "$_ide_go" build -trimpath -o "$_ide_tmp" ./cmd/ide); then
-        chmod +x "$_ide_tmp"
-        mv -f "$_ide_tmp" "$_ide_native"
+        [ -x "$_ide_native" ] || { echo "Error: Native 'ide' binary ($_ide_native) is not built and 'go' was not found. Run 'make build' or './setup.sh'." >&2; exit 1; }
     else
-        rm -f "$_ide_tmp" 2>/dev/null || true
-        exit 1
+        mkdir -p "$_ide_repo_dir/.build"
+        _ide_lock="$_ide_repo_dir/.build/.build.lock"; _ide_locked=0
+        for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            mkdir "$_ide_lock" 2>/dev/null && { _ide_locked=1; break; }
+            sleep 0.1
+        done
+        if [ "$_ide_locked" -eq 1 ] || [ ! -x "$_ide_native" ]; then
+            _ide_tmp="$_ide_native.tmp.$$"
+            _ide_cleanup() { rm -f "$_ide_tmp" 2>/dev/null || true; [ "$_ide_locked" -eq 1 ] && rmdir "$_ide_lock" 2>/dev/null || true; }
+            trap _ide_cleanup EXIT INT TERM
+            if _ide_stale; then
+                (cd "$_ide_repo_dir" && env -u GOROOT "$_ide_go" build -trimpath -o "$_ide_tmp" ./cmd/ide) || exit 1
+                chmod +x "$_ide_tmp" && mv -f "$_ide_tmp" "$_ide_native" && printf 'plain\n' > "$_ide_repo_dir/.build/.ide.mode"
+            fi
+            trap - EXIT INT TERM; _ide_cleanup
+        fi
     fi
 fi
 

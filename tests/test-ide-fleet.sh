@@ -20,7 +20,7 @@ fi
 
 # Keep outer tmux/nvim environment isolated so tests never touch the live host multiplexer
 fleet_out_file="$(mktemp "${TMPDIR:-/tmp}/ide-fleet-runner.XXXXXX")"
-trap 'rm -f "$fleet_out_file"' EXIT
+trap 'rm -f "$fleet_out_file"; _hs_cleanup_test_runtime_dir' EXIT
 
 fleet_rc=0
 TMUX="" TMUX_PANE="" NVIM_IDE_SOCKET="" NVIM_IDE_PANE="" IDE_SESSION="" \

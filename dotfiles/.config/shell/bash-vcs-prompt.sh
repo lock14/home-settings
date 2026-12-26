@@ -4,7 +4,7 @@
 # Helper to parse Git config files in pure Bash (zero subprocess forks)
 _solarized_parse_git_config() {
     local cfg_file="$1" is_repo_cfg="${2:-0}" depth="${3:-0}"
-    if [ "$depth" -gt 4 ] || [ ! -r "$cfg_file" ]; then
+    if [ "$depth" -gt 4 ] || [ ! -f "$cfg_file" ] || [ -p "$cfg_file" ] || [ -c "$cfg_file" ] || [ ! -r "$cfg_file" ]; then
         return 0
     fi
     local s
@@ -14,7 +14,10 @@ _solarized_parse_git_config() {
     seen_cfgs+=("$cfg_file")
 
     local section_type="" section_name="" seen_url_in_section=0 cfg_line="" next_line="" pre_bracket="" hdr="" key="" val=""
+    local cfg_lines=0
     while IFS= read -r cfg_line || [ -n "$cfg_line" ]; do
+        cfg_lines=$((cfg_lines + 1))
+        [ "$cfg_lines" -gt 2000 ] && break
         cfg_line="${cfg_line%$'\r'}"
         local lead_trim="${cfg_line#"${cfg_line%%[![:space:]]*}"}"
         [[ -z "$lead_trim" || "$lead_trim" == [#\;]* ]] && continue
@@ -597,9 +600,9 @@ _solarized_vcs_refresh_pr_cache() {
                     found_url="$gh_url"
                 fi
             fi
-        elif [ "$forge" = "gitlab" ] && command -v glab >/dev/null 2>&1; then
+        elif [ "$forge" = "gitlab" ] && [[ "$branch" != -* ]] && command -v glab >/dev/null 2>&1; then
             local glab_out=""
-            glab_out=$(cd "$workdir" 2>/dev/null && glab mr list --source-branch "$branch" -F json 2>/dev/null || true)
+            glab_out=$(cd "$workdir" 2>/dev/null && glab mr list --source-branch="$branch" -F json 2>/dev/null || true)
             local iid_re='"iid"[[:space:]]*:[[:space:]]*([1-9][0-9]*)'
             local url_re='"web_url"[[:space:]]*:[[:space:]]*"(https?://[^"\\]*/-/merge_requests/([1-9][0-9]*))"'
             if [[ "$glab_out" =~ $url_re ]]; then
@@ -628,10 +631,10 @@ _solarized_vcs_refresh_pr_cache() {
     fi
 
     # Tier 2: Pure `git ls-remote` virtual PR refs (GitHub, GitLab, Bitbucket Server/DC, Gitea/Forgejo/Codeberg)
-    if [ -z "$found_num" ] && { [ "$forge" != "bitbucket-cloud" ] || [ "$is_local_remote" -eq 1 ]; }; then
+    if [ -z "$found_num" ] && [[ "$remote_url" != -* ]] && { [ "$forge" != "bitbucket-cloud" ] || [ "$is_local_remote" -eq 1 ]; }; then
         local ls_out=""
         ls_out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}" \
-            git --git-dir="$gitdir" ls-remote "$remote_url" \
+            git --git-dir="$gitdir" ls-remote -- "$remote_url" \
             "HEAD" "refs/heads/main" "refs/heads/master" "refs/heads/trunk" "refs/heads/develop" \
             "refs/heads/$branch" "refs/pull/*/head" "refs/merge-requests/*/head" "refs/pull-requests/*/from" 2>/dev/null || true)
         if [ -n "$ls_out" ]; then
@@ -681,10 +684,10 @@ _solarized_vcs_refresh_pr_cache() {
                 if [ "$best_num" -gt 0 ]; then
                     found_num="$best_num"
                     _solarized_vcs_build_pr_url -v found_url "$remote_url" "$found_num" "${forge_hint:-$best_kind}" || true
-                elif [ -n "$upstream_forge_url" ] && [ "$upstream_forge_url" != "$remote_url" ]; then
+                elif [ -n "$upstream_forge_url" ] && [[ "$upstream_forge_url" != -* ]] && [ "$upstream_forge_url" != "$remote_url" ]; then
                     local up_ls_out=""
                     up_ls_out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}" \
-                        git --git-dir="$gitdir" ls-remote "$upstream_forge_url" \
+                        git --git-dir="$gitdir" ls-remote -- "$upstream_forge_url" \
                         "HEAD" "refs/heads/main" "refs/heads/master" "refs/heads/trunk" "refs/heads/develop" \
                         "refs/pull/*/head" "refs/merge-requests/*/head" "refs/pull-requests/*/from" 2>/dev/null || true)
                     if [ -n "$up_ls_out" ]; then
@@ -744,7 +747,19 @@ _solarized_vcs_refresh_pr_cache() {
         _solarized_vcs_build_pr_url -v bb_probe "$remote_url" 1 "bitbucket-cloud" || true
         bb_rest="${bb_probe#https://bitbucket.org/}"
         bb_rest="${bb_rest%/pull-requests/1}"
-        if [[ "$bb_rest" == */* ]]; then
+        if [[ "$bb_rest" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+            local bb_branch="" bb_ch="" bb_ord=0 bb_i=0 bb_n="${#branch}"
+            for ((bb_i = 0; bb_i < bb_n; bb_i++)); do
+                bb_ch="${branch:$bb_i:1}"
+                case "$bb_ch" in
+                    [A-Za-z0-9._~-]) bb_branch="${bb_branch}${bb_ch}" ;;
+                    *)
+                        LC_ALL=C printf -v bb_ord '%d' "'$bb_ch"
+                        printf -v bb_ch '%%%02X' "$((bb_ord & 255))"
+                        bb_branch="${bb_branch}${bb_ch}"
+                        ;;
+                esac
+            done
             local -a curl_args=(-fsSL --max-time 5)
             if [ -n "${BITBUCKET_TOKEN:-}" ]; then
                 curl_args+=(-H "Authorization: Bearer $BITBUCKET_TOKEN")
@@ -752,7 +767,7 @@ _solarized_vcs_refresh_pr_cache() {
                 curl_args+=(-n)
             fi
             local bb_json=""
-            bb_json=$(curl "${curl_args[@]}" "https://api.bitbucket.org/2.0/repositories/${bb_rest}/pullrequests?q=source.branch.name=%22${branch}%22+AND+state=%22OPEN%22&pagelen=1" 2>/dev/null || true)
+            bb_json=$(curl "${curl_args[@]}" "https://api.bitbucket.org/2.0/repositories/${bb_rest}/pullrequests?q=source.branch.name=%22${bb_branch}%22+AND+state=%22OPEN%22&pagelen=1" 2>/dev/null || true)
             local bb_id_re='"id"[[:space:]]*:[[:space:]]*([1-9][0-9]*)'
             local bb_href_re='"href"[[:space:]]*:[[:space:]]*"(https?://[^"\\]*/pull-requests/[1-9][0-9]*)"'
             if [[ "$bb_json" =~ $bb_id_re ]]; then
@@ -769,18 +784,25 @@ _solarized_vcs_refresh_pr_cache() {
     if [ ! -d "$HOME" ] || [ ! -d "$cache_dir" ]; then
         return 0
     fi
+    local safe_branch="${branch//[|$'\r'$'\n']/}"
+    local safe_num="${found_num//[|$'\r'$'\n']/}"
+    local safe_url="${found_url//[|$'\r'$'\n']/}"
+    if [ -z "$safe_branch" ] || [ "$safe_branch" != "$branch" ]; then
+        rm -f "${cache_file}.lock" 2>/dev/null || true
+        return 0
+    fi
     local tmp_file="${cache_file}.tmp.$$.${BASHPID:-0}.$RANDOM"
     if {
         if [ -r "$cache_file" ]; then
             local existing_line=""
             while IFS= read -r existing_line || [ -n "$existing_line" ]; do
-                if [ -z "$existing_line" ] || [[ "$existing_line" == "${branch}|"* ]]; then
+                if [ -z "$existing_line" ] || [[ "$existing_line" == "${safe_branch}|"* ]]; then
                     continue
                 fi
                 printf '%s\n' "$existing_line"
             done < "$cache_file"
         fi
-        printf '%s|%s|%s|%s\n' "$branch" "${found_num:-NONE}" "$found_url" "$now"
+        printf '%s|%s|%s|%s\n' "$safe_branch" "${safe_num:-NONE}" "$safe_url" "$now"
     } > "$tmp_file" 2>/dev/null; then
         mv -f "$tmp_file" "$cache_file" 2>/dev/null || rm -f "$tmp_file" 2>/dev/null || true
     else
@@ -947,15 +969,31 @@ _solarized_bash_prompt() {
         show_user_host=1
     fi
 
+    local _hs_pv=0
+    shopt -q promptvars && _hs_pv=1
     local context_segment=""
+    _HS_PS1_OS_ICON=""
+    if [ -n "$os_icon" ]; then
+        _HS_PS1_OS_ICON="${os_icon//[$'\x01'-$'\x1f'$'\x7f']/}"
+    fi
     if [ "$show_user_host" -eq 1 ]; then
-        if [ -n "$os_icon" ]; then
-            context_segment="${c_base0}${os_icon} ${host_color}\u@\h"
+        if [ -n "$_HS_PS1_OS_ICON" ]; then
+            if [ "$_hs_pv" -eq 1 ]; then
+                # shellcheck disable=SC2016
+                context_segment="${c_base0}"'${_HS_PS1_OS_ICON}'" ${host_color}\u@\h"
+            else
+                context_segment="${c_base0}${_HS_PS1_OS_ICON//\\/\\\\} ${host_color}\u@\h"
+            fi
         else
             context_segment="${host_color}\u@\h"
         fi
-    elif [ -n "$os_icon" ]; then
-        context_segment="${c_base0}${os_icon}"
+    elif [ -n "$_HS_PS1_OS_ICON" ]; then
+        if [ "$_hs_pv" -eq 1 ]; then
+            # shellcheck disable=SC2016
+            context_segment="${c_base0}"'${_HS_PS1_OS_ICON}'
+        else
+            context_segment="${c_base0}${_HS_PS1_OS_ICON//\\/\\\\}"
+        fi
     fi
 
     local sep=" ${c_base00}${subsep} "
@@ -1169,9 +1207,9 @@ _solarized_bash_prompt() {
                     fi
                 fi
 
-                branch="${raw_branch//\\/\\\\}"
-                branch="${branch//\$/\\\\\$}"
-                branch="${branch//\`/\\\\\`}"
+                _HS_PS1_BRANCH="${raw_branch//[$'\x01'-$'\x1f'$'\x7f']/}"
+                _HS_PS1_PR_NUM=""
+                _HS_PS1_PR_URL=""
                 local git_color="$c_green"
                 local dirty_suffix=""
                 if [ "$is_conflicted" = "1" ]; then
@@ -1183,15 +1221,29 @@ _solarized_bash_prompt() {
                 fi
                 local pr_badge=""
                 if [ -n "$pr_num" ]; then
-                    pr_badge="${c_base01}@${git_color}${pr_num}"
+                    _HS_PS1_PR_NUM="${pr_num//[$'\x01'-$'\x1f'$'\x7f']/}"
+                    if [ "$_hs_pv" -eq 1 ]; then
+                        # shellcheck disable=SC2016
+                        pr_badge="${c_base01}@${git_color}"'${_HS_PS1_PR_NUM}'
+                    else
+                        pr_badge="${c_base01}@${git_color}${_HS_PS1_PR_NUM//\\/\\\\}"
+                    fi
                     if [ "${TERM:-}" != "linux" ] && [ "${SOLARIZED_PROMPT_HYPERLINK:-true}" = "true" ] && [[ "$pr_url" =~ ^https?://[^[:cntrl:][:space:]]+$ ]]; then
-                        local pr_url_esc="${pr_url//\\/\\\\}"
-                        pr_url_esc="${pr_url_esc//\$/\\\\\$}"
-                        pr_url_esc="${pr_url_esc//\`/\\\\\`}"
-                        pr_badge='\[\e]8;;'"${pr_url_esc}"'\a\]'"${pr_badge}"'\[\e]8;;\a\]'
+                        _HS_PS1_PR_URL="$pr_url"
+                        if [ "$_hs_pv" -eq 1 ]; then
+                            # shellcheck disable=SC2016
+                            pr_badge='\[\e]8;;${_HS_PS1_PR_URL}\a\]'"${pr_badge}"'\[\e]8;;\a\]'
+                        else
+                            pr_badge='\[\e]8;;'"${_HS_PS1_PR_URL//\\/\\\\}"'\a\]'"${pr_badge}"'\[\e]8;;\a\]'
+                        fi
                     fi
                 fi
-                git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}${branch}${pr_badge}${dirty_suffix}"
+                if [ "$_hs_pv" -eq 1 ]; then
+                    # shellcheck disable=SC2016
+                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}"'${_HS_PS1_BRANCH}'"${pr_badge}${dirty_suffix}"
+                else
+                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}${_HS_PS1_BRANCH//\\/\\\\}${pr_badge}${dirty_suffix}"
+                fi
             fi
         fi
     fi

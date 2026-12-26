@@ -2,13 +2,14 @@ package vcs
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 // BuildForgePRURL constructs a pull/merge request URL across GitHub, GitLab,
@@ -414,11 +415,16 @@ func (a *cfgAccumulator) parseFile(cfgPath string, isRepoCfg bool, depth int) {
 		return
 	}
 	st, err := os.Stat(cfgPath)
-	if err != nil || st.IsDir() {
+	if err != nil || !st.Mode().IsRegular() {
 		return
 	}
 	a.seenCfgs[cfgPath] = true
-	rawBytes, err := os.ReadFile(cfgPath)
+	f, err := os.Open(cfgPath)
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	rawBytes, err := io.ReadAll(io.LimitReader(f, 1<<20))
 	if err != nil {
 		return
 	}
@@ -501,7 +507,7 @@ func (a *cfgAccumulator) parseFile(cfgPath string, isRepoCfg bool, depth int) {
 					a.branchPR = val
 				}
 			case "prurl":
-				if safe := constants.SanitizeHTTPURL(val); safe != "" {
+				if safe := shellutil.SanitizeHTTPURL(val); safe != "" {
 					a.branchPRURL = safe
 				}
 			case "merge":
@@ -628,7 +634,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 	if acc.firstRemoteName != "" {
 		firstRemoteURL = acc.remoteURLs[acc.firstRemoteName]
 	}
-	remoteURL := constants.FirstNonEmpty(acc.remoteURLs[remoteName], acc.remoteURLs["origin"], firstRemoteURL)
+	remoteURL := shellutil.FirstNonEmpty(acc.remoteURLs[remoteName], acc.remoteURLs["origin"], firstRemoteURL)
 	if remoteURL != "" && len(acc.insteadOf) > 0 {
 		bestPfx := ""
 		for pfx := range acc.insteadOf {
@@ -645,7 +651,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 	if acc.firstRemoteName != "" {
 		firstRemoteForge = acc.remoteForges[acc.firstRemoteName]
 	}
-	forgeHint := constants.FirstNonEmpty(
+	forgeHint := shellutil.FirstNonEmpty(
 		acc.remoteForges[remoteName],
 		acc.remoteForges["origin"],
 		firstRemoteForge,
@@ -657,7 +663,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 		if rawURL == "" && remoteURL != "" {
 			rawURL = BuildForgePRURL(remoteURL, acc.branchPR, forgeHint)
 		}
-		return acc.branchPR, constants.SanitizeHTTPURL(rawURL)
+		return acc.branchPR, shellutil.SanitizeHTTPURL(rawURL)
 	}
 
 	switch branch {
@@ -687,7 +693,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 			cNum := strings.TrimSpace(parts[1])
 			cURL := ""
 			if len(parts) > 2 {
-				cURL = constants.SanitizeHTTPURL(parts[2])
+				cURL = shellutil.SanitizeHTTPURL(parts[2])
 			}
 			var cTS int64
 			if len(parts) > 3 {
@@ -714,7 +720,7 @@ func ResolveGitPRBadge(branch, upstream, gitDir, commonDir, worktreeRoot string)
 		if resolved == "" && remoteURL != "" {
 			resolved = BuildForgePRURL(remoteURL, bestNum, forgeHint)
 		}
-		return bestNum, constants.SanitizeHTTPURL(resolved)
+		return bestNum, shellutil.SanitizeHTTPURL(resolved)
 	}
 	return "", ""
 }

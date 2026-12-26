@@ -14,7 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 func readProcStateAndPPID(procRoot string, pid int) (comm, state string, ppid int) {
@@ -146,7 +147,7 @@ func paneTreeSnapshot(
 	}
 
 	if len(childrenByPPID) == 0 {
-		psBin := constants.WhichExecutable("ps")
+		psBin := envpath.WhichExecutable("ps")
 		if psBin == "" {
 			psBin = "/bin/ps"
 		}
@@ -277,7 +278,7 @@ func psBatchNvimCmdlines(pids []int) map[int]nvimArgvInfo {
 	if len(pids) == 0 {
 		return out
 	}
-	psBin := constants.WhichExecutable("ps")
+	psBin := envpath.WhichExecutable("ps")
 	if psBin == "" {
 		psBin = "/bin/ps"
 	}
@@ -306,7 +307,7 @@ func psBatchNvimCmdlines(pids []int) map[int]nvimArgvInfo {
 		if err != nil {
 			continue
 		}
-		argv := constants.SplitShellWords(strings.TrimSpace(trimmed[sp+1:]))
+		argv := shellutil.SplitShellWords(strings.TrimSpace(trimmed[sp+1:]))
 		out[pid] = parseNvimArgvFlags(argv)
 	}
 	return out
@@ -478,11 +479,11 @@ func discoverPaneNvimSocketsIn(procRoot, netUnixPath, panePID, sockHint string) 
 			if seenInodes[key] {
 				return
 			}
-			if !constants.IsLiveSocket(candRaw) {
+			if !envpath.IsLiveSocket(candRaw) {
 				return
 			}
 			seenInodes[key] = true
-		} else if !constants.IsLiveSocket(candRaw) {
+		} else if !envpath.IsLiveSocket(candRaw) {
 			return
 		}
 		seenPaths[candReal] = true

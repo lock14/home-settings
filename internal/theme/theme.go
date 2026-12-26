@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 var (
@@ -271,7 +272,7 @@ func BuildFzfEnv(hexMap map[string]string, tmuxFzfOptsFn func() string) map[stri
 				stripped := strings.TrimSpace(ln)
 				if strings.HasPrefix(stripped, "export FZF_DEFAULT_OPTS=") {
 					rhs := stripped[len("export FZF_DEFAULT_OPTS="):]
-					parts := constants.SplitShellWords(rhs)
+					parts := shellutil.SplitShellWords(rhs)
 					if len(parts) == 1 {
 						loadedOpts = parts[0]
 					}

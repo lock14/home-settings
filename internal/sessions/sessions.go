@@ -10,18 +10,21 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keymap"
-	"github.com/lock14/home-settings/internal/keys"
 	"github.com/lock14/home-settings/internal/launcher"
 	"github.com/lock14/home-settings/internal/layout"
 	"github.com/lock14/home-settings/internal/preview"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/switcher"
 	"github.com/lock14/home-settings/internal/theme"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 const flipNewSentinel = "__IDE_FLIP_NEW__"
@@ -52,7 +55,7 @@ func NextAttention(tc *tmux.Client, targetArg string, stdout, stderr io.Writer) 
 		dockedS, sc, srf := tc.ResolveSwitcherContext(swSess)
 		swClient, swResFile = sc, srf
 		swOrigin := strings.TrimSpace(tc.Out("show-options", "-qv", "-t", "="+swSess+":", "@ide_sw_origin"))
-		originSess = constants.FirstNonEmpty(swOrigin, dockedS)
+		originSess = shellutil.FirstNonEmpty(swOrigin, dockedS)
 	} else {
 		resolvedArg := ""
 		if targetArg != "" {
@@ -92,7 +95,7 @@ func NextAttention(tc *tmux.Client, targetArg string, stdout, stderr io.Writer) 
 			Action: "switch", Target: oldest, Pressed: "ctrl-a", ResFileHint: swResFile,
 		})
 		if swResFile == "" {
-			layout.ToggleMainPane(tc, "focus-ai", oldest, false, false, stderr)
+			layout.ToggleMainPane(tc, "focus-ai", oldest, layout.ToggleOpts{}, stderr)
 			fleet.RefreshTopbar(tc, false)
 			if swClient != "" {
 				tc.Runner.Run("switch-client", "-c", swClient, "-t", "="+oldest)
@@ -100,7 +103,7 @@ func NextAttention(tc *tmux.Client, targetArg string, stdout, stderr io.Writer) 
 		}
 		return 0
 	}
-	layout.ToggleMainPane(tc, "focus-ai", oldest, false, false, stderr)
+	layout.ToggleMainPane(tc, "focus-ai", oldest, layout.ToggleOpts{}, stderr)
 	fleet.RefreshTopbar(tc, false)
 	return dock.SwitchOrAttachSession(tc, oldest, originSess, "")
 }
@@ -164,7 +167,7 @@ func withOriginEnv(effOrigin string, fn func()) {
 // RunNewWorkspaceCommand creates a new workspace (`ide new [NAME]` or Alt+n) and launches IDE.
 func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int {
 	originSess, curSess := resolvePopupOriginSession(tc, "")
-	effOrigin := constants.FirstNonEmpty(originSess, curSess)
+	effOrigin := shellutil.FirstNonEmpty(originSess, curSess)
 
 	if o.TargetArg != "" {
 		createdDir, createErr := hooks.CreateWorkspaceDirectory(o.TargetArg, 0, true)
@@ -180,14 +183,14 @@ func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int
 		)
 	}
 
-	fzfBin := constants.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
+	fzfBin := envpath.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
 	if !o.DetachOnly {
-		innerArgs := []string{constants.ShellQuote(o.IdeSelf), "new"}
+		innerArgs := []string{shellutil.ShellQuote(o.IdeSelf), "new"}
 		if o.LayoutMode == "2pane" {
 			innerArgs = append(innerArgs, "--2pane")
 		}
 		if o.AICLIFromFlag && o.AICLI != "" {
-			innerArgs = append(innerArgs, "--agent", constants.ShellQuote(o.AICLI))
+			innerArgs = append(innerArgs, "--agent", shellutil.ShellQuote(o.AICLI))
 		}
 		var popupRC int
 		var handled bool
@@ -212,10 +215,10 @@ func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int
 
 	hexMap, _ := theme.LoadActivePalette()
 	env := buildTmuxFzfEnv(tc, hexMap)
-	effInitAgent := constants.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
+	effInitAgent := shellutil.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
 	flowRes := runLauncherModalFlow(
 		tc, "new", fzfBin, env, o.IdeSelf, curSess,
-		effInitAgent, constants.FirstNonEmpty(o.LayoutMode, "3pane"), false, "", "",
+		effInitAgent, shellutil.FirstNonEmpty(o.LayoutMode, "3pane"), false, "", "",
 	)
 	if flowRes == nil {
 		return 0
@@ -229,19 +232,19 @@ func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int
 // RunOpenDirPicker opens the interactive fzf existing-directory picker (`ide dir [QUERY]` or Alt+o).
 func RunOpenDirPicker(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int {
 	originSess, curSess := resolvePopupOriginSession(tc, "")
-	effOrigin := constants.FirstNonEmpty(originSess, curSess)
-	fzfBin := constants.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
+	effOrigin := shellutil.FirstNonEmpty(originSess, curSess)
+	fzfBin := envpath.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
 
 	if !o.DetachOnly && fzfBin != "" {
-		innerArgs := []string{constants.ShellQuote(o.IdeSelf), "dir"}
+		innerArgs := []string{shellutil.ShellQuote(o.IdeSelf), "dir"}
 		if o.LayoutMode == "2pane" {
 			innerArgs = append(innerArgs, "--2pane")
 		}
 		if o.AICLIFromFlag && o.AICLI != "" {
-			innerArgs = append(innerArgs, "--agent", constants.ShellQuote(o.AICLI))
+			innerArgs = append(innerArgs, "--agent", shellutil.ShellQuote(o.AICLI))
 		}
 		if o.TargetArg != "" {
-			innerArgs = append(innerArgs, "--", constants.ShellQuote(o.TargetArg))
+			innerArgs = append(innerArgs, "--", shellutil.ShellQuote(o.TargetArg))
 		}
 		var popupRC int
 		var handled bool
@@ -266,10 +269,10 @@ func RunOpenDirPicker(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int {
 
 	hexMap, _ := theme.LoadActivePalette()
 	env := buildTmuxFzfEnv(tc, hexMap)
-	effInitAgent := constants.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
+	effInitAgent := shellutil.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
 	flowRes := runLauncherModalFlow(
 		tc, "dir", fzfBin, env, o.IdeSelf, curSess,
-		effInitAgent, constants.FirstNonEmpty(o.LayoutMode, "3pane"), false, o.TargetArg, "",
+		effInitAgent, shellutil.FirstNonEmpty(o.LayoutMode, "3pane"), false, o.TargetArg, "",
 	)
 	if flowRes == nil {
 		return 0
@@ -286,9 +289,9 @@ func RunAgentCommand(tc *tmux.Client, cliArg, sessArg, ideSelf string, stderr io
 		return layout.SwitchOrRestartSessionAgent(tc, sessArg, cliArg, false, stderr)
 	}
 	envOrig := strings.TrimSpace(os.Getenv("IDE_ORIGIN_SESSION"))
-	sess := tc.ResolveTargetSession(constants.FirstNonEmpty(sessArg, envOrig))
+	sess := tc.ResolveTargetSession(shellutil.FirstNonEmpty(sessArg, envOrig))
 	if sess == "" || !tc.SessionExists(sess) || !tc.CheckIsIdeSession(sess) {
-		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, sessArg)))
+		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(shellutil.FirstNonEmpty(sess, sessArg)))
 		return 1
 	}
 	if os.Getenv("TMUX") != "" && os.Getenv("IDE_IN_POPUP") != "1" && os.Getenv("IDE_NO_POPUP") != "1" {
@@ -307,8 +310,8 @@ func RunAgentCommand(tc *tmux.Client, cliArg, sessArg, ideSelf string, stderr io
 			}
 			popW := strconv.Itoa(min(cw, min(64, max(38, cw-4))))
 			popH := strconv.Itoa(min(ch, min(13, max(11, ch-2))))
-			popEnv := append(switcher.BuildPopupEnv(clName, false), "IDE_ORIGIN_SESSION="+constants.ShellQuote(sess))
-			innerCmd := fmt.Sprintf("env %s %s agent", strings.Join(popEnv, " "), constants.ShellQuote(ideSelf))
+			popEnv := append(switcher.BuildPopupEnv(clName, false), "IDE_ORIGIN_SESSION="+shellutil.ShellQuote(sess))
+			innerCmd := fmt.Sprintf("env %s %s agent", strings.Join(popEnv, " "), shellutil.ShellQuote(ideSelf))
 			_, rc := tc.Runner.Run("display-popup", "-c", clName, "-E", "-w", popW, "-h", popH, innerCmd)
 			if rc == 0 || rc == 130 {
 				return 0
@@ -320,7 +323,7 @@ func RunAgentCommand(tc *tmux.Client, cliArg, sessArg, ideSelf string, stderr io
 		_, _ = fmt.Fprintln(stderr, "Error: 'ide agent' requires '<CLI>' or 'restart' when non-interactive.")
 		return 1
 	}
-	curCLI := constants.FirstNonEmpty(tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
+	curCLI := shellutil.FirstNonEmpty(tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
 	entries := fleet.Classify(tc, false, sess)
 	curSt := ""
 	for _, e := range entries {
@@ -339,7 +342,7 @@ func RunAgentCommand(tc *tmux.Client, cliArg, sessArg, ideSelf string, stderr io
 // RunSessionsPicker opens the interactive multi-session workspace switcher (`ide -s` / `ide switch`).
 func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) int {
 	forwardAI := o.HadEnvAICLI || o.AICLIFromFlag
-	fzfBin := constants.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
+	fzfBin := envpath.ResolveMiseToolBin("fzf", "", "IDE_FZF_BIN")
 	swSess := strings.TrimSpace(os.Getenv("IDE_SWITCHER_SESSION"))
 	swResFile := strings.TrimSpace(os.Getenv("IDE_SWITCHER_RESULT"))
 	inSwitcher := swSess != "" && constants.IsSwitcherSessionName(swSess)
@@ -380,18 +383,18 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 						return swRC
 					}
 				}
-				innerArgs := []string{constants.ShellQuote(o.IdeSelf), "switch"}
+				innerArgs := []string{shellutil.ShellQuote(o.IdeSelf), "switch"}
 				if o.LayoutMode == "2pane" {
 					innerArgs = append(innerArgs, "--2pane")
 				}
 				if o.AICLIFromFlag && o.AICLI != "" {
-					innerArgs = append(innerArgs, "--agent", constants.ShellQuote(o.AICLI))
+					innerArgs = append(innerArgs, "--agent", shellutil.ShellQuote(o.AICLI))
 				}
 				if o.DetachOnly {
 					innerArgs = append(innerArgs, "--detach")
 				}
 				if curSess != "" {
-					innerArgs = append(innerArgs, constants.ShellQuote(curSess))
+					innerArgs = append(innerArgs, shellutil.ShellQuote(curSess))
 				}
 				popRC, ok := switcher.MaybeReenterInTmuxPopup(
 					tc, originSess, curSess, fzfBin, forwardAI, innerArgs, &clientName,
@@ -400,7 +403,8 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 					return popRC
 				}
 			}
-		} else if isTTYStdio() && fzfBin != "" && filepath.Base(fzfBin) == "fzf" && len(outerSnap.RawIdeSessions) > 0 {
+		} else if tty.IsStdioTTY() && fzfBin != "" &&
+			filepath.Base(fzfBin) == "fzf" && len(outerSnap.RawIdeSessions) > 0 {
 			if swRC, ok := switcher.RunInteractiveSwitcherSession(tc, switcher.RunSwitcherOpts{
 				OriginSess: originSess, CurSess: curSess, IdeSelf: o.IdeSelf, FzfBin: fzfBin,
 				ForwardAICLI: forwardAI, Snap: outerSnap, ClientName: "",
@@ -438,7 +442,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 		}
 		if !hasSessions {
 			notifyTmuxOrStdout(
-				tc, "No active IDE sessions.", outerClient, constants.FirstNonEmpty(originSess, curSess), stdout,
+				tc, "No active IDE sessions.", outerClient, shellutil.FirstNonEmpty(originSess, curSess), stdout,
 			)
 			return 0
 		}
@@ -449,8 +453,8 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 	hexMap, _ := theme.LoadActivePalette()
 	env := buildTmuxFzfEnv(tc, hexMap)
 	isInteractive := isInteractiveSession()
-	effInitAgent := constants.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
-	effInitLayout := constants.FirstNonEmpty(o.LayoutMode, "3pane")
+	effInitAgent := shellutil.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
+	effInitLayout := shellutil.FirstNonEmpty(o.LayoutMode, "3pane")
 
 	runSwitcherAgentModal := func(targetS string) {
 		if targetS == "" || !tc.SessionExists(targetS) {
@@ -462,11 +466,11 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 			if sepM == " | " {
 				ell = "."
 			}
-			shortT := constants.TruncVisible(targetS, 32, ell)
+			shortT := ansi.TruncVisible(targetS, 32, ell)
 			enterSwitcherNewMode(tc, swSess, "AI Agent"+sepM+shortT,
 				keymap.SwitcherSubmodalHint("agent", false, true, sepM))
 		}
-		curC := constants.FirstNonEmpty(tc.GetIdeVar(targetS, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
+		curC := shellutil.FirstNonEmpty(tc.GetIdeVar(targetS, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
 		fl := fleet.Classify(tc, false, curSess)
 		curSt := ""
 		for _, e := range fl {
@@ -515,7 +519,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 		if len(initialRows) == 0 {
 			if !isInteractive {
 				notifyTmuxOrStdout(
-					tc, "No active IDE sessions.", outerClient, constants.FirstNonEmpty(originSess, curSess), stdout,
+					tc, "No active IDE sessions.", outerClient, shellutil.FirstNonEmpty(originSess, curSess), stdout,
 				)
 				return 0
 			}
@@ -551,7 +555,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 				return 0
 			}
 			return switcher.LaunchPickedWorkspace(
-				tc, flowZero.Dir, o.IdeSelf, constants.FirstNonEmpty(originSess, curSess),
+				tc, flowZero.Dir, o.IdeSelf, shellutil.FirstNonEmpty(originSess, curSess),
 				flowZero.Layout, flowZero.Agent,
 				o.AICLIFromFlag || flowZero.Agent != effInitAgent,
 				o.DetachOnly, "",
@@ -594,7 +598,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 			_ = os.Setenv("IDE_SESSIONS_PANE_W", strconv.Itoa(paneW))
 			env["IDE_SESSIONS_PANE_W"] = strconv.Itoa(paneW)
 		} else {
-			tw, th := keys.TerminalSize()
+			tw, th := tty.TerminalSize()
 			if tw >= 40 {
 				paneW = tw
 			}
@@ -615,7 +619,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 			}
 			notifyTmuxOrStdout(
 				tc, "No active IDE sessions.",
-				constants.FirstNonEmpty(swCl, outerClient), constants.FirstNonEmpty(originSess, curSess), stdout,
+				shellutil.FirstNonEmpty(swCl, outerClient), shellutil.FirstNonEmpty(originSess, curSess), stdout,
 			)
 			return 0
 		}
@@ -680,7 +684,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 				return 0
 			}
 			return switcher.LaunchPickedWorkspace(
-				tc, flowRes.Dir, o.IdeSelf, constants.FirstNonEmpty(originSess, curSess),
+				tc, flowRes.Dir, o.IdeSelf, shellutil.FirstNonEmpty(originSess, curSess),
 				flowRes.Layout, flowRes.Agent,
 				o.AICLIFromFlag || flowRes.Agent != effInitAgent,
 				o.DetachOnly, "",
@@ -711,9 +715,9 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 			return 0
 		}
 		if jumpMode := keymap.PaneJumpModeForKey(pressed); jumpMode != "" {
-			layout.ToggleMainPane(tc, jumpMode, chosenSess, false, false, stderr)
+			layout.ToggleMainPane(tc, jumpMode, chosenSess, layout.ToggleOpts{}, stderr)
 		}
-		swRC := dock.SwitchOrAttachSession(tc, chosenSess, constants.FirstNonEmpty(originSess, curSess), "")
+		swRC := dock.SwitchOrAttachSession(tc, chosenSess, shellutil.FirstNonEmpty(originSess, curSess), "")
 		fleet.AckAISession(tc, []string{chosenSess}, true, false, false)
 		return swRC
 	}
@@ -721,7 +725,7 @@ func RunSessionsPicker(tc *tmux.Client, o LaunchOpts, stdout, stderr io.Writer) 
 
 func buildTmuxFzfEnv(tc *tmux.Client, hexMap map[string]string) map[string]string {
 	return theme.BuildFzfEnv(hexMap, func() string {
-		if constants.WhichExecutable("tmux") == "" {
+		if envpath.WhichExecutable("tmux") == "" {
 			return ""
 		}
 		return tc.Out("show-environment", "-g", "FZF_DEFAULT_OPTS")
@@ -737,12 +741,6 @@ func uiHintSepForEnv(env map[string]string) string {
 	return " · "
 }
 
-func isTTYStdio() bool {
-	stIn, e1 := os.Stdin.Stat()
-	stOut, e2 := os.Stdout.Stat()
-	return e1 == nil && e2 == nil && stIn.Mode()&os.ModeCharDevice != 0 && stOut.Mode()&os.ModeCharDevice != 0
-}
-
 func isInteractiveSession() bool {
-	return isTTYStdio() || os.Getenv("IDE_IN_POPUP") == "1"
+	return tty.IsStdioTTY() || os.Getenv("IDE_IN_POPUP") == "1"
 }

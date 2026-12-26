@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 // DiscoverDisplayEnv populates DISPLAY, WAYLAND_DISPLAY, XAUTHORITY, DBUS_SESSION_BUS_ADDRESS locally.
@@ -28,7 +30,7 @@ func (c *Client) DiscoverDisplayEnv(targetArg string, ignoreTmuxEnv bool) {
 		return
 	}
 	hasTmuxEnv := os.Getenv("TMUX") != "" || os.Getenv("TMUX_TMPDIR") != "" || allowTmuxEnvFallback.Load()
-	if !ignoreTmuxEnv && hasTmuxEnv && constants.WhichExecutable("tmux") != "" {
+	if !ignoreTmuxEnv && hasTmuxEnv && envpath.WhichExecutable("tmux") != "" {
 		envLines := c.collectTmuxEnvLines(targetArg)
 		seen := make(map[string]bool)
 		for _, ln := range envLines {
@@ -47,16 +49,16 @@ func (c *Client) DiscoverDisplayEnv(targetArg string, ignoreTmuxEnv bool) {
 		}
 	}
 	hasExplicit := os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
-	if !hasExplicit && constants.IsSocketPath("/tmp/.X11-unix/X0") {
+	if !hasExplicit && envpath.IsSocketPath("/tmp/.X11-unix/X0") {
 		_ = os.Setenv("DISPLAY", ":0")
 	}
 	runDir := fmt.Sprintf("/run/user/%d", os.Getuid())
-	if constants.IsDir(runDir) {
+	if envpath.IsDir(runDir) {
 		waylandSock := filepath.Join(runDir, "wayland-0")
-		if !hasExplicit && os.Getenv("WAYLAND_DISPLAY") == "" && constants.IsSocketPath(waylandSock) {
+		if !hasExplicit && os.Getenv("WAYLAND_DISPLAY") == "" && envpath.IsSocketPath(waylandSock) {
 			_ = os.Setenv("WAYLAND_DISPLAY", "wayland-0")
 		}
-		if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" && constants.IsSocketPath(filepath.Join(runDir, "bus")) {
+		if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" && envpath.IsSocketPath(filepath.Join(runDir, "bus")) {
 			_ = os.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(runDir, "bus"))
 		}
 		if os.Getenv("DISPLAY") != "" && os.Getenv("XAUTHORITY") == "" {
@@ -74,7 +76,7 @@ func (c *Client) DiscoverDisplayEnv(targetArg string, ignoreTmuxEnv bool) {
 
 // OpenBrowserURL opens a sanitized HTTP(S) URL locally or copies via OSC 52 over SSH.
 func (c *Client) OpenBrowserURL(rawURL, targetArg string) bool {
-	url := constants.SanitizeHTTPURL(rawURL)
+	url := shellutil.SanitizeHTTPURL(rawURL)
 	if url == "" {
 		return false
 	}
@@ -88,12 +90,12 @@ func (c *Client) OpenBrowserURL(rawURL, targetArg string) bool {
 		effTarget = targetArg
 	}
 	sshActive := c.IsSSHSession(effTarget)
-	if hasTmux && constants.WhichExecutable("tmux") != "" {
+	if hasTmux && envpath.WhichExecutable("tmux") != "" {
 		if _, rc := c.RunInput([]byte(url), "load-buffer", "-w", "-"); rc != 0 {
 			c.RunInput([]byte(url), "load-buffer", "-")
 		}
 		if sshActive {
-			msg := "Copied URL to clipboard (OSC 52): " + url
+			msg := EscapeTmuxFormat("Copied URL to clipboard (OSC 52): " + url)
 			activeCl := ""
 			if os.Getenv("TMUX") != "" || os.Getenv("IDE_CLIENT") != "" {
 				activeCl = c.ResolveActiveClient("")
@@ -116,9 +118,9 @@ func (c *Client) OpenBrowserURL(rawURL, targetArg string) bool {
 		if st, err := os.Stat(ideBrowser); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
 			parts = []string{ideBrowser}
 		} else {
-			parts = constants.SplitShellWords(ideBrowser)
+			parts = shellutil.SplitShellWords(ideBrowser)
 		}
-		if len(parts) > 0 && constants.WhichExecutable(parts[0]) != "" {
+		if len(parts) > 0 && envpath.WhichExecutable(parts[0]) != "" {
 			return SpawnDetached(append(parts, url), nil)
 		}
 	}
@@ -131,7 +133,7 @@ func (c *Client) OpenBrowserURL(rawURL, targetArg string) bool {
 		candidates = append(candidates, "open")
 	}
 	for _, b := range candidates {
-		if constants.WhichExecutable(b) != "" {
+		if envpath.WhichExecutable(b) != "" {
 			return SpawnDetached([]string{b, url}, nil)
 		}
 	}
@@ -163,17 +165,17 @@ func (c *Client) CopyToSystemClipboard(r io.Reader, targetArg string) {
 		_ = cmd.Run()
 	}
 
-	if constants.WhichExecutable("tmux") != "" {
+	if envpath.WhichExecutable("tmux") != "" {
 		if _, rc := c.Runner.Run("load-buffer", "-w", tmpPath); rc != 0 {
 			c.Runner.Run("load-buffer", tmpPath)
 		}
 	}
 	if !c.IsSSHSession(targetArg) {
 		if os.Getenv("DISPLAY") != "" {
-			if constants.WhichExecutable("xsel") != "" {
+			if envpath.WhichExecutable("xsel") != "" {
 				runClipIn("xsel", "-ip")
 				runClipIn("xsel", "-ib")
-			} else if constants.WhichExecutable("xclip") != "" {
+			} else if envpath.WhichExecutable("xclip") != "" {
 				for _, sel := range []string{"primary", "clipboard"} {
 					if fx, err := os.Open(tmpPath); err == nil {
 						cmd := exec.Command("xclip", "-selection", sel, "-i")
@@ -185,11 +187,11 @@ func (c *Client) CopyToSystemClipboard(r io.Reader, targetArg string) {
 				}
 			}
 		}
-		if os.Getenv("WAYLAND_DISPLAY") != "" && constants.WhichExecutable("wl-copy") != "" {
+		if os.Getenv("WAYLAND_DISPLAY") != "" && envpath.WhichExecutable("wl-copy") != "" {
 			runClipIn("wl-copy", "--primary")
 			runClipIn("wl-copy")
 		}
-		if constants.WhichExecutable("pbcopy") != "" {
+		if envpath.WhichExecutable("pbcopy") != "" {
 			runClipIn("pbcopy")
 		}
 	}
@@ -226,18 +228,18 @@ func (c *Client) PasteFromSystemClipboard(targetPane string) {
 	var data []byte
 	sshActive := c.IsSSHSession(rawTarget)
 	hasDisplay := os.Getenv("DISPLAY") != ""
-	if sshActive && constants.WhichExecutable("tmux") != "" {
+	if sshActive && envpath.WhichExecutable("tmux") != "" {
 		data = tryCmd("tmux", "show-buffer")
 	}
 	if !sshActive {
 		if len(data) == 0 && hasDisplay {
-			if constants.WhichExecutable("xsel") != "" {
+			if envpath.WhichExecutable("xsel") != "" {
 				data = tryCmd("xsel", "-ob")
 				if len(data) == 0 {
 					data = tryCmd("xsel", "-op")
 				}
 			}
-			if len(data) == 0 && constants.WhichExecutable("xclip") != "" {
+			if len(data) == 0 && envpath.WhichExecutable("xclip") != "" {
 				for _, args := range [][]string{
 					{"xclip", "-selection", "clipboard", "-t", "UTF8_STRING", "-o"},
 					{"xclip", "-selection", "clipboard", "-o"},
@@ -250,7 +252,7 @@ func (c *Client) PasteFromSystemClipboard(targetPane string) {
 				}
 			}
 		}
-		if len(data) == 0 && os.Getenv("WAYLAND_DISPLAY") != "" && constants.WhichExecutable("wl-paste") != "" {
+		if len(data) == 0 && os.Getenv("WAYLAND_DISPLAY") != "" && envpath.WhichExecutable("wl-paste") != "" {
 			wlPasteText := func(primary bool) []byte {
 				base := []string{"wl-paste"}
 				if primary {
@@ -320,14 +322,14 @@ func (c *Client) PasteFromSystemClipboard(targetPane string) {
 				data = wlPasteText(true)
 			}
 		}
-		if len(data) == 0 && constants.WhichExecutable("pbpaste") != "" {
+		if len(data) == 0 && envpath.WhichExecutable("pbpaste") != "" {
 			data = tryCmd("pbpaste")
 		}
 	}
-	if len(data) == 0 && constants.WhichExecutable("tmux") != "" {
+	if len(data) == 0 && envpath.WhichExecutable("tmux") != "" {
 		data = tryCmd("tmux", "show-buffer")
 	}
-	if len(data) > 0 && constants.WhichExecutable("tmux") != "" {
+	if len(data) > 0 && envpath.WhichExecutable("tmux") != "" {
 		c.RunInput(data, "load-buffer", "-")
 		if targetPane != "" {
 			if c.Out("display-message", "-p", "-t", targetPane, "#{pane_in_mode}") == "1" {
@@ -342,7 +344,7 @@ func (c *Client) PasteFromSystemClipboard(targetPane string) {
 func ConfDiskVersion(path string) string {
 	target := path
 	if target == "" {
-		target = constants.ExpandUser("~/.tmux.conf")
+		target = envpath.ExpandUser("~/.tmux.conf")
 	}
 	st, err := os.Stat(target)
 	if err != nil {
@@ -410,7 +412,7 @@ func resolveThemeBin(ideSelf string) string {
 			return cand
 		}
 	}
-	return constants.WhichExecutable("theme")
+	return envpath.WhichExecutable("theme")
 }
 
 // EnsureConfOpts controls EnsureServerTmuxConf reload and theme migration behavior.
@@ -425,7 +427,7 @@ type EnsureConfOpts struct {
 
 // EnsureServerTmuxConf ensures the active tmux server has sourced ~/.tmux.conf and v2 tmux-theme.conf.
 func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
-	tmuxConf := constants.ExpandUser("~/.tmux.conf")
+	tmuxConf := envpath.ExpandUser("~/.tmux.conf")
 	diskVer := ConfDiskVersion(tmuxConf)
 
 	alreadyLoaded := false
@@ -438,7 +440,7 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 	}
 	if !opts.ForceReload && (opts.AlreadyLoaded == nil || (diskVer != "" && opts.LoadedVer == nil)) {
 		raw := c.Out("display-message", "-p", "#{@ide_tmux_conf_loaded}"+constants.TmuxSep+"#{@ide_tmux_conf_ver}")
-		parts := constants.SplitPad(raw, constants.TmuxSep, 2)
+		parts := shellutil.SplitPad(raw, constants.TmuxSep, 2)
 		if opts.AlreadyLoaded == nil {
 			alreadyLoaded = strings.TrimSpace(parts[0]) == "1"
 		}
@@ -450,12 +452,12 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 	needSource := false
 	switch {
 	case opts.ForceReload:
-		needSource = constants.IsFile(tmuxConf)
+		needSource = envpath.IsFile(tmuxConf)
 	case diskVer != "":
 		if !alreadyLoaded || loadedVer != diskVer {
 			needSource = true
 		}
-	case !alreadyLoaded && constants.IsFile(tmuxConf):
+	case !alreadyLoaded && envpath.IsFile(tmuxConf):
 		needSource = true
 	}
 
@@ -469,24 +471,24 @@ func (c *Client) EnsureServerTmuxConf(opts EnsureConfOpts) {
 
 	xdgCfg := os.Getenv("XDG_CONFIG_HOME")
 	if xdgCfg == "" {
-		xdgCfg = constants.ExpandUser("~/.config")
+		xdgCfg = envpath.ExpandUser("~/.config")
 	}
 	hsDir := filepath.Join(xdgCfg, "home-settings")
 	activeThemeFile := filepath.Join(hsDir, "active-theme.theme")
 	tmuxThemeConf := filepath.Join(hsDir, "tmux-theme.conf")
 	migratedV2 := false
 
-	if constants.IsFile(activeThemeFile) {
+	if envpath.IsFile(activeThemeFile) {
 		themeID := readPersistedThemeID(activeThemeFile)
 		needsV2 := !IsV2TmuxThemeConf(tmuxThemeConf)
 		if !needsV2 && themeID != "" && themeID != "solarized-dark" {
 			activeGT := filepath.Join(hsDir, "active", "ghostty", "keybinds.conf")
-			if !constants.IsFile(activeGT) {
+			if !envpath.IsFile(activeGT) {
 				themeBin := resolveThemeBin(opts.IdeSelf)
 				if themeBin != "" {
 					repoRoot := filepath.Dir(filepath.Dir(themeBin))
 					repoGT := filepath.Join(repoRoot, "dotfiles", ".config", "ghostty", "keybinds.conf")
-					if constants.IsFile(repoGT) {
+					if envpath.IsFile(repoGT) {
 						needsV2 = true
 					}
 				}

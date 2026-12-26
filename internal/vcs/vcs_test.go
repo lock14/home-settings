@@ -166,3 +166,26 @@ func TestTier05CacheAndStaleMark(t *testing.T) {
 		t.Fatalf("expected timestamp reset to 0, got: %q", string(updated))
 	}
 }
+
+func TestParseFileSkipsNonRegularInclude(t *testing.T) {
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "config")
+	content := "[include]\n\tpath = /dev/null\n[remote \"origin\"]\n\turl = https://github.com/octocat/demo.git\n"
+	if err := os.WriteFile(cfgPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	acc := &cfgAccumulator{
+		branch:       "main",
+		remoteURLs:   make(map[string]string),
+		remoteForges: make(map[string]string),
+		insteadOf:    make(map[string]string),
+		seenCfgs:     make(map[string]bool),
+	}
+	acc.parseFile(cfgPath, true, 0)
+	if acc.seenCfgs["/dev/null"] {
+		t.Fatal("expected /dev/null include to be skipped as non-regular file")
+	}
+	if acc.remoteURLs["origin"] != "https://github.com/octocat/demo.git" {
+		t.Fatalf("origin url = %q", acc.remoteURLs["origin"])
+	}
+}

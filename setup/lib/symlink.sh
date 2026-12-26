@@ -29,12 +29,20 @@ _link_path() {
                 bak="$base_bak"
                 if [ -d "$dst" ] && [ ! -L "$dst" ]; then
                     while [ -e "$bak" ] || [ -L "$bak" ]; do
+                        if [ "$idx" -gt 1000 ]; then
+                            echo "Error: Failed to allocate backup path for $dst" >&2
+                            return 1
+                        fi
                         bak="${base_bak}.${idx}"
                         idx=$((idx + 1))
                     done
                     mv "$dst" "$bak"
                 else
                     while ! ( set -C; : > "$bak" ) 2>/dev/null; do
+                        if [ "$idx" -gt 1000 ]; then
+                            echo "Error: Failed to allocate backup file for $dst" >&2
+                            return 1
+                        fi
                         bak="${base_bak}.${idx}"
                         idx=$((idx + 1))
                     done

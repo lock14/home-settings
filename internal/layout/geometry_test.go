@@ -128,17 +128,17 @@ func TestToggleMainPaneParkSwapAndStatusClick(t *testing.T) {
 	var stderr bytes.Buffer
 
 	// Toggle from editor -> AI
-	if rc := ToggleMainPane(tc, "ai", "demo", false, false, &stderr); rc != 0 {
+	if rc := ToggleMainPane(tc, "ai", "demo", ToggleOpts{}, &stderr); rc != 0 {
 		t.Fatalf("ToggleMainPane(ai) = %d (%s)", rc, stderr.String())
 	}
 	// Bounce from AI back to editor
 	snap = makeToggleSnap("ai", "@1", "@1", "@1", "0")
-	if rc := ToggleMainPane(tc, "ai", "demo", false, false, &stderr); rc != 0 {
+	if rc := ToggleMainPane(tc, "ai", "demo", ToggleOpts{}, &stderr); rc != 0 {
 		t.Fatalf("ToggleMainPane(ai bounce) = %d", rc)
 	}
 	// Unpark parked term
 	snap = makeToggleSnap("editor", "@1", "@1", "@9", "0")
-	if rc := ToggleMainPane(tc, "term", "demo", false, false, &stderr); rc != 0 {
+	if rc := ToggleMainPane(tc, "term", "demo", ToggleOpts{}, &stderr); rc != 0 {
 		t.Fatalf("ToggleMainPane(unpark term) = %d", rc)
 	}
 	// Park & unpark & swap directly
@@ -289,7 +289,7 @@ func TestWorkspaceLaunchCdAndQuit(t *testing.T) {
 	if rc := SwitchOrRestartSessionAgent(tcCd, "myrepo", "restart", false, &stderr); rc != 0 {
 		t.Fatalf("SwitchOrRestartSessionAgent(restart) = %d (%s)", rc, stderr.String())
 	}
-	if rc := ToggleMainPane(tcCd, "ai", "ai-sw-1-2", false, false, &stderr); rc != 0 {
+	if rc := ToggleMainPane(tcCd, "ai", "ai-sw-1-2", ToggleOpts{}, &stderr); rc != 0 {
 		t.Fatalf("ToggleMainPane(ai-sw-1-2) = %d (%s)", rc, stderr.String())
 	}
 	if rc := RefreshIdeSessions(tcCd, "myrepo", "/tmp/ide", &stdout, &stderr); rc != 0 {
@@ -323,14 +323,14 @@ func TestWorkspaceLaunchCdAndQuit(t *testing.T) {
 		return "", 0
 	}
 	tcSw := &tmux.Client{Runner: frSw}
-	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "ai", &stderr); rc != 0 {
+	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "ai", nil, &stderr); rc != 0 {
 		t.Fatalf("handleSwitcherPaneToggle(ai -> docked) = %d", rc)
 	}
 	actSwPane = "%1"
-	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "toggle", &stderr); rc != 0 {
+	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "toggle", nil, &stderr); rc != 0 {
 		t.Fatalf("handleSwitcherPaneToggle(docked -> fzf) = %d", rc)
 	}
-	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "editor", &stderr); rc != 0 {
+	if rc := handleSwitcherPaneToggle(tcSw, "ai-sw-1-2", "editor", nil, &stderr); rc != 0 {
 		t.Fatalf("handleSwitcherPaneToggle(editor) = %d", rc)
 	}
 }

@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 	"github.com/lock14/home-settings/internal/vcs"
 )
@@ -283,6 +285,7 @@ func ListIdeSessionsWithServerStatus(tc *tmux.Client) ([]string, bool) {
 
 // ClassifyOpts parameterizes ClassifyWithOpts.
 type ClassifyOpts struct {
+	ReadOnly          bool
 	IncludeGit        bool
 	CurSess           string
 	GitOnlySess       string
@@ -318,10 +321,14 @@ func ClassifyWithOpts(tc *tmux.Client, opts ClassifyOpts) []Entry {
 	if nowTS <= 0 {
 		nowTS = float64(time.Now().Unix())
 	}
-	return classifyInternal(
+	entries, staleCleanupCmds := classifyEntries(
 		tc, rawSessions, panes, opts.IncludeGit, opts.CurSess,
 		opts.GitOnlySess, opts.FocusedSessions, nowTS, opts.AlivePIDsOverride,
 	)
+	if !opts.ReadOnly {
+		flushStaleCleanup(tc, entries, staleCleanupCmds)
+	}
+	return entries
 }
 
 // PopulateGit populates git_*, WorktreeRoot, and WorktreePeers across entries in place concurrently.
@@ -454,10 +461,14 @@ func ClassifyFromSnapshot(
 	nowTS float64,
 	alivePIDsOverride map[int]bool,
 ) []Entry {
-	return classifyInternal(tc, rawSessions, panes, includeGit, curSess, "", nil, nowTS, alivePIDsOverride)
+	entries, staleCleanupCmds := classifyEntries(
+		tc, rawSessions, panes, includeGit, curSess, "", nil, nowTS, alivePIDsOverride,
+	)
+	flushStaleCleanup(tc, entries, staleCleanupCmds)
+	return entries
 }
 
-func classifyInternal(
+func classifyEntries(
 	tc *tmux.Client,
 	rawSessions []RawSession,
 	panes []PaneRow,
@@ -467,7 +478,7 @@ func classifyInternal(
 	focusedSessions map[string]bool,
 	nowTS float64,
 	alivePIDsOverride map[int]bool,
-) []Entry {
+) ([]Entry, []string) {
 	panesBySess := make(map[string][]PaneRow)
 	panesByID := make(map[string]PaneRow)
 	for _, p := range panes {
@@ -575,8 +586,8 @@ func classifyInternal(
 				}
 			}
 		}
-		previewPane[sess] = constants.FirstNonEmpty(visAI, actVis, firstVis)
-		activeRole[sess] = constants.FirstNonEmpty(role, "ai")
+		previewPane[sess] = shellutil.FirstNonEmpty(visAI, actVis, firstVis)
+		activeRole[sess] = shellutil.FirstNonEmpty(role, "ai")
 		fallbackDir[sess] = fbDir
 		winAct[sess] = maxWin
 		aiWinFocused[sess] = winFocused
@@ -613,7 +624,7 @@ func classifyInternal(
 	entries := make([]Entry, 0, len(rawSessions))
 	for _, item := range rawSessions {
 		sess := item.Sess
-		wd := constants.FirstNonEmpty(item.Workdir, fallbackDir[sess])
+		wd := shellutil.FirstNonEmpty(item.Workdir, fallbackDir[sess])
 		sessAct, _ := strconv.ParseInt(item.Activity, 10, 64)
 		lastAtt, _ := strconv.ParseInt(item.LastAttached, 10, 64)
 		wAct := winAct[sess]
@@ -631,7 +642,7 @@ func classifyInternal(
 		if quitErr != "" {
 			ePID := edPID[sess]
 			edAlive := ePID > 0 && (alivePIDs[ePID] || !proc.IsBareShellCmd(edCmd[sess]))
-			if !(ideSock != "" && constants.IsLiveSocket(ideSock)) && !edAlive {
+			if !(ideSock != "" && envpath.IsLiveSocket(ideSock)) && !edAlive {
 				appendCleanup("set-option", "-q", "-u", "-t", "="+sess+":", "@ide_quit_err")
 				quitErr = ""
 			}
@@ -696,7 +707,7 @@ func classifyInternal(
 
 		entries = append(entries, Entry{
 			Sess:           sess,
-			AICLI:          constants.FirstNonEmpty(item.AICLI, "agy"),
+			AICLI:          shellutil.FirstNonEmpty(item.AICLI, "agy"),
 			State:          state,
 			StateLabel:     stateLabel,
 			StateTS:        stateTS,
@@ -707,7 +718,7 @@ func classifyInternal(
 			IdeSock:        ideSock,
 			Workdir:        wd,
 			InitRoot:       item.InitRoot,
-			ShortPath:      constants.ShortenHome(wd),
+			ShortPath:      envpath.ShortenHome(wd),
 			GitBranch:      "-",
 			GitDetail:      "-",
 			WorktreePeers:  []string{},
@@ -729,24 +740,28 @@ func classifyInternal(
 		populateGitEntries(entries, gitOnlySess, 16)
 	}
 
-	if len(staleCleanupCmds) > 0 && tc != nil {
-		activeCnt := 0
-		for _, e := range entries {
-			if e.State == "WORKING" {
-				activeCnt++
-			}
-		}
-		appendCleanup(
-			"set-option", "-gq", "@ide_fleet_count", strconv.Itoa(len(entries)),
-			";",
-			"set-option", "-gq", "@ide_fleet_active", strconv.Itoa(activeCnt),
-			";",
-			"set-option", "-gq", "@ide_attn_summary", FormatAttnSummary(entries),
-			";",
-			"refresh-client", "-S",
-		)
-		tc.Runner.Run(staleCleanupCmds...)
-	}
+	return entries, staleCleanupCmds
+}
 
-	return entries
+func flushStaleCleanup(tc *tmux.Client, entries []Entry, staleCleanupCmds []string) {
+	if len(staleCleanupCmds) == 0 || tc == nil {
+		return
+	}
+	activeCnt := 0
+	for _, e := range entries {
+		if e.State == "WORKING" {
+			activeCnt++
+		}
+	}
+	staleCleanupCmds = append(staleCleanupCmds,
+		";",
+		"set-option", "-gq", "@ide_fleet_count", strconv.Itoa(len(entries)),
+		";",
+		"set-option", "-gq", "@ide_fleet_active", strconv.Itoa(activeCnt),
+		";",
+		"set-option", "-gq", "@ide_attn_summary", FormatAttnSummary(entries),
+		";",
+		"refresh-client", "-S",
+	)
+	tc.Runner.Run(staleCleanupCmds...)
 }

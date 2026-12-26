@@ -67,7 +67,13 @@ while [ "$OPTIND" -le "$#" ]; do
         H) HUMAN=1 ;;
         a) AVG=1 ;;
         s) STATS=1 ;;
-        f) FMT="$OPTARG" ;;
+        f)
+            FMT="$OPTARG"
+            if ! [[ "$FMT" =~ ^[^%]*%[-+\ \#0]*[0-9]*(\.[0-9]+)?[eEfFgGdioxX][^%]*$ ]]; then
+                echo "Error: invalid printf format (-f): $FMT" >&2
+                exit 1
+            fi
+            ;;
         t) set -o xtrace ;;
         h)
             usage
@@ -88,7 +94,7 @@ done
 shift $((OPTIND - 1))
 
 NUM_RE='^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$'
-HUMAN_RE='^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([kKmMgGtTpPeE]i?[bB]?)$'
+HUMAN_RE='^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([kKmMgGtTpPeE]i?[bB]?|[bB])$'
 
 # shellcheck disable=SC2016
 AWK_SUM_SCRIPT='
@@ -97,6 +103,7 @@ function parse_val(val,  num, suf) {
         match(val, /[a-zA-Z]+/)
         suf = toupper(substr(val, RSTART))
         num = substr(val, 1, RSTART - 1) + 0
+        if (suf == "B") return num
         if (suf ~ /^K/) return num * 1024
         if (suf ~ /^M/) return num * (1024 ^ 2)
         if (suf ~ /^G/) return num * (1024 ^ 3)
@@ -254,7 +261,15 @@ if [ "$#" -gt 0 ]; then
     done
 
     if [ "$HAS_FILES" -eq 1 ] && [ "$HAS_NUMS" -eq 0 ]; then
-        run_sum_awk "$@"
+        local_safe_files=()
+        for arg in "$@"; do
+            if [ "$arg" != "-" ] && [[ "$arg" == *=* ]] && [[ "$arg" != /* ]]; then
+                local_safe_files+=("./$arg")
+            else
+                local_safe_files+=("$arg")
+            fi
+        done
+        run_sum_awk "${local_safe_files[@]}"
     elif [ "$HAS_FILES" -eq 1 ]; then
         {
             for arg in "$@"; do

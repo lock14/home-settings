@@ -1005,67 +1005,16 @@ def _check_code_doc_parity(
     )
 
 
-def _check_tui_overrides(root_dir: str, errors: list[str]) -> None:
-    tui_overrides_path = os.path.join(root_dir, ".agents", "rules", "monospace-tui.md")
-    if not os.path.isfile(tui_overrides_path):
+def _check_tui_rule_doc(root_dir: str, errors: list[str]) -> None:
+    tui_rule_path = os.path.join(root_dir, ".agents", "rules", "monospace-tui.md")
+    if not os.path.isfile(tui_rule_path):
         return
-    tui_where = tui_overrides_path.replace("\\", "/")
-    ref_dir = os.path.join(root_dir, ".agents", "skills", "mono-tui-design", "references")
-    ref_parts = []
-    for ref_name in ("standard.md", "rendering.md", "patterns.md"):
-        rp = os.path.join(ref_dir, ref_name)
-        if not os.path.isfile(rp):
-            errors.append(f'{tui_where}: missing required mono-tui reference file "{rp}"')
-        else:
-            with open(rp, encoding="utf-8") as rfh:
-                ref_parts.append(rfh.read())
-    ref_corpus = "\n".join(ref_parts)
-    with open(tui_overrides_path, encoding="utf-8") as ofh:
-        ovr_lines = ofh.read().split("\n")
-    cur_h = ""
-    cur_h_line = 0
-    cur_has_orig = False
-    ovr_count = 0
-
-    def _check_prev_ovr() -> None:
-        if cur_h.startswith(("[OVERRIDE]", "[WAIVE]")) and not cur_has_orig:
-            errors.append(
-                f"{tui_where}:{cur_h_line} ({cur_h}): missing **Original**: quote for override or waiver heading"
-            )
-
-    for idx, oline in enumerate(ovr_lines, 1):
-        otrim = oline.strip()
-        if otrim.startswith("### "):
-            _check_prev_ovr()
-            cur_h = otrim[4:].strip()
-            cur_h_line = idx
-            cur_has_orig = False
-            if cur_h.startswith(("[OVERRIDE]", "[WAIVE]")):
-                ovr_count += 1
-            continue
-        if otrim.startswith("## "):
-            _check_prev_ovr()
-            cur_h = ""
-            cur_h_line = 0
-            cur_has_orig = False
-            continue
-        bbody = otrim.lstrip("*-").strip()
-        quoted = None
-        if bbody.startswith("**Original**: "):
-            quoted = bbody[len("**Original**: ") :].strip()
-        elif bbody.startswith("**Original:** "):
-            quoted = bbody[len("**Original:** ") :].strip()
-        if quoted is not None:
-            cur_has_orig = True
-            if not quoted:
-                errors.append(f"{tui_where}:{idx} ({cur_h}): empty Original field")
-            elif ref_corpus and quoted not in ref_corpus:
-                errors.append(
-                    f"{tui_where}:{idx} ({cur_h}): Original text not found verbatim in standard.md, rendering.md, or patterns.md: {quoted}"
-                )
-    _check_prev_ovr()
-    if ovr_count == 0:
-        errors.append(f"{tui_where}: expected at least one ### [OVERRIDE] or ### [WAIVE] heading")
+    tui_where = tui_rule_path.replace("\\", "/")
+    with open(tui_rule_path, encoding="utf-8") as rfh:
+        text = rfh.read()
+    for stale_ref in ("references/standard.md", "references/rendering.md", "references/patterns.md"):
+        if stale_ref in text:
+            errors.append(f'{tui_where}: stale reference to removed "{stale_ref}"')
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1118,7 +1067,7 @@ def main(argv: list[str] | None = None) -> int:
     _check_cli_help_hygiene(root_dir, errors)
     _check_sample_md(root_dir, errors)
     _check_code_doc_parity(root_dir, loaded_docs, errors)
-    _check_tui_overrides(root_dir, errors)
+    _check_tui_rule_doc(root_dir, errors)
 
     if errors:
         for err in errors:

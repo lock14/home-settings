@@ -276,3 +276,41 @@ func TestClassifyFromSnapshotPreservesUnfocusedDoneAttention(t *testing.T) {
 		t.Fatalf("expected IDLE + NeedsAttn=false for focused attached client, got %+v", focusedEntries)
 	}
 }
+
+func TestClassifyReadOnlySkipsMutations(t *testing.T) {
+	runner := &mockTmuxRunner{
+		reply: func(args []string) (string, int) {
+			if len(args) > 0 && args[0] == "list-clients" {
+				return "attached,focused\n", 0
+			}
+			return "", 0
+		},
+	}
+	tc := &tmux.Client{Runner: runner}
+	rawSess := []RawSession{{
+		Sess: "alpha-ws", IdeSess: "1", Attached: "1", IdeWin: "@1",
+		AIPane: "%1", EdPane: "%2", AICLI: "agy",
+		AIState: "done", AIAttn: "1", AIStateTS: "100", AIAttnTS: "100",
+		QuitErr: "stale quit err",
+	}}
+	panes := []PaneRow{{
+		Sess: "alpha-ws", WinID: "@1", WinName: "ide", PaneID: "%1",
+		PanePID: "101", PaneActive: "1", WinActive: "1", Role: "ai", Cmd: "bash",
+	}}
+	entries := ClassifyWithOpts(tc, ClassifyOpts{
+		ReadOnly:          true,
+		HasSnapshot:       true,
+		RawSessions:       rawSess,
+		PaneRows:          panes,
+		NowTS:             105,
+		AlivePIDsOverride: map[int]bool{},
+	})
+	if len(entries) != 1 || entries[0].State != "SHELL" {
+		t.Fatalf("expected SHELL state for exited AI, got %+v", entries)
+	}
+	for _, c := range runner.calls {
+		if len(c) > 0 && (c[0] == "set-option" || c[0] == "refresh-client") {
+			t.Fatalf("ReadOnly classify mutated tmux state: %v", runner.calls)
+		}
+	}
+}

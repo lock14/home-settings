@@ -103,10 +103,18 @@ backup_existing_path() {
         done
         bak="$base_bak"
         while [ -e "$bak" ] || [ -L "$bak" ]; do
+            if [ "$idx" -gt 1000 ]; then
+                [ "$locked" -eq 1 ] && rmdir "$lock_dir" 2>/dev/null || true
+                echo "Error: Failed to allocate backup path for $dst" >&2
+                return 1
+            fi
             bak="${base_bak}.${idx}"
             idx=$((idx + 1))
         done
-        mv "$dst" "$bak"
+        if ! mv "$dst" "$bak"; then
+            [ "$locked" -eq 1 ] && rmdir "$lock_dir" 2>/dev/null || true
+            return 1
+        fi
         if [ "$locked" -eq 1 ]; then
             rmdir "$lock_dir" 2>/dev/null || true
         fi
@@ -117,6 +125,10 @@ backup_existing_path() {
     # Atomically reserve a regular-file backup slot via noclobber before rename.
     bak="$base_bak"
     while ! ( set -C; : > "$bak" ) 2>/dev/null; do
+        if [ "$idx" -gt 1000 ]; then
+            echo "Error: Failed to allocate backup file for $dst" >&2
+            return 1
+        fi
         bak="${base_bak}.${idx}"
         idx=$((idx + 1))
     done

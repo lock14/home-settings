@@ -165,7 +165,6 @@ func TestTmuxOpsResolutionAndVars(t *testing.T) {
 	if !strings.Contains(MissingSessionMsg("foo"), "foo") {
 		t.Fatal("MissingSessionMsg missing session name")
 	}
-	cl.NotifySessionEditorImages("demo")
 	if got := cl.ResolveTargetSession("ai-sw-1-2"); got != "demo" {
 		t.Fatalf("ResolveTargetSession(ai-sw-1-2) = %q, want demo", got)
 	}
@@ -267,5 +266,30 @@ func TestDesktopClipboardDisplayAndEnsureConf(t *testing.T) {
 	_, rc := cl.RunInput([]byte("payload"), "load-buffer", "-")
 	if rc != 0 || len(r.inputs) == 0 || string(r.inputs[len(r.inputs)-1]) != "payload" {
 		t.Fatalf("RunInput mismatch: rc=%d inputs=%v", rc, r.inputs)
+	}
+}
+
+func TestEscapeTmuxFormatAndLongLivedCmd(t *testing.T) {
+	got := EscapeTmuxFormat("url #(id) %20 \x1b]52;c;abcd\x07ok")
+	if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") {
+		t.Fatalf("EscapeTmuxFormat kept escape sequence: %q", got)
+	}
+	if !strings.Contains(got, "##(id)") || !strings.Contains(got, "%%20") {
+		t.Fatalf("EscapeTmuxFormat did not escape #/%%: %q", got)
+	}
+	if !isLongLivedTmuxCmd([]string{"display-popup", "-E", "sh"}) {
+		t.Fatal("expected display-popup to be long-lived")
+	}
+	if !isLongLivedTmuxCmd([]string{"-L", "sock", "wait-for", "ch"}) {
+		t.Fatal("expected wait-for to be long-lived")
+	}
+	if !isLongLivedTmuxCmd([]string{"attach-session", "-t", "=ws"}) {
+		t.Fatal("expected interactive attach-session to be long-lived")
+	}
+	if isLongLivedTmuxCmd([]string{"attach-session", "-t", "=ws", "-c", "/tmp"}) {
+		t.Fatal("expected attach-session -c to have timeout")
+	}
+	if isLongLivedTmuxCmd([]string{"display-message", "-p", "#{pane_id}"}) {
+		t.Fatal("expected display-message to have timeout")
 	}
 }

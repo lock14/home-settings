@@ -276,6 +276,39 @@ else
     fail "repeat-until-success -s -1" "Command accepted negative sleep duration"
 fi
 
+# Phase 1 security & correctness regressions for repeat-until-success, gen-passwd, and sum
+rus_rc=0
+rus_out="$("$SCRIPT_DIR/bin/repeat-until-success" -n 1 -d 0 sh -c 'echo out; exit 42' 2>"$TEMP_HOME/rus.err")" || rus_rc=$?
+rus_err="$(cat "$TEMP_HOME/rus.err" 2>/dev/null || true)"
+if [ "$rus_rc" -eq 42 ] && [ "$rus_out" = "out" ] && grep -Fq "cmd failed with status 42" <<< "$rus_err" && \
+   "$SCRIPT_DIR/bin/repeat-until-success" -n 08 -d 00 true >/dev/null 2>&1; then
+    pass "repeat-until-success preserves exit code 42, routes diagnostics to stderr, and handles base-10 leading zeros"
+else
+    fail "repeat-until-success regressions" "rc=$rus_rc out='$rus_out' err='$rus_err'"
+fi
+
+gp_08="$("$SCRIPT_DIR/bin/gen-passwd" 08)"
+gp_016="$("$SCRIPT_DIR/bin/gen-passwd" 016)"
+if [ "${#gp_08}" -eq 8 ] && [ "${#gp_016}" -eq 16 ] && \
+   ! "$SCRIPT_DIR/bin/gen-passwd" 16 extra >/dev/null 2>&1 && \
+   ! "$SCRIPT_DIR/bin/gen-passwd" -t 16 >/dev/null 2>&1; then
+    pass "gen-passwd handles base-10 leading zeros (08, 016), rejects extra args, and omits -t xtrace"
+else
+    fail "gen-passwd regressions" "len08=${#gp_08} len016=${#gp_016}"
+fi
+
+TEMP_SUM_SEC="$(mktemp -d)"
+printf '10\n20\n' > "$TEMP_SUM_SEC/sum=999"
+sum_eq_out="$(cd "$TEMP_SUM_SEC" && "$SCRIPT_DIR/bin/sum" 'sum=999')"
+sum_bytes_out="$("$SCRIPT_DIR/bin/sum" -H -f '%.0f' 512B 1K)"
+rm -rf "$TEMP_SUM_SEC"
+if [ "$sum_eq_out" = "30" ] && [ "$sum_bytes_out" = "1536" ] && \
+   ! "$SCRIPT_DIR/bin/sum" -f '%s%s' 1 2 >/dev/null 2>&1; then
+    pass "sum reads files containing '=', handles plain B suffix, and rejects invalid -f format strings"
+else
+    fail "sum security regressions" "eq='$sum_eq_out' bytes='$sum_bytes_out'"
+fi
+
 # Test 6: bin/ide CLI validation & headless tmux session orchestration
 echo -e "\n[6/8] Testing bin/ide workspace launcher..."
 IDE_HELP="$(IDE_PY_BIN="$(command -v python3)" "$SCRIPT_DIR/bin/ide" --help)"
@@ -2337,8 +2370,8 @@ fi
 
 if gp_help="$("$SCRIPT_DIR/bin/gen-passwd" --help 2>&1)" && \
    gp_short_help="$("$SCRIPT_DIR/bin/gen-passwd" -u --help 2>&1)" && \
-   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-t] [-h] [length]" <<< "$gp_help" && \
-   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-t] [-h] [length]" <<< "$gp_short_help" && \
+   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-h] [length]" <<< "$gp_help" && \
+   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-h] [length]" <<< "$gp_short_help" && \
    rus_help="$("$SCRIPT_DIR/bin/repeat-until-success" --help 2>&1)" && \
    rus_short_help="$("$SCRIPT_DIR/bin/repeat-until-success" -n 2 --help 2>&1)" && \
    grep -Fq "Usage: repeat-until-success [-n <attempts>] [-d <seconds>] [-t] [-h] <command> [args...]" <<< "$rus_help" && \

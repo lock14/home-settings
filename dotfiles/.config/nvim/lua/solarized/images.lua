@@ -181,14 +181,61 @@ local function is_u1_terminal_name(raw)
     return false, nil
 end
 
+local SAFE_RASTER_EXTS = {
+    png = true,
+    jpg = true,
+    jpeg = true,
+    gif = true,
+    webp = true,
+    bmp = true,
+    ico = true,
+    avif = true,
+    tif = true,
+    tiff = true,
+}
+
+local function is_remote_or_data_uri(src)
+    if type(src) ~= "string" then
+        return true
+    end
+    return src:find("^%w%w+://") ~= nil or src:find("^data:") ~= nil
+end
+
+local function is_regular_file(path)
+    if type(path) ~= "string" or path == "" then
+        return false
+    end
+    local uv = uv_lib()
+    if uv and uv.fs_stat then
+        local st = uv.fs_stat(path)
+        return st ~= nil and st.type == "file"
+    end
+    return vim.fn.filereadable(path) == 1
+end
+
+local function is_safe_local_raster_image(path)
+    if type(path) ~= "string" or path == "" or is_remote_or_data_uri(path) then
+        return false
+    end
+    local ext = path:match("%.([A-Za-z0-9]+)$")
+    if not ext or not SAFE_RASTER_EXTS[ext:lower()] then
+        return false
+    end
+    return is_regular_file(path)
+end
+
+function M.is_safe_local_raster_image(path)
+    return is_safe_local_raster_image(path)
+end
+
 function M.resolve_doc_image(file, src)
-    if type(src) ~= "string" or src == "" or src:find("^%w%w+://") then
+    if type(src) ~= "string" or src == "" or is_remote_or_data_uri(src) then
         return nil
     end
     local uv = uv_lib()
     local expanded = src:gsub("^~/", (vim.env.HOME or "~") .. "/")
     if expanded:sub(1, 1) == "/" or expanded:match("^%a:[/\\]") then
-        if vim.fn.filereadable(expanded) == 1 then
+        if is_safe_local_raster_image(expanded) then
             return (uv and uv.fs_realpath and uv.fs_realpath(expanded)) or vim.fs.normalize(expanded)
         end
         return nil
@@ -208,7 +255,7 @@ function M.resolve_doc_image(file, src)
 
     for _, root in ipairs(roots) do
         local cand = root .. "/" .. expanded
-        if vim.fn.filereadable(cand) == 1 then
+        if is_safe_local_raster_image(cand) then
             return (uv and uv.fs_realpath and uv.fs_realpath(cand)) or vim.fs.normalize(cand)
         end
     end
@@ -220,16 +267,13 @@ function M.resolve_doc_image(file, src)
             local dir = root .. "/" .. sub
             if vim.fn.isdirectory(dir) == 1 then
                 local cand = dir .. "/" .. expanded
-                if vim.fn.filereadable(cand) == 1 then
+                if is_safe_local_raster_image(cand) then
                     return (uv and uv.fs_realpath and uv.fs_realpath(cand)) or vim.fs.normalize(cand)
                 end
             end
         end
     end
 
-    if roots[1] then
-        return vim.fs.normalize(roots[1] .. "/" .. expanded)
-    end
     return nil
 end
 
@@ -1301,9 +1345,21 @@ local function install_snacks_overrides()
     end
     Terminal._detect = Terminal.detect
 
-    -- Track Image instances, skip base64/sleep sends when unsupported, and fix upstream ipairs placement-id bug in Image:del
+    -- Track Image instances, skip remote/data URIs and non-regular files, and fix upstream ipairs placement-id bug in Image:del
     local orig_image_new = Image.new
     Image.new = function(src)
+        if is_remote_or_data_uri(src) or not is_regular_file(src) then
+            return {
+                id = -1,
+                src = tostring(src or ""),
+                sent = false,
+                placements = {},
+                ready = function() return false end,
+                failed = function() return true end,
+                send = function() end,
+                del = function() end,
+            }
+        end
         local img = orig_image_new(src)
         if type(img) == "table" and img.id then
             S.tracked_images[img.id] = img
@@ -1436,6 +1492,7 @@ local function install_snacks_overrides()
     end
 
     -- Guard async Tree-sitter Doc.find_visible callbacks against firing after a client switch/teardown
+    -- and drop remote/data URIs or non-raster/non-regular targets before Snacks invokes curl/converters.
     local orig_find_visible = Doc.find_visible
     Doc.find_visible = function(buf, cb)
         if not runtime.supported or not vim.api.nvim_buf_is_valid(buf) then
@@ -1448,6 +1505,16 @@ local function install_snacks_overrides()
             end
             if expected_inst and expected_inst._hs_closed then
                 return
+            end
+            if type(imgs) == "table" then
+                local filtered = {}
+                for _, item in ipairs(imgs) do
+                    local s = type(item) == "table" and item.src or nil
+                    if s == nil or is_safe_local_raster_image(s) then
+                        table.insert(filtered, item)
+                    end
+                end
+                imgs = filtered
             end
             if cb then
                 cb(imgs)

@@ -12,6 +12,21 @@ import (
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
+func TestSwitcherResultRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "res.json")
+	if _, ok := ReadSwitcherResult(p); ok {
+		t.Fatal("expected missing switcher result to return ok=false")
+	}
+	want := SwitcherResult{Action: "switch", Target: "alpha-ws", Pressed: "ctrl-e"}
+	if err := WriteSwitcherResult(p, want); err != nil {
+		t.Fatalf("WriteSwitcherResult: %v", err)
+	}
+	got, ok := ReadSwitcherResult(p)
+	if !ok || *got != want {
+		t.Fatalf("ReadSwitcherResult = %+v (ok=%v), want %+v", got, ok, want)
+	}
+}
+
 type fakeRunner struct {
 	calls [][]string
 	fn    func(args ...string) (string, int)
@@ -236,7 +251,7 @@ func TestCloseCleanupAndSwitchOrAttach(t *testing.T) {
 	CloseSwitcherSession(tc, "ai-sw-1-2", CloseSwitcherOpts{
 		Action: "switch", Target: "proj", Pressed: "enter", ResFileHint: resFile,
 	})
-	if got, ok := constants.ReadSwitcherResult(resFile); !ok || got.Action != "switch" || got.Target != "proj" {
+	if got, ok := ReadSwitcherResult(resFile); !ok || got.Action != "switch" || got.Target != "proj" {
 		t.Fatalf("ReadSwitcherResult = (%+v, %v)", got, ok)
 	}
 	if got := SwitchOrAttachSession(tc, "proj", "origin", "/dev/pts/1"); got != 0 {
@@ -375,4 +390,14 @@ func TestCloseCleanupAndSwitchOrAttach(t *testing.T) {
 	restoreCopyScrollPos(tc5, "%10", "5")
 	_ = saveZoomedEditorView("")
 	restoreZoomedEditorView(tc5, "proj", "", "")
+}
+
+func TestWithSwitcherLockDeferReturnsSignal(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	got := WithSwitcherLockDefer("ai-sw-test", "", func(hasSignal func() bool) {
+		_ = hasSignal()
+	})
+	if got != nil {
+		t.Fatalf("expected nil signal when no signal delivered, got %v", got)
+	}
 }

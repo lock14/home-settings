@@ -15,7 +15,6 @@ permissions:
 
 env:
   COLORTERM: truecolor
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
@@ -24,6 +23,7 @@ jobs:
   lint:
     name: Lint (ShellCheck & Syntax)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh shellcheck
-          npm install -g pyright@1.1.414
+          npm install -g --ignore-scripts pyright@1.1.414
           go install github.com/mgechev/revive@v1.17.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
@@ -54,6 +54,7 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       COLORTERM: truecolor
     steps:
@@ -69,14 +70,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh vim vim-tiny git tree fd-find bat tmux ripgrep curl build-essential fontconfig
+          sudo apt-get install -y zsh vim vim-tiny git tree fd-find bat tmux ripgrep curl build-essential fontconfig imagemagick
           if command -v fdfind &>/dev/null && ! command -v fd &>/dev/null; then
             sudo ln -s "$(which fdfind)" /usr/local/bin/fd
           fi
           if command -v batcat &>/dev/null && ! command -v bat &>/dev/null; then
             sudo ln -s "$(which batcat)" /usr/local/bin/bat
           fi
-          curl -fsSL https://mise.run | sudo MISE_VERSION=v2026.9.11 MISE_INSTALL_PATH=/usr/local/bin/mise sh
+          MISE_VERSION="v2026.9.11"
+          MISE_SHA256="02a19e4a5eda23cda916503ad09dbc608a249fe7a7d5686c5a74ff3a7ce3b7e0"
+          mise_tmp="$(mktemp -d)"
+          curl -fsSL "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64.tar.gz" -o "$mise_tmp/mise.tar.gz"
+          echo "${MISE_SHA256}  $mise_tmp/mise.tar.gz" | sha256sum -c -
+          tar -xzf "$mise_tmp/mise.tar.gz" -C "$mise_tmp" mise/bin/mise
+          sudo install -m 0755 "$mise_tmp/mise/bin/mise" /usr/local/bin/mise
+          rm -rf "$mise_tmp"
           : > /tmp/ci-mise-empty.toml
           MISE_GLOBAL_CONFIG_FILE=/tmp/ci-mise-empty.toml MISE_DATA_DIR=/tmp/ci-mise-data MISE_CACHE_DIR=/tmp/ci-mise-cache MISE_STATE_DIR=/tmp/ci-mise-state \
             mise --no-config -C /tmp install neovim@0.12.6 tree-sitter@0.27.1 fzf@0.74.5
@@ -115,7 +123,8 @@ jobs:
         env:
           GITHUB_TOKEN: ""
           STRICT_TESTS: "1"
-          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,dbus,magick"
+          IDE_TEST_RACE: "1"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,dbus"
         run: make test
 
   # ─────────────────────────────────────────────────────────────────────────────
@@ -124,6 +133,7 @@ jobs:
   dotfiles-makefile:
     name: Dotfiles & Makefile Lifecycle
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -194,6 +204,7 @@ jobs:
   cross-platform-setup:
     name: Setup on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -255,6 +266,7 @@ jobs:
   fedora-container:
     name: Fedora Container Setup
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container:
       image: fedora:44
     steps:
@@ -292,6 +304,7 @@ jobs:
   ci-gatekeeper:
     name: "CI / All Checks Passed"
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs:
       - lint
       - unit-tests

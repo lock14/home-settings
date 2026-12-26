@@ -4,12 +4,54 @@ package tmux
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/constants"
 )
+
+const defaultTmuxTimeout = 10 * time.Second
+
+func isLongLivedTmuxCmd(args []string) bool {
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if a == "-S" || a == "-L" || a == "-f" {
+			i += 2
+			continue
+		}
+		if strings.HasPrefix(a, "-") {
+			i++
+			continue
+		}
+		switch a {
+		case "display-popup", "wait-for":
+			return true
+		case "attach-session":
+			for _, rest := range args[i+1:] {
+				if rest == "-c" {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+// EscapeTmuxFormat escapes '#' and '%' and strips control bytes so tmux display-message
+// never expands '#(...)' shell commands or strftime directives.
+func EscapeTmuxFormat(s string) string {
+	clean := ansi.SanitizeTerminalText(s)
+	clean = strings.ReplaceAll(clean, "#", "##")
+	clean = strings.ReplaceAll(clean, "%", "%%")
+	return clean
+}
 
 // Runner executes tmux CLI invocations and returns (stdout, exitCode).
 type Runner interface {
@@ -26,7 +68,16 @@ func (ExecRunner) Run(args ...string) (string, int) {
 
 // RunWithInput executes `tmux args...` with optional stdin bytes and stderr discarded.
 func (ExecRunner) RunWithInput(input []byte, args ...string) (string, int) {
-	cmd := exec.Command("tmux", args...)
+	var cmd *exec.Cmd
+	var cancel context.CancelFunc
+	if isLongLivedTmuxCmd(args) {
+		cmd = exec.Command("tmux", args...)
+	} else {
+		var ctx context.Context
+		ctx, cancel = context.WithTimeout(context.Background(), defaultTmuxTimeout)
+		defer cancel()
+		cmd = exec.CommandContext(ctx, "tmux", args...)
+	}
 	if input != nil {
 		cmd.Stdin = bytes.NewReader(input)
 	}

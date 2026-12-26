@@ -5048,6 +5048,35 @@ EOF
         else
             fail "Neovim solarized.images API surface guard" "Expected SNACKS_API_GUARD_OK, got: $IMG_API_OUT"
         fi
+
+        # Phase 1 security regression: images.lua blocks remote/data URIs, non-raster extensions, and non-regular files;
+        # options.lua enables writebackup and disables modeline/exrc.
+        IMG_SEC_TMP="$(mktemp -d)"
+        printf 'fake png' > "$IMG_SEC_TMP/local.png"
+        printf 'fake tex' > "$IMG_SEC_TMP/bad.tex"
+        mkfifo "$IMG_SEC_TMP/pipe.png" 2>/dev/null || true
+        cat > "$IMG_SEC_TMP/check_sec.lua" <<EOF
+package.path = vim.env.HS_TEST_NVIM_DIR .. "/lua/?.lua;" .. package.path
+local imgs = require("solarized.images")
+assert(imgs.is_safe_local_raster_image("$IMG_SEC_TMP/local.png") == true, "local.png should be allowed")
+assert(imgs.resolve_doc_image("$IMG_SEC_TMP/doc.md", "local.png") ~= nil, "resolve local.png should succeed")
+assert(imgs.resolve_doc_image("$IMG_SEC_TMP/doc.md", "https://example.com/a.png") == nil, "https URI must be blocked")
+assert(imgs.resolve_doc_image("$IMG_SEC_TMP/doc.md", "data:image/png;base64,AA==") == nil, "data URI must be blocked")
+assert(imgs.resolve_doc_image("$IMG_SEC_TMP/doc.md", "bad.tex") == nil, ".tex must be blocked")
+assert(imgs.resolve_doc_image("$IMG_SEC_TMP/doc.md", "pipe.png") == nil, "FIFO must be blocked")
+require("solarized.options").setup()
+assert(vim.opt.writebackup:get() == true, "writebackup must be true")
+assert(vim.opt.modeline:get() == false, "modeline must be false")
+assert(vim.opt.exrc:get() == false, "exrc must be false")
+io.write("NVIM_SEC_OK\n")
+EOF
+        IMG_SEC_OUT="$(HS_TEST_NVIM_DIR="$SCRIPT_DIR/dotfiles/.config/nvim" run_nvim_headless -i NONE -u NONE -c "luafile $IMG_SEC_TMP/check_sec.lua" 2>&1 || true)"
+        rm -rf "$IMG_SEC_TMP"
+        if [[ "$IMG_SEC_OUT" == *"NVIM_SEC_OK"* ]]; then
+            pass "Neovim blocks remote/data URIs, .tex, and FIFOs in solarized.images and enforces writebackup/nomodeline/noexrc"
+        else
+            fail "Neovim Phase 1 security regressions" "Expected NVIM_SEC_OK, got: $IMG_SEC_OUT"
+        fi
     else
         skip "Neovim runtime integration suite (SSH, links, :Theme, LSP, images)" "nvim not installed" "nvim"
     fi

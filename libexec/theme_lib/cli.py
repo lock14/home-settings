@@ -125,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
             action = "path"
         elif not end_of_opts and arg in ("-n", "--dry-run"):
             dry_run = True
+        elif not end_of_opts and arg.startswith("--dry-run="):
+            dry_run = True
+            val = arg.split("=", 1)[1].strip()
+            if val:
+                action = "set"
+                target_name = val
+                positional_name = None
         elif not end_of_opts and arg == "--no-live":
             no_live = True
         elif not end_of_opts and arg in ("-f", "--force"):
@@ -218,12 +225,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         themes = discover_themes(repo_dir)
-    except ValueError as err:
+    except (ValueError, OSError) as err:
         sys.stderr.write(f"theme: {err}\n")
         return 1
 
     if resolve_holiday:
-        target_name = resolve_nearest_holiday_slug(themes=themes, repo_dir=repo_dir)
+        try:
+            target_name = resolve_nearest_holiday_slug(themes=themes, repo_dir=repo_dir)
+        except ValueError as err:
+            sys.stderr.write(f"theme: {err}\n")
+            return 1
 
     current_slug = get_current_theme_slug(themes)
 

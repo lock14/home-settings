@@ -41,6 +41,7 @@ fi
 
 mkdir -p "$REPO_DIR/.build"
 TMP_BIN="$REPO_DIR/.build/.ide.$$.tmp"
+trap 'rm -f "$TMP_BIN" 2>/dev/null || true' EXIT INT TERM
 if (
     cd "$REPO_DIR"
     env -u GOROOT "$GO_BIN" build -trimpath -o "$TMP_BIN" ./cmd/ide
@@ -48,8 +49,8 @@ if (
     chmod +x "$TMP_BIN"
     mv -f "$TMP_BIN" "$REPO_DIR/.build/ide"
     printf 'plain\n' > "$REPO_DIR/.build/.ide.mode"
+    trap - EXIT INT TERM
 else
-    rm -f "$TMP_BIN" 2>/dev/null || true
     exit 1
 fi
 link_file "$REPO_DIR/.build/ide" "$HOME/.local/bin/ide"

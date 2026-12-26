@@ -58,7 +58,7 @@ windows:
   `opt.autoread = true` and `SolarizedAutoRead` (`BufReadPre`, `FileType`, `FocusGained`, `BufEnter`, `CursorHold`, and
   `CursorHoldI`) to re-bind stale working directories to `PWD`, `IDE_WORKDIR`, or `IDE_INITIAL_ROOT` before
   `silent! checktime`. Wrap `vim.fs.abspath` to self-heal when `uv.cwd()` is `nil`, and heal remote Editor CWDs over RPC
-  in `bin/ide` and `v()` (`normalize_pane_cwd`). Configure `SolarizedMarkdownReadability` (`wrap`, `linebreak`,
+  in `bin/ide` and `v()` (`NormalizePaneCWD`). Configure `SolarizedMarkdownReadability` (`wrap`, `linebreak`,
   `breakindent`, `scrolloff = 0`, and count-aware `j` and `k`) alongside global `opt.scrolloff = 4`.
 - **Test and benchmark server isolation**: Whenever tests or subshells pass `TMUX_TMPDIR` to `tmux` or `bin/ide`, clear
   `TMUX=""`, `TMUX_PANE=""`, and `NVIM_IDE_SOCKET=""` alongside an isolated `XDG_RUNTIME_DIR` (enforced in
@@ -77,7 +77,7 @@ shell polling:
     non-interactive or when `fzf` is absent, while `ide list --json` prints structured fleet JSON.
   - **New workspace creation**: `Alt+n` (`ide -n` or `ide new [name]`) provisions directories via `ide_create_workspace`
     in `links.sh` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}` and flips cleanly with `Alt+o`.
-  - **Responsive preview streaming**: At `90` columns or wider (`SIDE_BY_SIDE_MIN_COLS = 90`, stacking vertically on
+  - **Responsive preview streaming**: At `90` columns or wider (`SideBySideMinCols = 90`, stacking vertically on
     `80×24` per [.agents/rules/monospace-tui.md](../.agents/rules/monospace-tui.md)), the left pane streams `CSI 2 J`
     metadata cards (`ide _internal session-preview`, live only while `WORKING` and refreshed on `F12` events). The right
     pane streams the highlighted AI viewport (`<session> · <agent> · <STATE> [PREVIEW]`) with zero `swap-pane` or
@@ -97,7 +97,7 @@ shell polling:
   - Never use `tmux` `#(...)` polling, `/proc` or `ps` sampling, `capture-pane` regular expression scraping, or bell
     heuristics.
   - Lifecycle transitions run exclusively via `ide state <running|approval|quota|done|idle> [-m|--message <text>]`.
-    `setup/modules/75-ai-hooks.sh` uses per-target `flock` locks, single pre-mutation `.bak` backups, full TOML lexical
+    `setup/modules/75-ai-hooks.sh` (backed by `libexec/ai_hooks_lib/`) uses per-target `flock` locks, single pre-mutation `.bak` backups, full TOML lexical
     scanning with `tomllib` validation, and stdin-draining hooks outside `tmux` to merge into
     `~/.gemini/config/hooks.json` (`agy`), `~/.claude/settings.json` (`claude`), and `~/.codex/config.toml` (`codex`)
     alongside `alt+g` keybinding overrides without symlinking mutable user configs.
@@ -112,10 +112,10 @@ shell polling:
       `mini.files` refresh, skipped under `IDE_SKIP_CHECKTIME=1`) and stamps
       `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state` timestamps to `0` while clearing `.lock` so PR badges stay
       visible yet revalidate on the next prompt.
-  - `_session_has_focused_client()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
+  - `SessionHasFocusedClient()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
     foreground turns at `@ide_ai_attn=0`, firing edge-triggered `ide_notify` and `IDE_NOTIFY` banners.
   - Pure-C `if-shell -F` hooks trigger `~/.local/bin/ide _internal ack-hook` on `pane-focus-in`,
-    `client-session-changed`, and `client-focus-in`, guarded by `pane_has_child_procs` so an exited CLI reports `SHELL`
+    `client-session-changed`, and `client-focus-in`, guarded by `PaneHasChildProcs` so an exited CLI reports `SHELL`
     and clears stale `@ide_ai_*` options.
 - **Zero-fork C format status chrome**: Top bar and outer window titles (`[!] #{@ide_attn_summary}`) rely exclusively
   on native `tmux` format variables (`#{scroll_position}/#{history_size}`, `#{pane_synchronized}`, and `#h`). They pair
@@ -136,7 +136,7 @@ sessions:
   `wl-paste` to text media types elsewhere.
 - **OSC 8 hyperlinks and jumplist marks**: `dotfiles/.tmux.conf` resets `set -g terminal-features ""`, enables
   `terminal-features '*:hyperlinks'` with `FORCE_HYPERLINK=1`, pins `MouseDown1Pane` to
-  `select-pane -t = \; send-keys -M`, and routes `Ctrl+Click` and `Alt+Click` (`recover_split_osc8_href` in
+  `select-pane -t = \; send-keys -M`, and routes `Ctrl+Click` and `Alt+Click` (`RecoverSplitOSC8Href` in
   `internal/links/links.go`, invoking `ide _internal open-link` with explicit `--href`, `--word`, `--cwd`, and
   `--session` flags) to Neovim or the browser. Link jumps record one mark (`normal! m'`) before `keepjumps` edits so
   `Mouse4` or `Mouse5` (`<X1Mouse>`, `<X2Mouse>`, `Ctrl+O`, `Ctrl+I`) return in one step.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/dock"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/tmux"
 )
@@ -263,7 +264,7 @@ func TestRunInteractiveSwitcherNormalResult(t *testing.T) {
 			return "%10::@10\n%11::::70::38\n", 0
 		case "display-popup":
 			if resPath != "" {
-				_ = constants.WriteSwitcherResult(resPath, constants.SwitcherResult{
+				_ = dock.WriteSwitcherResult(resPath, dock.SwitcherResult{
 					Action: "switch", Target: "proj", Pressed: "enter",
 				})
 			}

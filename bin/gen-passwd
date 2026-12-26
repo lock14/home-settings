@@ -16,7 +16,7 @@ USE_SYMBOLS=0
 
 usage() {
     cat <<EOF
-Usage: $(basename "$0") [-u] [-l] [-n] [-s] [-t] [-h] [length]
+Usage: $(basename "$0") [-u] [-l] [-n] [-s] [-h] [length]
 
 Generate a random password from /dev/urandom (default length: 16, all character sets).
 
@@ -25,7 +25,6 @@ Options:
   -l          Include lowercase letters (a-z)
   -n          Include numbers (0-9)
   -s          Include symbols
-  -t          Enable trace output (xtrace)
   -h, --help  Show this help message
 EOF
 }
@@ -40,7 +39,7 @@ for arg in "$@"; do
     esac
 done
 
-while getopts ":ulnsht" opt; do
+while getopts ":ulnsh" opt; do
     case "$opt" in
         u) USE_UPPER=1 ;;
         l) USE_LOWER=1 ;;
@@ -50,7 +49,6 @@ while getopts ":ulnsht" opt; do
             usage
             exit 0
             ;;
-        t) set -o xtrace ;;
         \?)
             echo "Invalid option: $OPTARG" >&2
             usage >&2
@@ -65,15 +63,22 @@ while getopts ":ulnsht" opt; do
 done
 shift $((OPTIND - 1))
 
-if [ "${1:-}" != "" ]; then
+if [ "$#" -gt 1 ]; then
+    echo "Error: too many positional arguments (expected at most one length)" >&2
+    usage >&2
+    exit 1
+fi
+
+if [ "$#" -eq 1 ]; then
     LENGTH="$1"
 fi
 
-if ! [[ "$LENGTH" =~ ^[0-9]+$ ]] || [ "$LENGTH" -le 0 ]; then
+if ! [[ "$LENGTH" =~ ^[0-9]+$ ]] || [ "$((10#$LENGTH))" -le 0 ]; then
     echo "Error: $LENGTH is not a valid positive length" >&2
     usage >&2
     exit 1
 fi
+LENGTH="$((10#$LENGTH))"
 
 if [ "$USE_UPPER" -eq 0 ] && [ "$USE_LOWER" -eq 0 ] && [ "$USE_NUMBERS" -eq 0 ] && [ "$USE_SYMBOLS" -eq 0 ]; then
     USE_UPPER=1
