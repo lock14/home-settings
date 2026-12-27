@@ -77,8 +77,8 @@ jobs:
           if command -v batcat &>/dev/null && ! command -v bat &>/dev/null; then
             sudo ln -s "$(which batcat)" /usr/local/bin/bat
           fi
-          MISE_VERSION="v2026.9.11"
-          MISE_SHA256="02a19e4a5eda23cda916503ad09dbc608a249fe7a7d5686c5a74ff3a7ce3b7e0"
+          MISE_VERSION="v2026.12.19"
+          MISE_SHA256="7fee46c8757c9f54917b913f79658f9861b0f9fe02034c415277c94a6958fcf9"
           mise_tmp="$(mktemp -d)"
           curl -fsSL "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64.tar.gz" -o "$mise_tmp/mise.tar.gz"
           echo "${MISE_SHA256}  $mise_tmp/mise.tar.gz" | sha256sum -c -

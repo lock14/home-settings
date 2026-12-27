@@ -25,7 +25,7 @@ fi
 
 if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
     echo "  Installing pinned standalone mise binary (SHA-256 verified)..."
-    MISE_VERSION="v2026.9.11"
+    MISE_VERSION="v2026.12.19"
     mise_os="$(detect_os)"
     mise_arch="$(detect_arch)"
     case "$mise_os" in
@@ -45,10 +45,10 @@ if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
             ;;
     esac
     case "${mise_plat}-${mise_cpu}" in
-        linux-x64)   expected_sha="02a19e4a5eda23cda916503ad09dbc608a249fe7a7d5686c5a74ff3a7ce3b7e0" ;;
-        linux-arm64) expected_sha="d781ce1b4daad6ead469b0a57fef4bfb49c4e02025dc88111ff1bfaa8c90aad9" ;;
-        macos-x64)   expected_sha="46a67b050d53f1ee795353f8ff5ecfd79328a1f6415f4b3ede79ecda7223f969" ;;
-        macos-arm64) expected_sha="34e8296f932c1d6f3b84d924bbb9f2841336d7bee1c373005d479e13664cb6c0" ;;
+        linux-x64)   expected_sha="7fee46c8757c9f54917b913f79658f9861b0f9fe02034c415277c94a6958fcf9" ;;
+        linux-arm64) expected_sha="7f2ecbb43caa10644b2ecc0f8e8b31a51005632582f93a74d1cbcce374e4c954" ;;
+        macos-x64)   expected_sha="177958f2fdb405c0172e7d89eea77be0645f3bf88ee7652815fe4d7e98127f39" ;;
+        macos-arm64) expected_sha="ada2d1804276f4c4b7cd0cd289b54929f385ae2a2a55ac413ca79037da155bcd" ;;
     esac
     mise_url="https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-${mise_plat}-${mise_cpu}.tar.gz"
     mise_tmp_dir="$(mktemp -d)"
