@@ -855,6 +855,40 @@ else
 fi
 rm -rf "$TEMP_ZSHRC_HOME"
 
+# Verify sync_git_plugin_repo handles pinned commits idempotently and updates to a new SHA
+TEMP_SYNC_DIR="$(make_sandbox_dir)"
+sync_origin="$TEMP_SYNC_DIR/origin"
+sync_dest="$TEMP_SYNC_DIR/dest"
+mkdir -p "$sync_origin"
+git -C "$sync_origin" init -q
+git -C "$sync_origin" config user.email "test@example.com"
+git -C "$sync_origin" config user.name "Test"
+git -C "$sync_origin" config commit.gpgsign false
+git -C "$sync_origin" config uploadpack.allowAnySHA1InWant true
+printf 'v1\n' > "$sync_origin/f.txt"
+git -C "$sync_origin" add f.txt
+git -C "$sync_origin" commit -q -m "c1"
+sync_sha1="$(git -C "$sync_origin" rev-parse HEAD)"
+printf 'v2\n' > "$sync_origin/f.txt"
+git -C "$sync_origin" add f.txt
+git -C "$sync_origin" commit -q -m "c2"
+sync_sha2="$(git -C "$sync_origin" rev-parse HEAD)"
+if (
+    . "$SCRIPT_DIR/setup/lib/log.sh"
+    . "$SCRIPT_DIR/setup/lib/shell-env.sh"
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha1" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha1" ] && \
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha1" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha1" ] && \
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha2" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha2" ]
+); then
+    pass "sync_git_plugin_repo clones pinned SHA, stays idempotent on re-run, and updates to new pinned SHA"
+else
+    fail "sync_git_plugin_repo pinned SHA idempotency" "Expected clone, idempotent re-run, and update across $sync_sha1 -> $sync_sha2"
+fi
+rm -rf "$TEMP_SYNC_DIR"
+
 # Verify parse_subshell_results fails when 0 PASS:/FAIL: lines are parsed, Fedora --with-chrome gates on amd64, and modules/40-mise.sh fails if mise binary is not executable
 if (
     TESTS_FAILED=0

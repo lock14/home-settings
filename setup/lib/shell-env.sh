@@ -6,9 +6,24 @@ sync_git_plugin_repo() {
     local repo_url="$1"
     local dest_dir="$2"
     local pinned_commit="${3:-}"
-    if [ -d "$dest_dir/.git" ]; then
-        git -C "$dest_dir" pull --ff-only
-    elif [ -n "$pinned_commit" ]; then
+    if [ -n "$pinned_commit" ]; then
+        if [ -d "$dest_dir/.git" ]; then
+            local current_sha=""
+            current_sha="$(git -C "$dest_dir" rev-parse HEAD 2>/dev/null || true)"
+            if [ "$current_sha" = "$pinned_commit" ]; then
+                return 0
+            fi
+            if git -C "$dest_dir" remote get-url origin >/dev/null 2>&1; then
+                git -C "$dest_dir" remote set-url origin "$repo_url"
+            else
+                git -C "$dest_dir" remote add origin "$repo_url"
+            fi
+            if retry_cmd 3 2 git -C "$dest_dir" fetch --depth=1 origin "$pinned_commit" && \
+               git -C "$dest_dir" checkout -q -B main FETCH_HEAD; then
+                return 0
+            fi
+            return 1
+        fi
         rm -rf "$dest_dir"
         local tmp_dir="${dest_dir}.tmp.$$.${BASHPID:-$RANDOM}"
         rm -rf "$tmp_dir"
@@ -22,6 +37,8 @@ sync_git_plugin_repo() {
             rm -rf "$tmp_dir"
             return 1
         fi
+    elif [ -d "$dest_dir/.git" ]; then
+        git -C "$dest_dir" pull --ff-only
     else
         if [ -d "$dest_dir" ]; then
             rm -rf "$dest_dir"

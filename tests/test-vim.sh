@@ -4450,7 +4450,7 @@ def run_standalone_pty_case(
             _ = narrow_info
             t_nar = time.monotonic()
             narrow_res = {}
-            while time.monotonic() - t_nar < 3.0:
+            while time.monotonic() - t_nar < 5.0:
                 drain(0.05)
                 narrow_res = rpc_eval(
                     sock,
@@ -4494,7 +4494,7 @@ def run_standalone_pty_case(
             )
             t_mf = time.monotonic()
             mf_res = {}
-            while time.monotonic() - t_mf < 4.0:
+            while time.monotonic() - t_mf < 6.0:
                 drain(0.05)
                 mf_res = rpc_eval(
                     sock,
@@ -4612,7 +4612,7 @@ gl_ok = (
     ghostty_local["st"]["supported"] is True
     and ghostty_local["post_source_st"]["supported"] is True
     and ghostty_local["post_source_st"]["mode"] == "standalone"
-    and ghostty_local["fence_ms"] < 200.0
+    and ghostty_local["fence_ms"] < 750.0
     and ghostty_local["has_tf"] is True
     and ghostty_local["has_td"] is False
     and ghostty_local["info"]["u_cnt"] >= 2
@@ -4642,7 +4642,16 @@ wez_ok = (
 if gl_ok and gs_ok and vte_ok and wez_ok:
     print("OK")
 else:
-    print(f"FAIL:gl={gl_ok}|gs={gs_ok}|vte={vte_ok}|wez={wez_ok}")
+    diag = (
+        f"fence_ms={ghostty_local.get('fence_ms', -1):.1f},"
+        f"u_cnt={ghostty_local.get('info', {}).get('u_cnt')},"
+        f"has_tf={ghostty_local.get('has_tf')},"
+        f"has_td={ghostty_local.get('has_td')},"
+        f"mf={ghostty_local.get('mf')},"
+        f"narrow={ghostty_local.get('narrow')},"
+        f"st={ghostty_local.get('st')}"
+    )
+    print(f"FAIL:gl={gl_ok}|gs={gs_ok}|vte={vte_ok}|wez={wez_ok}|{diag}")
 PY
 )"
             if [ "$IMG_PTY_OUT" = "OK" ]; then

@@ -1959,9 +1959,10 @@ try:
                 os.write(m_leg, mode_setup.encode())
                 read_until(m_leg, "PROMPT> ")
             os.write(m_leg, key_seq)
-            drain(m_leg, 0.5)
+            read_until(m_leg, "PROMPT> ", timeout=8.0)
+            drain(m_leg, 0.15)
             os.write(m_leg, b"\r")
-            leg_exec = read_until(m_leg, "PROMPT> ")
+            leg_exec = read_until(m_leg, "PROMPT> ", timeout=8.0)
             assert exp_out in leg_exec, f"Legacy Bash 3.2 macro failed ({leg_idx}): {leg_exec!r}"
         finally:
             os.close(m_leg)
