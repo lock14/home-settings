@@ -4,6 +4,7 @@ package preview
 
 import (
 	"errors"
+	"math"
 	"syscall"
 	"time"
 )
@@ -17,7 +18,7 @@ type PipeHangupWatcher struct {
 // NewPipeHangupWatcher registers fd for peer hangup/error notifications.
 func NewPipeHangupWatcher(fd int, checkStat bool) *PipeHangupWatcher {
 	w := &PipeHangupWatcher{epfd: -1}
-	if fd < 0 {
+	if fd < 0 || fd > math.MaxInt32 {
 		return w
 	}
 	if checkStat {
@@ -120,6 +121,10 @@ func (w *PipeHangupWatcher) Close() {
 }
 
 func waitFDWritable(fd int, timeout time.Duration) {
+	if fd < 0 || fd > math.MaxInt32 {
+		time.Sleep(timeout)
+		return
+	}
 	epfd, err := syscall.EpollCreate1(syscall.EPOLL_CLOEXEC)
 	if err != nil {
 		time.Sleep(timeout)

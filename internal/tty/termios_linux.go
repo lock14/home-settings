@@ -3,6 +3,7 @@
 package tty
 
 import (
+	"math"
 	"syscall"
 	"time"
 	"unsafe"
@@ -80,6 +81,9 @@ func Restore(fd int, state *TermState) error {
 
 // WaitReadable reports whether fd becomes readable within timeout.
 func WaitReadable(fd int, timeout time.Duration) bool {
+	if fd < 0 || fd > math.MaxInt32 {
+		return true
+	}
 	epfd, err := syscall.EpollCreate1(syscall.EPOLL_CLOEXEC)
 	if err != nil {
 		return true
