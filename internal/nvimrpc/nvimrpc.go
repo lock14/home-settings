@@ -323,6 +323,9 @@ func FormatEvalResult(val any) string {
 }
 
 func encodeArrayHeader(n int) []byte {
+	if n < 0 || uint64(n) > math.MaxUint32 {
+		panic("msgpack array length out of uint32 range")
+	}
 	if n <= 15 {
 		return []byte{byte(0x90 | n)}
 	}

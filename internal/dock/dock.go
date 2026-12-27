@@ -119,11 +119,11 @@ func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal f
 		if err != nil {
 			lockFailed = true
 		} else {
-			uid := uint32(os.Getuid())
+			uid, okUID := envpath.CurrentUID()
 			if st, serr := f.Stat(); serr != nil {
 				_ = f.Close()
 				lockFailed = true
-			} else if sys, ok := st.Sys().(*syscall.Stat_t); ok && sys.Uid != uid {
+			} else if sys, ok := st.Sys().(*syscall.Stat_t); ok && (!okUID || sys.Uid != uid) {
 				_ = f.Close()
 				lockFailed = true
 			} else {

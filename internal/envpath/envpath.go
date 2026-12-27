@@ -3,6 +3,7 @@
 package envpath
 
 import (
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -40,6 +41,15 @@ func IsSocketPath(path string) bool {
 	return st.Mode()&os.ModeSocket != 0
 }
 
+// CurrentUID returns the current process numeric UID narrowed safely to uint32.
+func CurrentUID() (uint32, bool) {
+	uid := os.Getuid()
+	if uid < 0 || uint64(uid) > math.MaxUint32 {
+		return 0, false
+	}
+	return uint32(uid), true
+}
+
 // IsOwnedSocketPath returns true when path exists as a Unix socket owned by the current UID (no symlink).
 func IsOwnedSocketPath(path string) bool {
 	if path == "" {
@@ -50,7 +60,8 @@ func IsOwnedSocketPath(path string) bool {
 		return false
 	}
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		return sys.Uid == uint32(os.Getuid())
+		uid, okUID := CurrentUID()
+		return okUID && sys.Uid == uid
 	}
 	return true
 }
@@ -58,13 +69,16 @@ func IsOwnedSocketPath(path string) bool {
 // PrivateRuntimeDir returns XDG_RUNTIME_DIR when valid and owned by the current UID,
 // otherwise creates or verifies a 0700 per-user directory under /tmp.
 func PrivateRuntimeDir() string {
-	uid := uint32(os.Getuid())
+	uid, okUID := CurrentUID()
 	if rt := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); rt != "" {
 		if st, err := os.Lstat(rt); err == nil && st.IsDir() {
-			if sys, ok := st.Sys().(*syscall.Stat_t); !ok || sys.Uid == uid {
+			if sys, ok := st.Sys().(*syscall.Stat_t); !ok || (okUID && sys.Uid == uid) {
 				return rt
 			}
 		}
+	}
+	if !okUID {
+		return "/tmp"
 	}
 	cand := filepath.Join("/tmp", "ide-runtime-"+strconv.FormatUint(uint64(uid), 10))
 	if err := os.MkdirAll(cand, 0o700); err == nil {

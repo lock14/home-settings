@@ -1740,6 +1740,13 @@ try:
                 deadline = time.monotonic() + quiet_sec
         return buf.decode("utf-8", "replace")
 
+    _DRAWER_CLEAR = "\x1b[J\x1b[1A\r\x1b[?25h"
+
+    def wait_drawer_close(mfd, timeout=5.0, settle=0.12):
+        out = read_until(mfd, _DRAWER_CLEAR, timeout=timeout)
+        out += drain(mfd, settle)
+        return out
+
     # (2a) Empty history graceful display + bare Esc cancel
     h_empty = os.path.join(root, "h_empty")
     p_emp, m_emp = spawn_pty_bash(h_empty)
@@ -1747,12 +1754,14 @@ try:
         read_until(m_emp, "PROMPT> ")
         os.write(m_emp, b"\x12")  # Ctrl+r
         emp_draw = read_until(m_emp, "(history is empty)")
-        assert "History" in emp_draw
+        if "\x1b[?25h" not in emp_draw:
+            emp_draw += read_until(m_emp, "\x1b[?25h")
+        assert "History" in emp_draw, f"missing History header: {emp_draw!r}"
         os.write(m_emp, b"\x1b")  # bare Esc
-        drain(m_emp)
+        wait_drawer_close(m_emp)
         os.write(m_emp, b"echo AFTER_EMPTY_ESC\r")
         after_emp = read_until(m_emp, "PROMPT> ")
-        assert "AFTER_EMPTY_ESC" in after_emp
+        assert "AFTER_EMPTY_ESC" in after_emp, f"AFTER_EMPTY_ESC missing after bare Esc cancel: {after_emp!r}"
     finally:
         os.close(m_emp)
         p_emp.terminate()
@@ -1795,7 +1804,7 @@ try:
         os.write(m_main, b"cluster$ ^echo !stag prod ! ^ $")
         read_until(m_main, "KUBE_PROD_TARGET")
         os.write(m_main, b"\t")  # Tab places onto prompt WITHOUT executing!
-        tab_placed = drain(m_main, 0.12)
+        tab_placed = wait_drawer_close(m_main)
         assert "\nKUBE_PROD_TARGET --ns=prod-cluster\r\n" not in tab_placed, f"Tab auto-executed command! {tab_placed!r}"
         os.write(m_main, b" EXTRA_TAIL\r")
         tab_exec = read_until(m_main, "PROMPT> ")
@@ -1810,7 +1819,7 @@ try:
         sc_draw += drain(m_main, 0.04)
         assert "smartcase_lower_only" not in sc_draw, f"uppercase token did not trigger case-sensitive match: {sc_draw!r}"
         os.write(m_main, b"\r")  # Enter places onto prompt without executing
-        drain(m_main, 0.1)
+        wait_drawer_close(m_main)
         os.write(m_main, b" CONFIRMED\r")
         sc_exec = read_until(m_main, "PROMPT> ")
         assert "SmartCase_Upper_Match CONFIRMED" in sc_exec, f"Enter placement failed: {sc_exec!r}"
@@ -1824,10 +1833,10 @@ try:
         ml_draw += drain(m_main, 0.05)
         assert "first_line" in ml_draw and "MULTI_INDENT_OK" in ml_draw, f"expected dim ↵ newline glyph in drawer: {ml_draw!r}"
         os.write(m_main, b"\r")  # Place multi-line command onto Readline buffer
-        drain(m_main, 0.1)
+        wait_drawer_close(m_main)
         os.write(m_main, b"\r")  # Execute restored multi-line command
         ml_restored = read_until(m_main, "PROMPT> ")
-        assert "MULTI_INDENT_OK" in ml_restored
+        assert "MULTI_INDENT_OK" in ml_restored, f"MULTI_INDENT_OK missing after restore: {ml_restored!r}"
         os.write(m_main, b"builtin fc -ln -1\r")
         fc_check = read_until(m_main, "PROMPT> ")
         assert "\n    MULTI_INDENT_OK" in fc_check.replace("\r\n", "\n"), f"4-space indentation lost: {fc_check!r}"
@@ -1837,11 +1846,11 @@ try:
         drain(m_main, 0.08)
         os.write(m_main, b"\x12")  # Ctrl+r pre-seeds query with "echo PRESEED_SURVIVES"
         pre_draw = read_until(m_main, "PRESEED_SURVIVES")
-        assert "History" in pre_draw
+        assert "History" in pre_draw, f"missing History header on pre-seed: {pre_draw!r}"
         os.write(m_main, b" _unmatched_suffix")
         read_until(m_main, "(no matching history entries)")
         os.write(m_main, b"\x03")  # Ctrl+c cancels drawer WITHOUT wiping parent READLINE_LINE!
-        drain(m_main, 0.1)
+        wait_drawer_close(m_main)
         os.write(m_main, b" NOW\r")
         c_exec = read_until(m_main, "PROMPT> ")
         assert "PRESEED_SURVIVES NOW" in c_exec, f"Ctrl+c wiped READLINE_LINE: {c_exec!r}"
@@ -1853,10 +1862,10 @@ try:
         os.write(m_main, b"\x1b[200~KUBE_\x1b[201~")
         read_until(m_main, "KUBE_PROD_TARGET")
         os.write(m_main, b"\x1b[B\x1b[A\r")
-        drain(m_main, 0.1)
+        wait_drawer_close(m_main)
         os.write(m_main, b"\r")
         bp_exec = read_until(m_main, "PROMPT> ")
-        assert "KUBE_" in bp_exec
+        assert "KUBE_" in bp_exec, f"KUBE_ missing after bracketed paste exec: {bp_exec!r}"
     finally:
         os.close(m_main)
         p_main.terminate()
@@ -1881,7 +1890,7 @@ try:
             and "\x1b[48;" not in lnx_draw
         ), f"TERM=linux NO_COLOR leaked Unicode/SGR or missed bottom command bar: {lnx_draw!r}"
         os.write(m_lnx, b"\x1b")
-        drain(m_lnx)
+        wait_drawer_close(m_lnx)
     finally:
         os.close(m_lnx)
         p_lnx.terminate()

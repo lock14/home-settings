@@ -24,3 +24,25 @@ fi
 echo "Running Go unit tests (-race -shuffle=on)..."
 env -u GOROOT "$GO_BIN" test -race -shuffle=on -count=1 ./...
 echo "PASS: Go unit tests passed."
+
+if [ "${RUN_ONLINE_CHECKS:-0}" = "1" ]; then
+    GOVULNCHECK_BIN="$(command -v govulncheck 2>/dev/null || true)"
+    if [ -z "$GOVULNCHECK_BIN" ]; then
+        GO_PATH_DIR="$(env -u GOROOT "$GO_BIN" env GOPATH 2>/dev/null || true)"
+        if [ -n "$GO_PATH_DIR" ] && [ -x "$GO_PATH_DIR/bin/govulncheck" ]; then
+            GOVULNCHECK_BIN="$GO_PATH_DIR/bin/govulncheck"
+        elif [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/go/bin/govulncheck" ]; then
+            GOVULNCHECK_BIN="${XDG_DATA_HOME:-$HOME/.local/share}/go/bin/govulncheck"
+        fi
+    fi
+    if [ -n "$GOVULNCHECK_BIN" ]; then
+        echo "Running govulncheck vulnerability scan..."
+        env -u GOROOT "$GOVULNCHECK_BIN" ./...
+        echo "PASS: govulncheck passed with zero vulnerabilities."
+    elif [ "${STRICT_TESTS:-0}" = "1" ]; then
+        echo "FAIL: govulncheck not found in PATH (required when RUN_ONLINE_CHECKS=1 and STRICT_TESTS=1)" >&2
+        exit 1
+    else
+        echo "SKIP: govulncheck not found in PATH"
+    fi
+fi

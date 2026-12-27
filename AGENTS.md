@@ -39,6 +39,7 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Never | No feature accretion or typographic violations in docs | Integrate doc updates holistically into the 4-tier architecture and lookup tables without appending flat lists, bolding code or table keys, or using prose slashes, arrows, or Latin abbreviations (see [docs/writing-style.md](docs/writing-style.md)). |
 | Always | Portable `.vimrc` and zero-dependency `.bashrc-addendum` parity | Keep `dotfiles/.vimrc` single-file and keep `dotfiles/.bashrc-addendum` with `dotfiles/.config/shell/` free of Python and Zsh dependencies (supporting built-in themes, shelf version control prompt, inline `Ctrl+r` history drawer, and lone-file degradation). |
 | Always | Clean entrypoint, `cmd/`, `internal/`, `setup/`, `libexec/`, and XDG modular boundaries | Keep `setup.sh`, `Makefile`, `bin/ide`, `bin/theme`, `init.lua`, and top-level dotfiles thin with `set -euo pipefail` idempotency. Place zero-dependency Go `ide` packages in `cmd/ide/` and `internal/`, installer stages in `setup/modules/<NN>-<name>.sh`, Bash helpers in `setup/lib/*.sh`, and Neovim modules in `lua/solarized/*.lua`. Keep Python 3.9+ packages in `libexec/theme_lib/*.py` (`from __future__ import annotations`, XDG `PYTHONPYCACHEPREFIX`, zero `__pycache__`), Mise tools in `.mise.toml`, `mise.lock`, and `.mise/locks/` (guarded in `bin/update-system` via `HOME_SETTINGS_UPDATE_LOCK=1`), Oh-My-Zsh auto-updates disabled in `60-shell.sh`, and Go paths in XDG `GOPATH` and `GOCACHE`. |
+| Always | Close every CI gap in local verification | Whenever CI, CodeQL, or a security scan catches an issue missed locally, add a deterministic test or linter rule covering that failure class before merging. |
 
 ## 2. Component matrix and associated test suites
 
@@ -110,7 +111,7 @@ Before concluding any task:
 
    Executes `./tests/lint.sh` across `zsh -n`, `bash -n`, `/bin/sh -n` (including `.tmux.conf` and `75-ai-hooks.sh`),
    parallel `shellcheck`, `gofmt -s`, `go vet`, `revive`, `pyright`, and
-   `tests/lint/{lint_python,lint_docs,lint_keybinds}.py`.
+   `tests/lint/{lint_python,lint_docs,lint_keybinds,lint_workflows}.py`.
 
 2. **Run the automated test suite**:
 

@@ -409,7 +409,7 @@ func discoverPaneNvimSocketsIn(procRoot, netUnixPath, panePID, sockHint string) 
 		pids[i] = c.pid
 	}
 
-	uid := uint32(os.Getuid())
+	uid, okUID := envpath.CurrentUID()
 	nvimUser := strings.TrimSpace(os.Getenv("USER"))
 	if nvimUser == "" {
 		if u, err := user.Current(); err == nil {
@@ -443,7 +443,10 @@ func discoverPaneNvimSocketsIn(procRoot, netUnixPath, panePID, sockHint string) 
 	}
 	envXDGRT := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR"))
 	envTmp := strings.TrimSpace(os.Getenv("TMPDIR"))
-	runUIDDir := fmt.Sprintf("/run/user/%d", uid)
+	runUIDDir := ""
+	if okUID {
+		runUIDDir = fmt.Sprintf("/run/user/%d", uid)
+	}
 
 	var found []string
 	seenPaths := make(map[string]bool)
@@ -469,7 +472,7 @@ func discoverPaneNvimSocketsIn(procRoot, netUnixPath, panePID, sockHint string) 
 			return
 		}
 		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-			if sys.Uid != uid {
+			if !okUID || sys.Uid != uid {
 				return
 			}
 			key := devIno{dev: uint64(sys.Dev), ino: uint64(sys.Ino)}

@@ -66,6 +66,16 @@ func TestCalibratePathAndMiseResolve(t *testing.T) {
 	}
 }
 
+func TestCurrentUID(t *testing.T) {
+	uid, ok := CurrentUID()
+	if !ok {
+		t.Fatal("expected CurrentUID to succeed on this platform")
+	}
+	if int(uid) != os.Getuid() {
+		t.Fatalf("CurrentUID() = %d, want %d", uid, os.Getuid())
+	}
+}
+
 func TestPathsAndSockets(t *testing.T) {
 	tmp := t.TempDir()
 	f := filepath.Join(tmp, "exec.sh")

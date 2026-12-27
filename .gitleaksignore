@@ -1,0 +1,4 @@
+# Historical false positives from GraphQL test description prose
+# in tests/test-dotfiles.sh (commits 89c4589e and af52e15d).
+89c4589e77e95d48f54082e1bc74fca940f21a4a:tests/test-dotfiles.sh:generic-api-key:1588
+af52e15d5ead9b9d90428027b3d64569fd8a1375:tests/test-dotfiles.sh:generic-api-key:1588
