@@ -27,7 +27,7 @@ _ide_native="$_ide_repo_dir/.build/ide"
 
 _ide_stale() {
     [ ! -x "$_ide_native" ] && return 0
-    [ -f "$_ide_repo_dir/go.mod" ] && [ -n "$(find "$_ide_repo_dir/go.mod" "$_ide_repo_dir/cmd" "$_ide_repo_dir/internal" -type f -newer "$_ide_native" 2>/dev/null | head -n 1)" ]
+    [ -f "$_ide_repo_dir/go.mod" ] && [ -n "$(PATH="${PATH:-}:/usr/bin:/bin" find "$_ide_repo_dir/go.mod" "$_ide_repo_dir/cmd" "$_ide_repo_dir/internal" -type f -newer "$_ide_native" 2>/dev/null | PATH="${PATH:-}:/usr/bin:/bin" head -n 1)" ]
 }
 if _ide_stale; then
     _ide_mise_data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"

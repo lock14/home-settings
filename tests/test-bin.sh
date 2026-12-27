@@ -623,8 +623,11 @@ if command -v tmux >/dev/null 2>&1; then
     done
     OLD_TMUX_PATH="$PATH"
     OLD_TMUX_SHELL="${SHELL:-}"
+    OLD_HAS_NVIM_TS_SKIP="${NVIM_TS_SKIP_AUTO_INSTALL+set}"
+    OLD_NVIM_TS_SKIP="${NVIM_TS_SKIP_AUTO_INSTALL:-}"
     export PATH="$IDE_AI_STUB_DIR:$PATH"
     export SHELL="/bin/bash"
+    export NVIM_TS_SKIP_AUTO_INSTALL=1
 
     MAIN_WS_OUT="$TEMP_HOME/main_ws_results.txt"
     QUIT_WS_OUT="$TEMP_HOME/quit_ws_results.txt"
@@ -2065,6 +2068,11 @@ PY
     export PATH="$OLD_TMUX_PATH"
     if [ -n "$OLD_TMUX_SHELL" ]; then
         export SHELL="$OLD_TMUX_SHELL"
+    fi
+    if [ -n "$OLD_HAS_NVIM_TS_SKIP" ]; then
+        export NVIM_TS_SKIP_AUTO_INSTALL="$OLD_NVIM_TS_SKIP"
+    else
+        unset NVIM_TS_SKIP_AUTO_INSTALL
     fi
     TMUX="" TMUX_PANE="" tmux -S "$TMUX_TEST_TMPDIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
     TMUX="" TMUX_PANE="" tmux -S "$QUIT_TMPDIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true

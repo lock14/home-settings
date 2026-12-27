@@ -260,6 +260,7 @@ jobs:
       - name: Run Portable Unit Tests
         env:
           STRICT_TESTS: "1"
+          NVIM_TS_SKIP_AUTO_INSTALL: "1"
           ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd"
         run: |
           go test -race -shuffle=on -count=1 ./...
@@ -323,7 +324,7 @@ jobs:
     steps:
       - name: Verify all checks succeeded
         run: |
-          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" == "true" ]]; then
+          if [[ "${{ needs.lint.result != 'success' || needs.unit-tests.result != 'success' || needs.dotfiles-makefile.result != 'success' || needs.cross-platform-setup.result != 'success' || needs.fedora-container.result != 'success' }}" == "true" ]]; then
             echo "One or more CI checks failed, were cancelled, or were skipped."
             exit 1
           fi
