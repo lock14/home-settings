@@ -742,7 +742,10 @@ func RunInteractiveSwitcherSession(tc *tmux.Client, o RunSwitcherOpts) (int, boo
 		s.cleanup()
 		signal.Stop(s.sigCh)
 		if sig, isSig := s.pendingSig.(syscall.Signal); isSig {
+			signal.Reset(sig)
 			_ = syscall.Kill(os.Getpid(), sig)
+			time.Sleep(time.Second)
+			os.Exit(128 + int(sig))
 		}
 	}()
 

@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.27.2'
+          go-version: '1.27.5'
           cache: false
 
       - name: Install test dependencies
@@ -62,7 +62,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.27.2'
+          go-version: '1.27.5'
           cache: false
 
       - name: Install test dependencies
@@ -143,6 +143,8 @@ jobs:
           sudo apt-get install -y zsh
 
       - name: Test setup.sh uninstallation and modular flags
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x setup.sh
 
@@ -168,6 +170,8 @@ jobs:
           echo "PASS: setup.sh modular uninstallation succeeded"
 
       - name: Test Full Makefile install & uninstall
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           make install
           # Verify dotfile symlinks and fonts exist
@@ -214,7 +218,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.27.2'
+          go-version: '1.27.5'
           cache: false
 
       - name: Install Zsh and tmux prerequisites on Ubuntu for setup and CLI tests
@@ -248,6 +252,8 @@ jobs:
           ./setup.sh --db postgres,mariadb --gui=ghostty,code --skip fonts,nvim --dry-run
 
       - name: Run User Dotfiles Installation
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./setup.sh --user
 
@@ -287,6 +293,8 @@ jobs:
           ./setup.sh --os fedora --dry-run
 
       - name: Run User Dotfiles Setup
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./setup.sh --os fedora --user
 

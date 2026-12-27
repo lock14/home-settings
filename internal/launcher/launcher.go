@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/envpath"
@@ -25,6 +26,16 @@ import (
 
 // AgentCycleOrder defines the canonical Tab-cycle order for AI CLI selection.
 var AgentCycleOrder = []string{"agy", "claude", "codex"}
+
+func reraiseFatalSignal(s os.Signal) {
+	if sig, ok := s.(syscall.Signal); ok {
+		signal.Reset(sig)
+		_ = syscall.Kill(os.Getpid(), sig)
+		time.Sleep(time.Second)
+		os.Exit(128 + int(sig))
+	}
+	os.Exit(128)
+}
 
 var (
 	csiURe     = regexp.MustCompile(`^(\d+)(?::\d+)*(?:;(\d+)(?::\d+)*)?u$`)
@@ -249,10 +260,7 @@ func RunCreateWorkspaceDialog(
 		case s := <-sigCh:
 			restoreTTY()
 			signal.Stop(sigCh)
-			if sig, ok := s.(syscall.Signal); ok {
-				_ = syscall.Kill(os.Getpid(), sig)
-			}
-			os.Exit(128)
+			reraiseFatalSignal(s)
 		case <-stopSig:
 		}
 	}()
@@ -563,10 +571,7 @@ func RunAgentPickerDialog(sess, curAgent, curState, backLabel string) string {
 		case s := <-sigCh:
 			restoreTTY()
 			signal.Stop(sigCh)
-			if sig, ok := s.(syscall.Signal); ok {
-				_ = syscall.Kill(os.Getpid(), sig)
-			}
-			os.Exit(128)
+			reraiseFatalSignal(s)
 		case <-stopSig:
 		}
 	}()

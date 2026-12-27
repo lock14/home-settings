@@ -2174,8 +2174,7 @@ mkdir -p "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/tools" \
          "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/custom/plugins/local-non-git"
 printf 'gitdir: /tmp/mock-gitdir\n' > "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/custom/plugins/gitfile-plugin/.git"
 touch "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/tools/upgrade.sh"
-DEV_OUT="$(env -u ZSH -u ZSH_CUSTOM HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run)"
-rm -rf "$TEMP_OMZ_DEV_HOME"
+DEV_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run)"
 if grep -Fq "mise plugins update" <<< "$DEV_OUT" && \
    grep -Fq "mise upgrade" <<< "$DEV_OUT" && \
    grep -Fq "rustup update" <<< "$DEV_OUT" && \
@@ -2187,6 +2186,19 @@ if grep -Fq "mise plugins update" <<< "$DEV_OUT" && \
     pass "bin/update-system --all dispatches Mise, Rustup, Oh-My-Zsh, and custom Git (.git dir and gitfile) plugin/theme updates"
 else
     fail "bin/update-system --all" "Missing expected developer toolchain or custom Zsh plugin/theme commands: $DEV_OUT"
+fi
+
+mkdir -p "$TEMP_OMZ_DEV_HOME/.config/mise"
+ln -sfn "$SCRIPT_DIR/mise.lock" "$TEMP_OMZ_DEV_HOME/.config/mise/mise.lock"
+LOCK_SKIP_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run 2>&1)"
+LOCK_ALLOW_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME HOME_SETTINGS_UPDATE_LOCK=1 HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run 2>&1)"
+rm -rf "$TEMP_OMZ_DEV_HOME"
+if grep -Fq "Skipping 'mise upgrade'" <<< "$LOCK_SKIP_OUT" && \
+   ! grep -Fq "[DryRun] mise upgrade" <<< "$LOCK_SKIP_OUT" && \
+   grep -Fq "[DryRun] mise upgrade" <<< "$LOCK_ALLOW_OUT"; then
+    pass "bin/update-system --all skips mise upgrade for tracked mise.lock symlink unless HOME_SETTINGS_UPDATE_LOCK=1"
+else
+    fail "bin/update-system --all tracked mise.lock guard" "Unexpected dry-run output: skip=$LOCK_SKIP_OUT allow=$LOCK_ALLOW_OUT"
 fi
 
 TEMP_OMZ_LIVE="$(mktemp -d)"
@@ -2206,7 +2218,7 @@ git -C "$TEMP_OMZ_LIVE/custom/plugins/pinned-plugin" checkout -q --detach HEAD
 git clone -q "$TEMP_OMZ_LIVE/origin-repo" "$TEMP_OMZ_LIVE/custom/plugins/ff-plugin"
 printf 'v2\n' > "$TEMP_OMZ_LIVE/origin-repo/f.txt"
 git -C "$TEMP_OMZ_LIVE/origin-repo" -c commit.gpgsign=false commit -q -am "c2"
-if LIVE_DEV_OUT="$(env -u ZSH PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" ZSH_CUSTOM="$TEMP_OMZ_LIVE/custom" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
+if LIVE_DEV_OUT="$(env -u ZSH -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" ZSH_CUSTOM="$TEMP_OMZ_LIVE/custom" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
    [ "$(cat "$TEMP_OMZ_LIVE/custom/plugins/ff-plugin/f.txt")" = "v2" ] && \
    grep -Fq "Skipped fast-forward update for pinned-plugin" <<< "$LIVE_DEV_OUT"; then
     pass "bin/update-system --all fast-forwards standalone ZSH_CUSTOM repos and warns without aborting on detached-HEAD plugins"
@@ -2250,7 +2262,7 @@ chmod +x "$TEMP_OMZ_LIVE/.local/share/mise/shims/delta" \
          "$TEMP_OMZ_LIVE/.local/share/elan/bin/elan" \
          "$TEMP_OMZ_LIVE/.local/share/mise/shims/cargo" \
          "$TEMP_OMZ_LIVE/.local/share/mise/shims/rustc"
-if COMP_REFRESH_OUT="$(env -u ZSH -u ELAN_HOME PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" XDG_DATA_HOME="$TEMP_OMZ_LIVE/.local/share" ZSH_CUSTOM="$TEMP_OMZ_LIVE/none" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
+if COMP_REFRESH_OUT="$(env -u ZSH -u ELAN_HOME -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" XDG_DATA_HOME="$TEMP_OMZ_LIVE/.local/share" ZSH_CUSTOM="$TEMP_OMZ_LIVE/none" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
    grep -Fq "refreshed delta" "$TEMP_OMZ_LIVE/.zsh/completions/_delta" && \
    grep -Fq "refreshed mise" "$TEMP_OMZ_LIVE/.zsh/completions/_mise" && \
    grep -Fq "refreshed elan" "$TEMP_OMZ_LIVE/.zsh/completions/_elan" && \
