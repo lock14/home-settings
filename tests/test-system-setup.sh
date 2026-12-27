@@ -65,6 +65,16 @@ export XDG_DATA_HOME="$TEMP_SETUP_HOME/.local/share"
 # Clear pre-created sandbox XDG dirs before Test 3 so --dry-run zero-mutation check starts from an empty HOME
 rm -rf "$TEMP_SETUP_HOME/.config" "$TEMP_SETUP_HOME/.cache" "$TEMP_SETUP_HOME/.local"
 
+_dry_mut_first_step=""
+_dry_mut_first_tree=""
+_check_dry_home() {
+    local step_label="$1"
+    if [ -z "$_dry_mut_first_step" ] && [ -n "$(ls -A "$TEMP_SETUP_HOME" 2>/dev/null)" ]; then
+        _dry_mut_first_step="$step_label"
+        _dry_mut_first_tree="$(find "$TEMP_SETUP_HOME" -mindepth 1 -maxdepth 5 2>/dev/null | sed "s|^$TEMP_SETUP_HOME/||" | tr '\n' ' ')"
+    fi
+}
+
 # Test 3: Dry-run Execution across Platforms
 echo -e "\n[3/6] Testing Dry-run execution across Ubuntu, Fedora, and macOS..."
 
@@ -77,6 +87,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --os ubuntu --dry-run 2>&1); then
 else
     fail "setup.sh ubuntu dry-run" "Command failed: $output"
 fi
+_check_dry_home "ubuntu --dry-run"
 
 if output=$("$SCRIPT_DIR/setup.sh" --os ubuntu --db postgres --dry-run 2>&1); then
     if [[ "$output" == *"postgresql postgresql-contrib"* ]]; then
@@ -176,6 +187,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --os macos --gui ghostty --dry-run 2>&1); the
 else
     fail "setup.sh macos --gui ghostty" "Command failed: $output"
 fi
+_check_dry_home "macos --gui ghostty"
 
 if output=$("$SCRIPT_DIR/setup.sh" --os fedora --gui=ghostty --dry-run 2>&1); then
     if [[ "$output" == *"copr enable scottames/ghostty"* ]] && [[ "$output" == *"install ghostty"* ]]; then
@@ -196,6 +208,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --os fedora --dry-run 2>&1); then
 else
     fail "setup.sh fedora dry-run" "Command failed: $output"
 fi
+_check_dry_home "fedora --dry-run"
 
 if output=$("$SCRIPT_DIR/setup.sh" --os macos --dry-run 2>&1); then
     if [[ "$output" == *"[DryRun]"* ]] && [[ "$output" == *"Target OS : macos"* ]] && [[ "$output" == *"brew install"* ]] && [[ "$output" == *"imagemagick"* ]] && [[ "$output" != *"--cask"* ]]; then
@@ -206,6 +219,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --os macos --dry-run 2>&1); then
 else
     fail "setup.sh macos dry-run" "Command failed: $output"
 fi
+_check_dry_home "macos --dry-run"
 
 if output=$("$SCRIPT_DIR/setup.sh" --os macos --gui chrome --dry-run 2>&1); then
     if [[ "$output" == *"brew install --cask google-chrome"* ]]; then
@@ -216,6 +230,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --os macos --gui chrome --dry-run 2>&1); then
 else
     fail "setup.sh macos --gui chrome" "Command failed: $output"
 fi
+_check_dry_home "macos --gui chrome"
 
 if output=$("$SCRIPT_DIR/setup.sh" --user --dry-run 2>&1) && sys_only_out=$("$SCRIPT_DIR/setup.sh" --os ubuntu --system-only -n 2>&1); then
     if [[ "$output" == *"Skipping System-Level Provisioning"* ]] && [[ "$output" == *"Running User Dotfiles"* ]] && [[ "$sys_only_out" == *"Running System-Level Provisioning"* ]] && [[ "$sys_only_out" != *"Running User Dotfiles"* ]]; then
@@ -226,6 +241,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --user --dry-run 2>&1) && sys_only_out=$("$SC
 else
     fail "setup.sh --user / --system-only dry-run" "Command failed: ${output:-}"
 fi
+_check_dry_home "--user --dry-run"
 
 if output=$("$SCRIPT_DIR/setup.sh" --uninstall --dry-run 2>&1); then
     if [[ "$output" == *"Uninstalling all home-settings components"* ]] && [[ "$output" == *"[DryRun]"* ]]; then
@@ -236,6 +252,7 @@ if output=$("$SCRIPT_DIR/setup.sh" --uninstall --dry-run 2>&1); then
 else
     fail "setup.sh uninstall dry-run" "Command failed: $output"
 fi
+_check_dry_home "--uninstall --dry-run"
 
 if output=$("$SCRIPT_DIR/setup.sh" --uninstall=dotfiles --dry-run 2>&1) && combo_uninst=$("$SCRIPT_DIR/setup.sh" --uninstall dotfiles,bin -n 2>&1); then
     if [[ "$output" == *"Removing managed dotfile symlinks"* ]] && [[ "$output" == *"Dotfile symlinks uninstalled"* ]] && \
@@ -247,11 +264,13 @@ if output=$("$SCRIPT_DIR/setup.sh" --uninstall=dotfiles --dry-run 2>&1) && combo
 else
     fail "setup.sh --uninstall=dotfiles dry-run" "Command failed: $output"
 fi
+_check_dry_home "--uninstall=dotfiles --dry-run"
 
 if [ -z "$(ls -A "$TEMP_SETUP_HOME" 2>/dev/null)" ]; then
     pass "setup.sh --dry-run leaves HOME completely untouched (zero directories created)"
 else
-    fail "setup.sh --dry-run filesystem mutation" "Expected empty $TEMP_SETUP_HOME, found: $(ls -A "$TEMP_SETUP_HOME")"
+    _dry_mut_all="$(find "$TEMP_SETUP_HOME" -mindepth 1 -maxdepth 5 2>/dev/null | sed "s|^$TEMP_SETUP_HOME/||" | tr '\n' ' ')"
+    fail "setup.sh --dry-run filesystem mutation" "Expected empty $TEMP_SETUP_HOME, found: ${_dry_mut_all:-$(ls -A "$TEMP_SETUP_HOME")} (first seen after: ${_dry_mut_first_step:-unknown}; initial tree: ${_dry_mut_first_tree:-none})"
 fi
 
 TEMP_UNINSTALL_HOME=$(mktemp -d)
@@ -854,6 +873,40 @@ else
     fail "modules/60-shell.sh non-Oh-My-Zsh migration" "Expected backup and Oh-My-Zsh Powerlevel10k template initialization; out='$zshrc_mig_out'"
 fi
 rm -rf "$TEMP_ZSHRC_HOME"
+
+# Verify sync_git_plugin_repo handles pinned commits idempotently and updates to a new SHA
+TEMP_SYNC_DIR="$(make_sandbox_dir)"
+sync_origin="$TEMP_SYNC_DIR/origin"
+sync_dest="$TEMP_SYNC_DIR/dest"
+mkdir -p "$sync_origin"
+git -C "$sync_origin" init -q
+git -C "$sync_origin" config user.email "test@example.com"
+git -C "$sync_origin" config user.name "Test"
+git -C "$sync_origin" config commit.gpgsign false
+git -C "$sync_origin" config uploadpack.allowAnySHA1InWant true
+printf 'v1\n' > "$sync_origin/f.txt"
+git -C "$sync_origin" add f.txt
+git -C "$sync_origin" commit -q -m "c1"
+sync_sha1="$(git -C "$sync_origin" rev-parse HEAD)"
+printf 'v2\n' > "$sync_origin/f.txt"
+git -C "$sync_origin" add f.txt
+git -C "$sync_origin" commit -q -m "c2"
+sync_sha2="$(git -C "$sync_origin" rev-parse HEAD)"
+if (
+    . "$SCRIPT_DIR/setup/lib/log.sh"
+    . "$SCRIPT_DIR/setup/lib/shell-env.sh"
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha1" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha1" ] && \
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha1" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha1" ] && \
+    sync_git_plugin_repo "$sync_origin" "$sync_dest" "$sync_sha2" && \
+    [ "$(git -C "$sync_dest" rev-parse HEAD)" = "$sync_sha2" ]
+); then
+    pass "sync_git_plugin_repo clones pinned SHA, stays idempotent on re-run, and updates to new pinned SHA"
+else
+    fail "sync_git_plugin_repo pinned SHA idempotency" "Expected clone, idempotent re-run, and update across $sync_sha1 -> $sync_sha2"
+fi
+rm -rf "$TEMP_SYNC_DIR"
 
 # Verify parse_subshell_results fails when 0 PASS:/FAIL: lines are parsed, Fedora --with-chrome gates on amd64, and modules/40-mise.sh fails if mise binary is not executable
 if (

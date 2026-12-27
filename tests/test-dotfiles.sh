@@ -52,7 +52,7 @@ if [ -f "$TEMP_HOME/.tmux.conf" ] && \
    grep -q 'RGB:extkeys:usstyle:clipboard:hyperlinks' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set -asq terminal-features ",\*:sync"' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'set -s extended-keys on' "$TEMP_HOME/.tmux.conf" && \
-   grep -q 'allow-passthrough on' "$TEMP_HOME/.tmux.conf" && \
+   ! grep -q 'set -g allow-passthrough on' "$TEMP_HOME/.tmux.conf" && \
    grep -q 'copy-command' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Eq 'Wheel(Up|Down)Pane.*select-pane' "$TEMP_HOME/.tmux.conf" && \
    ! grep -Fq "copy-mode -H \;" "$TEMP_HOME/.tmux.conf" && \
@@ -90,8 +90,12 @@ else
 fi
 
 if command -v tmux >/dev/null 2>&1; then
+    _DOTFILES_TMUX_TMP="$(make_tmux_sandbox_dir)"
+    TMUX_TMPDIR="$_DOTFILES_TMUX_TMP"
+    export TMUX_TMPDIR
     TMUX_TEST_SOCK="test-tmux-cfg-$$"
-    if HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" TMUX="" TMUX_PANE="" env -u SSH_CONNECTION -u SSH_TTY -u SSH_CLIENT tmux -L "$TMUX_TEST_SOCK" -f "$TEMP_HOME/.tmux.conf" new-session -d -s cfg_test -n ide "exec sleep 30" >/dev/null 2>&1; then
+    _tmux_load_err=""
+    if _tmux_load_err="$(HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" TMUX="" TMUX_PANE="" env -u SSH_CONNECTION -u SSH_TTY -u SSH_CLIENT tmux -L "$TMUX_TEST_SOCK" -f "$TEMP_HOME/.tmux.conf" new-session -d -s cfg_test -n ide "exec sleep 30" 2>&1)"; then
         cfg_pane="$(tmux -L "$TMUX_TEST_SOCK" display-message -p -t "=cfg_test:" '#{pane_id}')"
         for _ in $(seq 1 20); do
             [ "$(tmux -L "$TMUX_TEST_SOCK" display-message -p -t "$cfg_pane" '#{pane_current_command}')" = "sleep" ] && break
@@ -273,8 +277,10 @@ EOF
         TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" kill-server >/dev/null 2>&1 || true
     else
         TMUX="" TMUX_PANE="" tmux -L "$TMUX_TEST_SOCK" kill-server >/dev/null 2>&1 || true
-        fail ".tmux.conf live load" "tmux reported errors loading dotfiles/.tmux.conf"
+        fail ".tmux.conf live load" "tmux reported errors loading dotfiles/.tmux.conf (tmpdir=$TMUX_TMPDIR sock=$TMUX_TEST_SOCK): $_tmux_load_err"
     fi
+    rm -rf "$_DOTFILES_TMUX_TMP" 2>/dev/null || true
+    unset TMUX_TMPDIR _DOTFILES_TMUX_TMP _tmux_load_err
 else
     skip ".tmux.conf live headless server evaluation" "tmux not installed" "tmux"
 fi
@@ -320,7 +326,7 @@ if [ -f "$TEMP_HOME/.config/ghostty/config" ] && \
    grep -q 'cursor-style = block' "$TEMP_HOME/.config/ghostty/config" && \
    grep -q 'cursor-style-blink = false' "$TEMP_HOME/.config/ghostty/config" && \
    grep -Fxq 'shell-integration-features = no-cursor,ssh-env' "$TEMP_HOME/.config/ghostty/config" && \
-   grep -q 'clipboard-read = allow' "$TEMP_HOME/.config/ghostty/config" && \
+   grep -q 'clipboard-read = ask' "$TEMP_HOME/.config/ghostty/config" && \
    grep -q 'clipboard-write = allow' "$TEMP_HOME/.config/ghostty/config" && \
    grep -q 'macos-option-as-alt = true' "$TEMP_HOME/.config/ghostty/config" && \
    grep -Fxq 'config-file = keybinds.conf' "$TEMP_HOME/.config/ghostty/config" && \
@@ -334,7 +340,7 @@ if [ -f "$TEMP_HOME/.config/ghostty/config" ] && \
    grep -Fq 'keybind = alt+shift+right=text:\x1b[1;4C' "$TEMP_HOME/.config/ghostty/keybinds.conf" && \
    grep -Fq 'keybind = alt+shift+up=text:\x1b[1;4A' "$TEMP_HOME/.config/ghostty/keybinds.conf" && \
    grep -Fq 'keybind = alt+shift+down=text:\x1b[1;4B' "$TEMP_HOME/.config/ghostty/keybinds.conf"; then
-    pass "Ghostty config contains Solarized Dark theme, MesloLGS Nerd Font Mono font family, steady block cursor and SSH env fallback (no-cursor,ssh-env), clipboard-read/write = allow, macos-option-as-alt = true, and shared keybinds.conf include"
+    pass "Ghostty config contains Solarized Dark theme, MesloLGS Nerd Font Mono font family, steady block cursor and SSH env fallback (no-cursor,ssh-env), clipboard-read = ask, clipboard-write = allow, macos-option-as-alt = true, and shared keybinds.conf include"
 else
     fail "Ghostty config verification" "Ghostty config missing expected theme, font, block cursor / no-cursor,ssh-env, clipboard-read/write, macos-option-as-alt, or keybinds.conf directives"
 fi

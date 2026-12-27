@@ -12,8 +12,10 @@ import (
 
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/layout"
 	"github.com/lock14/home-settings/internal/nvimrpc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -28,9 +30,9 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		swToClose, swClient, swResFile, targetArg = targetArg, swCl, swRF, dockedS
 	}
 
-	cwd := tc.NormalizePaneCWD(constants.SafeGetwd(), "", targetArg, "", "")
+	cwd := tc.NormalizePaneCWD(envpath.SafeGetwd(), "", targetArg, "", "")
 	if strings.HasPrefix(filePath, "~/") {
-		filePath = constants.ExpandUser(filePath)
+		filePath = envpath.ExpandUser(filePath)
 	}
 
 	sess := tc.ResolveTargetSession(targetArg)
@@ -77,7 +79,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		if wsRes != "" {
 			d := filepath.Dir(wsRes)
 			b := filepath.Base(wsRes)
-			if rp, err := filepath.EvalSymlinks(d); err == nil && constants.IsDir(d) {
+			if rp, err := filepath.EvalSymlinks(d); err == nil && envpath.IsDir(d) {
 				filePath = filepath.Join(rp, b)
 			} else {
 				filePath = wsRes
@@ -85,7 +87,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		} else {
 			d := filepath.Dir(filePath)
 			b := filepath.Base(filePath)
-			if constants.IsDir(d) {
+			if envpath.IsDir(d) {
 				if rp, err := filepath.EvalSymlinks(d); err == nil {
 					filePath = filepath.Join(rp, b)
 				}
@@ -96,11 +98,7 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 	}
 
 	if sock == "" {
-		rt := os.Getenv("XDG_RUNTIME_DIR")
-		if rt == "" {
-			rt = "/tmp"
-		}
-		sock = filepath.Join(rt, "nvim-ide-"+sess+".sock")
+		sock = envpath.DefaultSessionSocketPath(sess)
 	}
 
 	prevPane := ""
@@ -108,7 +106,9 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 		prevPane = tc.Out("display-message", "-p", "-t", "="+sess+":", "#{pane_id}")
 	}
 	if focus {
-		layout.ToggleMainPane(tc, "focus-editor", targetArg, true, true, stderr)
+		layout.ToggleMainPane(
+			tc, "focus-editor", targetArg, layout.ToggleOpts{SkipChecktime: true, ClearQuitErr: true}, stderr,
+		)
 	} else {
 		edPane := tc.ResolveRolePane(sess, "editor", "@ide_editor_pane", "NVIM_IDE_PANE")
 		aiPane := tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE")
@@ -119,7 +119,9 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 			layout.UnparkRolePane(tc, sess, "editor", mainWin, aiPane, edPane, tmPane, "")
 			nvimrpc.EnsureEditorNvimRunning(tc, edPane, sock, "", "", "", sess, "")
 		case !tc.PaneExists(edPane):
-			layout.ToggleMainPane(tc, "focus-editor", targetArg, true, true, stderr)
+			layout.ToggleMainPane(
+				tc, "focus-editor", targetArg, layout.ToggleOpts{SkipChecktime: true, ClearQuitErr: true}, stderr,
+			)
 		default:
 			nvimrpc.EnsureEditorNvimRunning(tc, edPane, sock, "", "", "", sess, "")
 		}
@@ -131,8 +133,8 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 	} else if sock == "" {
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
-	if sock != "" && constants.IsLiveSocket(sock) && hasNvim {
-		wsDir := constants.FirstNonEmpty(
+	if sock != "" && envpath.IsLiveSocket(sock) && hasNvim {
+		wsDir := shellutil.FirstNonEmpty(
 			workdir, initRoot,
 			tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 			tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
@@ -154,11 +156,11 @@ func OpenInEditor(tc *tmux.Client, filePath string, focus bool, targetArg, line 
 }
 
 func openFileOrDirTarget(tc *tmux.Client, fpath, line, targetArg string, stderr io.Writer) bool {
-	if constants.IsFile(fpath) {
+	if envpath.IsFile(fpath) {
 		OpenInEditor(tc, fpath, true, targetArg, line, stderr)
 		return true
 	}
-	if constants.IsDir(fpath) {
+	if envpath.IsDir(fpath) {
 		if swSess := dock.CallerSwitcherSession(tc, targetArg); swSess != "" {
 			dockedS, swCl, swRF := tc.ResolveSwitcherContext(swSess)
 			if dockedS == "" {
@@ -204,7 +206,7 @@ func resolveAndOpenTarget(tc *tmux.Client, rawTarget, cwd, targetArg, fallbackLi
 }
 
 func resolveCapturePaneTargets(tc *tmux.Client, targetArg string) [][]string {
-	if constants.WhichExecutable("tmux") == "" {
+	if envpath.WhichExecutable("tmux") == "" {
 		return nil
 	}
 	if os.Getenv("TMUX") == "" && os.Getenv("TMUX_TMPDIR") == "" && targetArg == "" {
@@ -231,7 +233,7 @@ func resolveCapturePaneTargets(tc *tmux.Client, targetArg string) [][]string {
 			"#{pane_active}\t#{pane_id}\t#{@ide_sw_role}\t#{@ide_sw_placeholder}",
 		)
 		for _, ln := range strings.Split(out, "\n") {
-			p := constants.SplitPad(ln, "\t", 4)
+			p := shellutil.SplitPad(ln, "\t", 4)
 			sAct, sPID, sRole, sPH := p[0], strings.TrimSpace(p[1]), strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 			if sPID == "" || sRole == "list" {
 				continue
@@ -263,7 +265,7 @@ func resolveCapturePaneTargets(tc *tmux.Client, targetArg string) [][]string {
 			if !strings.Contains(ln, "\t") {
 				continue
 			}
-			p := constants.SplitPad(ln, "\t", 4)
+			p := shellutil.SplitPad(ln, "\t", 4)
 			isAct, pid, rPH, rWName := p[0], strings.TrimSpace(p[1]), strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 			if pid == "" || rPH == "1" || contains(swTargets, pid) {
 				continue
@@ -502,7 +504,9 @@ func jumpNvimMarkdownAnchor(tc *tmux.Client, anchor, targetArg string, focus boo
 		dock.UndockSwitcherSession(tc, swToClose)
 	}
 	if focus {
-		layout.ToggleMainPane(tc, "focus-editor", sess, true, true, stderr)
+		layout.ToggleMainPane(
+			tc, "focus-editor", sess, layout.ToggleOpts{SkipChecktime: true, ClearQuitErr: true}, stderr,
+		)
 	}
 	hasNvim := nvimrpc.ResolveNvimBin() != ""
 	var sock string
@@ -511,7 +515,7 @@ func jumpNvimMarkdownAnchor(tc *tmux.Client, anchor, targetArg string, focus boo
 	} else {
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
-	if sock == "" || !constants.IsLiveSocket(sock) {
+	if sock == "" || !envpath.IsLiveSocket(sock) {
 		return false
 	}
 	out, ok := nvimrpc.ExecLuaWithFallback(sock, markdownAnchorLua, slug)
@@ -599,7 +603,7 @@ func OpenIdeLink(tc *tmux.Client, href, word, cwd, targetArg string, stderr io.W
 	if constants.IsSwitcherSessionName(targetArg) {
 		if strings.TrimSpace(tc.Out("show-options", "-qv", "-t", "="+targetArg+":", "@ide_sw_docked_pane")) == "" {
 			if selS := tc.ResolveTargetSession(targetArg); selS != "" {
-				cwd = constants.FirstNonEmpty(
+				cwd = shellutil.FirstNonEmpty(
 					tc.GetIdeVar(selS, "@ide_workdir", "IDE_WORKDIR"),
 					tc.GetIdeVar(selS, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 					cwd,

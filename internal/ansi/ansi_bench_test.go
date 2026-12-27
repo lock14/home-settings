@@ -1,4 +1,4 @@
-package constants
+package ansi
 
 import "testing"
 

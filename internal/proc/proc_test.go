@@ -172,4 +172,16 @@ func TestMockProcChildrenAndDiscoverPaneNvimSockets(t *testing.T) {
 	if !PaneHasChildProcs("123", "nvim") {
 		t.Fatal("expected non-bare cmd PaneHasChildProcs true")
 	}
+	aiTmp := t.TempDir()
+	fakeAI := filepath.Join(aiTmp, "agy")
+	if err := os.WriteFile(fakeAI, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", aiTmp)
+	if cmd := ResolveAICmd("agy"); !strings.Contains(cmd, "agy") {
+		t.Fatalf("ResolveAICmd(agy) = %q", cmd)
+	}
+	if cmd := ResolveAICmd("nonexistent-ai-tool-xyz"); !strings.Contains(cmd, "agy") {
+		t.Fatalf("expected fallback to agy, got %q", cmd)
+	}
 }

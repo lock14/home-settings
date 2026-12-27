@@ -356,9 +356,9 @@
           found_num=$match[1]
           found_url=$match[2]
         fi
-      elif [[ $forge == 'gitlab' ]] && command -v glab >/dev/null 2>&1; then
+      elif [[ $forge == 'gitlab' ]] && [[ $branch != -* ]] && command -v glab >/dev/null 2>&1; then
         local glab_out=''
-        glab_out=$(cd "$workdir" 2>/dev/null && glab mr list --source-branch "$branch" -F json 2>/dev/null)
+        glab_out=$(cd "$workdir" 2>/dev/null && glab mr list --source-branch="$branch" -F json 2>/dev/null)
         if [[ $glab_out =~ '"web_url"[[:space:]]*:[[:space:]]*"(https?://[^"\\]*/-/merge_requests/([1-9][0-9]*))"' ]]; then
           found_url=${match[1]}
           found_num=${match[2]}
@@ -385,10 +385,10 @@
     fi
 
     # Tier 2: Pure `git ls-remote` virtual PR refs (GitHub, GitLab, Bitbucket Server/DC, Gitea/Forgejo/Codeberg)
-    if [[ -z $found_num && ( $forge != 'bitbucket-cloud' || $is_local_remote -eq 1 ) ]]; then
+    if [[ -z $found_num && $remote_url != -* && ( $forge != 'bitbucket-cloud' || $is_local_remote -eq 1 ) ]]; then
       local ls_out=''
       ls_out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}" \
-        git --git-dir="$gitdir" ls-remote "$remote_url" \
+        git --git-dir="$gitdir" ls-remote -- "$remote_url" \
         "HEAD" "refs/heads/main" "refs/heads/master" "refs/heads/trunk" "refs/heads/develop" \
         "refs/heads/$branch" "refs/pull/*/head" "refs/merge-requests/*/head" "refs/pull-requests/*/from" 2>/dev/null)
       if [[ -n $ls_out ]]; then
@@ -429,10 +429,10 @@
           if (( best_num > 0 )); then
             found_num=$best_num
             _p9k_vcs_build_pr_url -v found_url "$remote_url" "$found_num" "${forge_hint:-$best_kind}"
-          elif [[ -n $upstream_forge_url && $upstream_forge_url != "$remote_url" ]]; then
+          elif [[ -n $upstream_forge_url && $upstream_forge_url != -* && $upstream_forge_url != "$remote_url" ]]; then
             local up_ls_out=''
             up_ls_out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=5}" \
-              git --git-dir="$gitdir" ls-remote "$upstream_forge_url" \
+              git --git-dir="$gitdir" ls-remote -- "$upstream_forge_url" \
               "HEAD" "refs/heads/main" "refs/heads/master" "refs/heads/trunk" "refs/heads/develop" \
               "refs/pull/*/head" "refs/merge-requests/*/head" "refs/pull-requests/*/from" 2>/dev/null)
             if [[ -n $up_ls_out ]]; then
@@ -478,7 +478,19 @@
       local bb_probe='' bb_rest=''
       _p9k_vcs_build_pr_url -v bb_probe "$remote_url" 1 "bitbucket-cloud"
       bb_rest=${${bb_probe#https://bitbucket.org/}%/pull-requests/1}
-      if [[ $bb_rest == */* ]]; then
+      if [[ $bb_rest =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+        local bb_branch='' bb_ch='' bb_ord=0
+        integer bb_i=1 bb_n=${#branch}
+        for (( bb_i = 1; bb_i <= bb_n; bb_i++ )); do
+          bb_ch=${branch[bb_i]}
+          if [[ $bb_ch == [A-Za-z0-9._~-] ]]; then
+            bb_branch+=$bb_ch
+          else
+            printf -v bb_ord '%d' "'$bb_ch"
+            printf -v bb_ch '%%%02X' $(( bb_ord & 255 ))
+            bb_branch+=$bb_ch
+          fi
+        done
         local -a curl_args=(-fsSL --max-time 5)
         if [[ -n ${BITBUCKET_TOKEN:-} ]]; then
           curl_args+=(-H "Authorization: Bearer $BITBUCKET_TOKEN")
@@ -486,7 +498,7 @@
           curl_args+=(-n)
         fi
         local bb_json=''
-        bb_json=$(curl "${curl_args[@]}" "https://api.bitbucket.org/2.0/repositories/${bb_rest}/pullrequests?q=source.branch.name=%22${branch}%22+AND+state=%22OPEN%22&pagelen=1" 2>/dev/null)
+        bb_json=$(curl "${curl_args[@]}" "https://api.bitbucket.org/2.0/repositories/${bb_rest}/pullrequests?q=source.branch.name=%22${bb_branch}%22+AND+state=%22OPEN%22&pagelen=1" 2>/dev/null)
         if [[ $bb_json =~ '"id"[[:space:]]*:[[:space:]]*([1-9][0-9]*)' ]]; then
           found_num=${match[1]}
           if [[ $bb_json =~ '"href"[[:space:]]*:[[:space:]]*"(https?://[^"\\]*/pull-requests/[1-9][0-9]*)"' ]]; then
@@ -499,17 +511,21 @@
     fi
 
     [[ -d $HOME && -d $cache_dir ]] || return 0
+    local safe_branch=${branch//[|$'\r'$'\n']/}
+    local safe_num=${found_num//[|$'\r'$'\n']/}
+    local safe_url=${found_url//[|$'\r'$'\n']/}
+    [[ -n $safe_branch && $safe_branch == "$branch" ]] || { command rm -f "${cache_file}.lock" 2>/dev/null || true; return 0; }
     zmodload -F zsh/system p:sysparams 2>/dev/null || true
     local tmp_file="${cache_file}.tmp.$$.${sysparams[pid]:-0}.$RANDOM"
     {
       if [[ -r $cache_file ]]; then
         local existing_line=''
         while IFS= read -r existing_line || [[ -n $existing_line ]]; do
-          [[ -z $existing_line || $existing_line == "${branch}|"* ]] && continue
+          [[ -z $existing_line || $existing_line == "${safe_branch}|"* ]] && continue
           printf '%s\n' "$existing_line"
         done < "$cache_file"
       fi
-      printf '%s|%s|%s|%s\n' "$branch" "${found_num:-NONE}" "$found_url" "$now"
+      printf '%s|%s|%s|%s\n' "$safe_branch" "${safe_num:-NONE}" "$safe_url" "$now"
     } > "$tmp_file" 2>/dev/null && command mv -f "$tmp_file" "$cache_file" 2>/dev/null || command rm -f "$tmp_file" 2>/dev/null
     command rm -f "${cache_file}.lock" 2>/dev/null || true
     return 0
@@ -608,10 +624,12 @@
     local first_remote_name='' branch_remote='' branch_pr='' branch_pr_url='' merge_forge_hint=''
     function _p9k_vcs_parse_cfg() {
       local cfg_file=$1 is_repo_cfg=${2:-0} depth=${3:-0}
-      (( depth > 4 )) || [[ ! -r $cfg_file ]] && return 0
+      (( depth > 4 )) || [[ ! -f $cfg_file || -p $cfg_file || -c $cfg_file || ! -r $cfg_file ]] && return 0
       seen_cfgs[$cfg_file]=1
       local section_type='' section_name='' seen_url_in_section=0 cfg_line='' next_line='' pre_bracket='' hdr='' key='' val=''
+      local -i cfg_lines=0
       while IFS= read -r cfg_line || [[ -n $cfg_line ]]; do
+        (( ++cfg_lines > 2000 )) && break
         cfg_line=${cfg_line%$'\r'}
         local lead_trim=${cfg_line##[[:space:]]#}
         [[ -z $lead_trim || $lead_trim == [#\;]* ]] && continue
@@ -983,7 +1001,7 @@
       if [[ -n $pr_num ]]; then
         local pr_esc="${pr_num//\%/%%}"
         local pr_badge="${meta}@${state_color}${pr_esc}"
-        if [[ "${POWERLEVEL9K_VCS_HYPERLINK:-true}" == true ]] && (( ${_p9k_term_has_href:-1} )) && [[ $pr_url == https://* || $pr_url == http://* ]]; then
+        if [[ "${POWERLEVEL9K_VCS_HYPERLINK:-true}" == true ]] && (( ${_p9k_term_has_href:-1} )) && [[ $pr_url =~ '^https?://[^[:cntrl:][:space:]]+$' ]]; then
           local url_esc="${pr_url//\%/%%}"
           pr_badge=$'%{\e]8;;'${url_esc}$'\a%}'"${pr_badge}"$'%{\e]8;;\a%}'
         fi

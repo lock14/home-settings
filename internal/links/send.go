@@ -10,9 +10,11 @@ import (
 
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/layout"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -28,7 +30,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 			candRoots = append(candRoots, r)
 		}
 	}
-	baseCWD := constants.FirstNonEmpty(aiCWD, workdir, initRoot)
+	baseCWD := shellutil.FirstNonEmpty(aiCWD, workdir, initRoot)
 
 	existingTarget := func(p string) string {
 		if p == "" {
@@ -118,7 +120,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	} else {
 		parent := filepath.Dir(absPath)
 		realParent := parent
-		if constants.IsDir(parent) {
+		if envpath.IsDir(parent) {
 			if rp, err := filepath.EvalSymlinks(parent); err == nil {
 				realParent = rp
 			}
@@ -127,7 +129,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	}
 
 	realBase := baseCWD
-	if baseCWD != "" && constants.IsDir(baseCWD) {
+	if baseCWD != "" && envpath.IsDir(baseCWD) {
 		if rp, err := filepath.EvalSymlinks(baseCWD); err == nil {
 			realBase = rp
 		}
@@ -136,7 +138,7 @@ func formatAIRef(tc *tmux.Client, rawRef, sess, aiPane string) string {
 	inWorkspace := false
 	for _, cr := range candRoots {
 		rr := cr
-		if constants.IsDir(cr) {
+		if envpath.IsDir(cr) {
 			if rp, err := filepath.EvalSymlinks(cr); err == nil {
 				rr = rp
 			}
@@ -196,7 +198,7 @@ func SendToAI(
 	var stdinText string
 	switch sendMode {
 	case "stdin":
-		b, _ := io.ReadAll(stdin)
+		b, _ := io.ReadAll(io.LimitReader(stdin, 4<<20))
 		stdinText = string(b)
 		if stdinText == "" {
 			return 0
@@ -214,7 +216,7 @@ func SendToAI(
 	aiPane := tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE")
 	if !tc.PaneExists(aiPane) {
 		errMsg := fmt.Sprintf("Refused to send to '%s': AI pane is not running an AI CLI.", sess)
-		tc.Runner.Run("display-message", "-d", "4000", "-t", "="+sess+":", errMsg)
+		tc.Runner.Run("display-message", "-d", "4000", "-t", "="+sess+":", tmux.EscapeTmuxFormat(errMsg))
 		_, _ = fmt.Fprintf(stderr, "Error: %s\n", errMsg)
 		return 1
 	}
@@ -225,7 +227,7 @@ func SendToAI(
 			"Refused to send to '%s': AI pane is at an idle shell prompt (launch an AI CLI first).",
 			sess,
 		)
-		tc.Runner.Run("display-message", "-d", "4000", "-t", "="+sess+":", errMsg)
+		tc.Runner.Run("display-message", "-d", "4000", "-t", "="+sess+":", tmux.EscapeTmuxFormat(errMsg))
 		_, _ = fmt.Fprintf(stderr, "Error: %s\n", errMsg)
 		return 1
 	}
@@ -241,7 +243,7 @@ func SendToAI(
 		if inSwTarget {
 			tgt = targetArg
 		}
-		layout.ToggleMainPane(tc, "focus-ai", tgt, false, true, stderr)
+		layout.ToggleMainPane(tc, "focus-ai", tgt, layout.ToggleOpts{ClearQuitErr: true}, stderr)
 		aiPane = tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE")
 	} else {
 		edPane := tc.ResolveRolePane(sess, "editor", "@ide_editor_pane", "NVIM_IDE_PANE")
@@ -278,21 +280,33 @@ func SendToAI(
 	}
 
 	bufName := fmt.Sprintf("_ide_send_%d", os.Getpid())
-	tf, err := os.CreateTemp("", "ide-send.*")
-	if err != nil {
-		return 1
+	loadRC := 1
+	if _, ok := tc.Runner.(tmux.InputRunner); ok {
+		_, loadRC = tc.RunInput([]byte(payload), "load-buffer", "-b", bufName, "-")
+	} else {
+		tf, err := os.CreateTemp("", "ide-send.*")
+		if err != nil {
+			return 1
+		}
+		tmpPath := tf.Name()
+		_, _ = tf.WriteString(payload)
+		_ = tf.Close()
+		defer func() { _ = os.Remove(tmpPath) }()
+		_, loadRC = tc.Runner.Run("load-buffer", "-b", bufName, tmpPath)
 	}
-	tmpPath := tf.Name()
-	_, _ = tf.WriteString(payload)
-	_ = tf.Close()
-	defer func() { _ = os.Remove(tmpPath) }()
 
-	if _, rc := tc.Runner.Run("load-buffer", "-b", bufName, tmpPath); rc == 0 {
+	if loadRC == 0 {
 		if tc.Out("display-message", "-p", "-t", aiPane, "#{pane_in_mode}") == "1" {
 			tc.Runner.Run("copy-mode", "-q", "-t", aiPane)
 		}
 		if _, pRC := tc.Runner.Run("paste-buffer", "-p", "-d", "-b", bufName, "-t", aiPane); pRC != 0 {
-			tc.Runner.Run("paste-buffer", "-d", "-b", bufName, "-t", aiPane)
+			if !strings.ContainsAny(payload, "\r\n") {
+				tc.Runner.Run("paste-buffer", "-d", "-b", bufName, "-t", aiPane)
+			} else {
+				tc.Runner.Run("delete-buffer", "-b", bufName)
+				_, _ = fmt.Fprintf(stderr, "Error: Refused non-bracketed paste of multiline payload into '%s'.\n", sess)
+				return 1
+			}
 		}
 		tc.Runner.Run("delete-buffer", "-b", bufName)
 	}

@@ -121,6 +121,10 @@ func TestNextAttentionAndBuildSessionsLines(t *testing.T) {
 	t.Setenv("IDE_FZF_BIN", fakeFzf)
 	t.Setenv("IDE_IN_POPUP", "0")
 	t.Setenv("IDE_NO_POPUP", "1")
-	_ = RunSessionsPicker(tc, LaunchOpts{IdeSelf: "/tmp/ide", DetachOnly: true}, &stdout, &stderr)
-	_ = RunAgentCommand(tc, "claude", "proj-attn", "/tmp/ide", &stderr)
+	if rc := RunSessionsPicker(tc, LaunchOpts{IdeSelf: "/tmp/ide", DetachOnly: true}, &stdout, &stderr); rc != 0 {
+		t.Fatalf("RunSessionsPicker rc = %d, want 0 (stderr=%s)", rc, stderr.String())
+	}
+	if rc := RunAgentCommand(tc, "claude", "proj-attn", "/tmp/ide", &stderr); rc != 0 {
+		t.Fatalf("RunAgentCommand rc = %d, want 0 (stderr=%s)", rc, stderr.String())
+	}
 }

@@ -12,10 +12,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/theme"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 type row struct {
@@ -113,7 +113,7 @@ func Render(w io.Writer, cols, rows int) {
 	titlePfx := " "
 	hdrPad := strings.Repeat(" ", 16)
 	hdrPadWide := strings.Repeat(" ", 43)
-	if !constants.UseNerdFonts() {
+	if !ansi.UseNerdFonts() {
 		titlePfx = ""
 		hdrPad = strings.Repeat(" ", 18)
 		hdrPadWide = strings.Repeat(" ", 45)
@@ -188,32 +188,10 @@ func resolveCompactMode(cols, rows int) bool {
 	return (cols > 0 && cols < 104) || (rows > 0 && rows < 30)
 }
 
-type winsize struct {
-	Row uint16
-	Col uint16
-	X   uint16
-	Y   uint16
-}
-
-// TerminalSize returns (cols, rows) for stdout if connected to a TTY.
-func TerminalSize() (int, int) {
-	var ws winsize
-	_, _, errno := syscall.Syscall(
-		syscall.SYS_IOCTL,
-		os.Stdout.Fd(),
-		uintptr(syscall.TIOCGWINSZ),
-		uintptr(unsafe.Pointer(&ws)),
-	)
-	if errno == 0 && ws.Col > 0 && ws.Row > 0 {
-		return int(ws.Col), int(ws.Row)
-	}
-	return 0, 0
-}
-
 // Run displays the cheatsheet and waits for q/Esc/F1 when interactive.
 func Run() int {
-	cols, rows := TerminalSize()
-	isTTY := isTerminal(os.Stdin) && isTerminal(os.Stdout)
+	cols, rows := tty.TerminalSize()
+	isTTY := tty.IsStdioTTY()
 	noWait := os.Getenv("IDE_KEYS_NO_WAIT") == "1"
 	swSess := os.Getenv("IDE_SWITCHER_SESSION")
 	swUnzoom := false
@@ -255,9 +233,9 @@ func Run() int {
 	}
 
 	fd := int(os.Stdin.Fd())
-	savedState, err := SetNonCanon(fd)
+	savedState, err := tty.SetNonCanon(fd)
 	if err == nil {
-		defer func() { _ = Restore(fd, savedState) }()
+		defer func() { _ = tty.Restore(fd, savedState) }()
 	}
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
@@ -270,7 +248,7 @@ func Run() int {
 		select {
 		case <-sigCh:
 			if savedState != nil {
-				_ = Restore(fd, savedState)
+				_ = tty.Restore(fd, savedState)
 			}
 			if swUnzoom {
 				_ = exec.Command("tmux", "resize-pane", "-Z", "-t", "="+swSess+":").Run()
@@ -283,14 +261,20 @@ func Run() int {
 	var b [1]byte
 	for {
 		n, rerr := syscall.Read(fd, b[:])
+		if rerr == syscall.EINTR {
+			continue
+		}
 		if rerr != nil || n == 0 {
 			break
 		}
 		if b[0] == 0x1b {
 			var rest []byte
-			for len(rest) < 6 && WaitReadable(fd, 20*time.Millisecond) {
+			for len(rest) < 6 && tty.WaitReadable(fd, 20*time.Millisecond) {
 				var nxt [1]byte
 				m, nerr := syscall.Read(fd, nxt[:])
+				if nerr == syscall.EINTR {
+					continue
+				}
 				if nerr != nil || m == 0 {
 					break
 				}
@@ -308,12 +292,4 @@ func Run() int {
 		}
 	}
 	return 0
-}
-
-func isTerminal(f *os.File) bool {
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode()&os.ModeCharDevice != 0
 }

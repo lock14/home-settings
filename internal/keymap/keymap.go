@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 )
 
 // Canonical interactive picker prompts and modal navigation keys.
@@ -397,7 +397,7 @@ func FormatSessionsFooterLabel(paneW int, inTwoPane bool, sep string) string {
 		ords = append(ords, it.idx)
 		sort.Ints(ords)
 		cand := " " + joinOrders(ords) + " "
-		if constants.VisibleWidth(cand) <= budget || len(chosen) == 0 {
+		if ansi.VisibleWidth(cand) <= budget || len(chosen) == 0 {
 			chosen[it.idx] = true
 		}
 	}
@@ -408,12 +408,12 @@ func FormatSessionsFooterLabel(paneW int, inTwoPane bool, sep string) string {
 	sort.Ints(ords)
 	joined := joinOrders(ords)
 	out := " " + joined + " "
-	if constants.VisibleWidth(out) > budget {
+	if ansi.VisibleWidth(out) > budget {
 		capW := budget - 2
 		if capW < 1 {
 			capW = 1
 		}
-		return " " + constants.TruncVisible(joined, capW, truncSfx(sep)) + " "
+		return " " + ansi.TruncVisible(joined, capW, truncSfx(sep)) + " "
 	}
 	return out
 }
@@ -491,7 +491,7 @@ func FormatDirPickerFooter(cols int, backToSessions, allowFlipNew bool, sep stri
 		}
 	}
 	for _, cand := range cands {
-		if constants.VisibleWidth(cand) <= budget {
+		if ansi.VisibleWidth(cand) <= budget {
 			return cand
 		}
 	}
@@ -500,7 +500,7 @@ func FormatDirPickerFooter(cols int, backToSessions, allowFlipNew bool, sep stri
 	if capW < 1 {
 		capW = 1
 	}
-	return " " + constants.TruncVisible(fb, capW, truncSfx(sep)) + " "
+	return " " + ansi.TruncVisible(fb, capW, truncSfx(sep)) + " "
 }
 
 // CreateWorkspaceFooterHints returns ordered bottom-border hints for New IDE Workspace.
@@ -577,7 +577,7 @@ func FormatCardFooter(hints []string, innerW int, sep string) string {
 		idxs = append(idxs, idx)
 		sort.Ints(idxs)
 		cand := " " + joinIdx(idxs) + " "
-		if constants.VisibleWidth(cand) <= budget || len(chosen) == 0 {
+		if ansi.VisibleWidth(cand) <= budget || len(chosen) == 0 {
 			chosen[idx] = true
 		}
 	}
@@ -588,12 +588,12 @@ func FormatCardFooter(hints []string, innerW int, sep string) string {
 	sort.Ints(idxs)
 	joined := joinIdx(idxs)
 	out := " " + joined + " "
-	if constants.VisibleWidth(out) > budget {
+	if ansi.VisibleWidth(out) > budget {
 		capW := budget - 2
 		if capW < 1 {
 			capW = 1
 		}
-		return " " + constants.TruncVisible(joined, capW, truncSfx(sep)) + " "
+		return " " + ansi.TruncVisible(joined, capW, truncSfx(sep)) + " "
 	}
 	return out
 }
@@ -614,10 +614,10 @@ func TopbarTabSuffixWidths(compactTabs bool, role string, aiParked, edParked, te
 		if role != "term" && termParked {
 			termSfx = len(" [" + tmSpec.CompactParkBadge + "] ")
 		}
-		return aiSfx, edSfx, termSfx, constants.VisibleWidth("󰁌 ZOOM ")
+		return aiSfx, edSfx, termSfx, ansi.VisibleWidth("󰁌 ZOOM ")
 	}
 	return len(" (" + aiSpec.FocusChord + ")"),
 		len(" (" + edSpec.FocusChord + ")"),
 		len(" (" + tmSpec.FocusChord + ") "),
-		constants.VisibleWidth(fmt.Sprintf("󰁌 ZOOM (%s) ", TopbarZoomChord))
+		ansi.VisibleWidth(fmt.Sprintf("󰁌 ZOOM (%s) ", TopbarZoomChord))
 }

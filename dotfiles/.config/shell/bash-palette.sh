@@ -6,7 +6,9 @@
 # Calibrated 16-color Solarized Dark LS_COLORS template:
 # Directories Blue (34), Symlinks Cyan (36), Executables unbolded Green (32),
 # Archives Orange (91), Media Violet (95), Crypto/Keys Magenta (35), Text/Code Base0 (00), Temp/Logs Base01 (90)
-_HS_ANSI_LS_COLORS="rs=0:di=34:ln=36:mh=00:pi=33:so=35:do=35:bd=35:cd=35:or=31:mi=31:su=37;41:sg=30;43:ca=30;41:tw=30;42:ow=34;40:st=37;44:ex=32:*.tar=91:*.tgz=91:*.arc=91:*.arj=91:*.taz=91:*.lha=91:*.lz4=91:*.lzh=91:*.lzma=91:*.tlz=91:*.txz=91:*.tzo=91:*.t7z=91:*.zip=91:*.z=91:*.dz=91:*.gz=91:*.lrz=91:*.lz=91:*.lzo=91:*.xz=91:*.zst=91:*.tzst=91:*.bz2=91:*.bz=91:*.tbz=91:*.tbz2=91:*.tz=91:*.deb=91:*.rpm=91:*.jar=91:*.war=91:*.ear=91:*.sar=91:*.rar=91:*.7z=91:*.cab=91:*.dmg=91:*.iso=91:*.apk=91:*.gem=91:*.msi=91:*.xpi=91:*.jpg=95:*.jpeg=95:*.gif=95:*.bmp=95:*.pbm=95:*.pgm=95:*.ppm=95:*.tga=95:*.xbm=95:*.xpm=95:*.tif=95:*.tiff=95:*.png=95:*.svg=95:*.svgz=95:*.webp=95:*.mov=95:*.mpg=95:*.mpeg=95:*.mkv=95:*.webm=95:*.mp4=95:*.m4v=95:*.avi=95:*.flv=95:*.wmv=95:*.aac=95:*.flac=95:*.m4a=95:*.mid=95:*.midi=95:*.mka=95:*.mp3=95:*.ogg=95:*.wav=95:*.key=35:*.pem=35:*.crt=35:*.cer=35:*.gpg=35:*.pgp=35:*.asc=35:*.3des=35:*.aes=35:*.enc=35:*.txt=00:*.md=00:*.mkd=00:*.markdown=00:*.json=00:*.yaml=00:*.yml=00:*.toml=00:*.xml=00:*.html=00:*.css=00:*.properties=00:*.proto=00:*.textproto=00:*.pbtxt=00:*.textpb=00:*.prototxt=00:*.sh=00:*.bash=00:*.zsh=00:*.py=00:*.go=00:*.rs=00:*.c=00:*.cc=00:*.cpp=00:*.h=00:*.hpp=00:*.java=00:*.js=00:*.ts=00:*.sql=00:*.tf=00:*.kt=00:*.kts=00:*.swift=00:*.zig=00:*.cs=00:*.scala=00:*.sc=00:*.rb=00:*.graphql=00:*.graphqls=00:*.gql=00:*.bzl=00:*.bazel=00:*.rego=00:*.lua=00:*.mk=00:*.ex=00:*.exs=00:*.hs=00:*.lean=00:*.ml=00:*.mli=00:*.clj=00:*.cljs=00:*.cljc=00:*.edn=00:*.diff=00:*.patch=00:*.bak=90:*.old=90:*.orig=90:*.swp=90:*.swo=90:*.log=90:"
+# BEGIN GENERATED ANSI LS_COLORS
+_HS_ANSI_LS_COLORS="no=00:fi=00:rs=0:di=34:ow=34;40:ln=36:mh=00:pi=33:so=35:do=35:bd=35:cd=35:or=31:mi=31:su=37;41:sg=30;43:ca=30;41:tw=30;42:st=37;44:ex=32:*.cmd=32:*.exe=32:*.com=32:*.bat=32:*.reg=32:*.app=32:*.bmp=95:*.cgm=95:*.dl=95:*.dvi=95:*.emf=95:*.eps=95:*.gif=95:*.jpeg=95:*.jpg=95:*.JPG=95:*.mng=95:*.pbm=95:*.pcx=95:*.pgm=95:*.png=95:*.ppm=95:*.pps=95:*.ppsx=95:*.ps=95:*.svg=95:*.svgz=95:*.tga=95:*.tif=95:*.tiff=95:*.webp=95:*.xbm=95:*.xcf=95:*.xpm=95:*.xwd=95:*.yuv=95:*.aac=95:*.au=95:*.flac=95:*.mid=95:*.midi=95:*.mka=95:*.mp3=95:*.mpa=95:*.ogg=95:*.ra=95:*.wav=95:*.anx=95:*.asf=95:*.avi=95:*.axv=95:*.flc=95:*.fli=95:*.flv=95:*.gl=95:*.m2v=95:*.m4v=95:*.mkv=95:*.mov=95:*.mp4=95:*.mp4v=95:*.mpeg=95:*.mpg=95:*.nuv=95:*.ogm=95:*.ogv=95:*.ogx=95:*.qt=95:*.rm=95:*.rmvb=95:*.swf=95:*.vob=95:*.webm=95:*.wmv=95:*.7z=91:*.apk=91:*.arj=91:*.bin=91:*.bz=91:*.bz2=91:*.cab=91:*.deb=91:*.dmg=91:*.gem=91:*.gz=91:*.iso=91:*.jar=91:*.msi=91:*.rar=91:*.rpm=91:*.tar=91:*.tbz=91:*.tbz2=91:*.tgz=91:*.tx=91:*.war=91:*.xpi=91:*.xz=91:*.z=91:*.Z=91:*.zip=91:*.zst=91:*.txt=00:*.org=00:*.md=00:*.mkd=00:*.markdown=00:*.doc=00:*.docx=00:*.rtf=00:*.dot=00:*.dotx=00:*.xls=00:*.xlsx=00:*.ppt=00:*.pptx=00:*.pdf=00:*.tex=00:*.epub=00:*.c=00:*.C=00:*.cc=00:*.cpp=00:*.cxx=00:*.h=00:*.hh=00:*.hpp=00:*.hxx=00:*.rs=00:*.go=00:*.py=00:*.java=00:*.kt=00:*.kts=00:*.swift=00:*.js=00:*.ts=00:*.sh=00:*.zsh=00:*.bash=00:*.json=00:*.yaml=00:*.yml=00:*.toml=00:*.xml=00:*.html=00:*.css=00:*.sql=00:*.tf=00:*.properties=00:*.proto=00:*.textproto=00:*.pbtxt=00:*.textpb=00:*.prototxt=00:*.zig=00:*.cs=00:*.scala=00:*.sc=00:*.rb=00:*.graphql=00:*.graphqls=00:*.gql=00:*.bzl=00:*.bazel=00:*.rego=00:*.lua=00:*.mk=00:*.ex=00:*.exs=00:*.hs=00:*.lean=00:*.ml=00:*.mli=00:*.clj=00:*.cljs=00:*.cljc=00:*.edn=00:*.diff=00:*.patch=00:*.gpg=35:*.pgp=35:*.asc=35:*.3des=35:*.aes=35:*.enc=35:*.key=35:*.pem=35:*.crt=35:*.cer=35:*.bak=90:*.BAK=90:*.old=90:*.OLD=90:*.orig=90:*.ORIG=90:*.swp=90:*.swo=90:*~=90:*#=90:*.log=90:"
+# END GENERATED ANSI LS_COLORS
 
 _hs_bash_is_truecolor() {
     [ "${TERM:-}" != "linux" ] && { [ "${COLORTERM:-}" = "truecolor" ] || [ "${COLORTERM:-}" = "24bit" ]; }
@@ -251,7 +253,7 @@ _hs_bash_unpack_spec_to_raw() {
 
 _hs_bash_find_user_theme_file() {
     REPLY=""
-    local slug="$1"
+    local slug="$1" direct_only="${2:-0}"
     [[ "$slug" == [a-z0-9]* && "$slug" != */* && "$slug" != *..* ]] || return 1
     _hs_bash_user_theme_dirs
     local udir cand stem cid d_idx has_dir=0
@@ -270,7 +272,7 @@ _hs_bash_find_user_theme_file() {
             fi
         done
     done
-    (( has_dir == 0 )) && return 1
+    (( has_dir == 0 || direct_only == 1 )) && return 1
     local -a cands=()
     local had_fg=0 had_ng=0
     shopt -q failglob && had_fg=1
@@ -438,14 +440,21 @@ _hs_bash_build_truecolor_ls_colors() {
     ls_out="${ls_out//:or=31:/:or=38;2;${red}:}"
     ls_out="${ls_out//:mi=31:/:mi=38;2;${red}:}"
     ls_out="${ls_out//:ex=32:/:ex=38;2;${grn}:}"
+    ls_out="${ls_out//:no=00:/:no=__NO00__:}"
     ls_out="${ls_out//:mh=00:/:mh=__MH00__:}"
+    ls_out="${ls_out//=32:/=38;2;${grn}:}"
     ls_out="${ls_out//=91:/=38;2;${ora}:}"
     ls_out="${ls_out//=95:/=38;2;${vio}:}"
     ls_out="${ls_out//=35:/=38;2;${mag}:}"
     ls_out="${ls_out//=90:/=38;2;${b01}:}"
     ls_out="${ls_out//=00:/=38;2;${b0}:}"
+    ls_out="${ls_out//:no=__NO00__:/:no=00:}"
     ls_out="${ls_out//:mh=__MH00__:/:mh=00:}"
-    REPLY="${ls_out#:}fi=38;2;${b0}:"
+    if [[ "$ls_out" != *":fi="* ]]; then
+        REPLY="${ls_out#:}fi=38;2;${b0}:"
+    else
+        REPLY="${ls_out#:}"
+    fi
 }
 
 _HS_RL_VARS=""
@@ -654,8 +663,11 @@ _hs_bash_sync_theme_state() {
 
     if [ -n "$active_theme" ]; then
         # Check if a custom user .theme/.conf file was edited at or after theme-env.sh (including same-second edits)
-        local ufile=""
-        if _hs_bash_find_user_theme_file "$active_theme"; then
+        local ufile="" direct_only=0
+        if [ -r "$hs_dir/theme-env.sh" ] && _hs_bash_builtin_spec "$active_theme"; then
+            direct_only=1
+        fi
+        if _hs_bash_find_user_theme_file "$active_theme" "$direct_only"; then
             ufile="$REPLY"
         fi
         if [ -n "$ufile" ] && { [ ! -r "$hs_dir/theme-env.sh" ] || ! [ "$hs_dir/theme-env.sh" -nt "$ufile" ]; }; then

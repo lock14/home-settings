@@ -10,6 +10,7 @@ import io
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import socket
 import subprocess
@@ -316,10 +317,10 @@ class TestThemeGenerators(unittest.TestCase):
                     "HOLIDAY_ICON": f"'; touch {pwn_file}; #",
                 }
             )
-            env_sh = generate_theme_env_sh(malicious, REPO_ROOT)
-            active_txt = generate_active_theme_file_text(malicious)
-            p10k_txt = generate_p10k_theme_text(malicious)
-            zsh_txt = generate_zsh_theme_text(malicious)
+            env_sh = generate_theme_env_sh(malicious, REPO_ROOT)  # type: ignore[arg-type]
+            active_txt = generate_active_theme_file_text(malicious)  # type: ignore[arg-type]
+            p10k_txt = generate_p10k_theme_text(malicious)  # type: ignore[arg-type]
+            zsh_txt = generate_zsh_theme_text(malicious)  # type: ignore[arg-type]
 
             res = subprocess.run(
                 [
@@ -451,7 +452,7 @@ class TestThemeReload(unittest.TestCase):
             ):
                 themes = discover_themes(REPO_ROOT)
                 sol_user = themes["solarized-dark"]
-                self.assertEqual(sol_user["SOURCE"], "user")
+                self.assertEqual(sol_user.get("SOURCE", "builtin"), "user")
                 stdout_buf = io.StringIO()
                 with contextlib.redirect_stdout(stdout_buf):
                     rc_dry = apply_theme(sol_user, REPO_ROOT, dry_run=True, no_live=True)
@@ -568,6 +569,11 @@ class TestThemeSyncAndTerminals(unittest.TestCase):
             shutil.copytree(REPO_ROOT / "dotfiles" / ".config" / "btop", repo / "dotfiles" / ".config" / "btop")
             shutil.copytree(REPO_ROOT / "dotfiles" / ".config" / "ghostty", repo / "dotfiles" / ".config" / "ghostty")
             shutil.copy2(REPO_ROOT / "dotfiles" / ".vimrc", repo / "dotfiles" / ".vimrc")
+            (repo / "dotfiles" / ".dir-colors").mkdir(parents=True)
+            shutil.copy2(
+                REPO_ROOT / "dotfiles" / ".dir-colors" / "dircolors",
+                repo / "dotfiles" / ".dir-colors" / "dircolors",
+            )
             (repo / "dotfiles" / ".config" / "shell").mkdir(parents=True)
             shutil.copy2(
                 REPO_ROOT / "dotfiles" / ".config" / "shell" / "bash-palette.sh",
@@ -589,6 +595,14 @@ class TestThemeSyncAndTerminals(unittest.TestCase):
             self.assertIn("colors/Orphan-Theme-TrueColor.tmTheme (orphaned)", drift)
             sync_managed_repo_assets(repo, check_only=False)
             self.assertFalse(orphan.exists())
+            self.assertEqual(sync_managed_repo_assets(repo, check_only=True), [])
+
+            bp_path = repo / "dotfiles" / ".config" / "shell" / "bash-palette.sh"
+            bp_orig = bp_path.read_text(encoding="utf-8")
+            bp_drifted = re.sub(r'_HS_ANSI_LS_COLORS="[^"]*"', '_HS_ANSI_LS_COLORS="drifted=1:"', bp_orig, count=1)
+            bp_path.write_text(bp_drifted, encoding="utf-8")
+            self.assertIn("dotfiles/.config/shell/bash-palette.sh", sync_managed_repo_assets(repo, check_only=True))
+            sync_managed_repo_assets(repo, check_only=False)
             self.assertEqual(sync_managed_repo_assets(repo, check_only=True), [])
 
     def test_gnome_and_macos_terminal_helpers(self) -> None:
@@ -724,6 +738,56 @@ class TestThemePreviewAndCli(unittest.TestCase):
                     self.assertEqual(cli_main([str(REPO_ROOT), ""]), 1)
                     self.assertEqual(cli_main([str(REPO_ROOT), "nord", "extra"]), 1)
                     self.assertEqual(cli_main([str(REPO_ROOT), "--env", "missing-theme"]), 1)
+
+    def test_security_and_precedence_regressions(self) -> None:
+        from theme_lib.generators import generate_ghostty_config_text, generate_p10k_theme_text, generate_tmux_theme_text
+        from theme_lib.palette import create_user_theme, discover_themes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            high_dir = tmp_path / "high"
+            low_dir = tmp_path / "cfg" / "home-settings" / "themes"
+            high_dir.mkdir(parents=True)
+            low_dir.mkdir(parents=True)
+            env = _isolated_env(tmp_path)
+            env["HOME_SETTINGS_USER_THEMES_DIR"] = str(high_dir)
+            base_theme = (REPO_ROOT / "colors" / "themes" / "nord.theme").read_text(encoding="utf-8")
+            (high_dir / "prio.theme").write_text(
+                base_theme.replace('THEME_ID="nord"', 'THEME_ID="prio"').replace(
+                    'THEME_LABEL="Nord"', 'THEME_LABEL="High Prio"'
+                ),
+                encoding="utf-8",
+            )
+            (low_dir / "prio.theme").write_text(
+                base_theme.replace('THEME_ID="nord"', 'THEME_ID="prio"').replace(
+                    'THEME_LABEL="Nord"', 'THEME_LABEL="Low Prio"'
+                ),
+                encoding="utf-8",
+            )
+            with mock.patch.dict(os.environ, env, clear=False):
+                themes = discover_themes(REPO_ROOT)
+                self.assertEqual(themes["prio"]["THEME_LABEL"], "High Prio")
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(create_user_theme("active-theme", "nord", themes), 1)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(cli_main([str(REPO_ROOT), "--dry-run=nord"]), 0)
+                self.assertFalse((tmp_path / "cfg" / "home-settings" / "theme").exists())
+
+            mal = dict(themes["nord"])
+            mal["HOLIDAY_ICON"] = "$(id)`x`\x1b]52;c;AAAA\x07#[fg=red]★"
+            mal["HOLIDAY_BADGE"] = "#(id)★"
+            mal["HOLIDAY_SLUG"] = "test-holiday"
+            env_sh = generate_theme_env_sh(mal, REPO_ROOT)  # type: ignore[arg-type]
+            p10k_zsh = generate_p10k_theme_text(mal)  # type: ignore[arg-type]
+            tmux_conf = generate_tmux_theme_text(mal)  # type: ignore[arg-type]
+            ghostty_cfg = generate_ghostty_config_text(mal)  # type: ignore[arg-type]
+            self.assertNotIn("$(id)", env_sh)
+            self.assertNotIn("$(id)", p10k_zsh)
+            self.assertNotIn("\x1b]", env_sh)
+            self.assertNotIn("#(id)", tmux_conf)
+            self.assertIn("clipboard-read = ask", ghostty_cfg)
 
 
 if __name__ == "__main__":

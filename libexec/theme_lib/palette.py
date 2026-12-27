@@ -9,13 +9,13 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, TypedDict
 import unicodedata
 
 if TYPE_CHECKING:
     import datetime
 
-CORE_COLOR_KEYS = [
+CoreColorKey = Literal[
     "BASE03",
     "BASE02",
     "BASE01",
@@ -34,7 +34,137 @@ CORE_COLOR_KEYS = [
     "GREEN",
 ]
 
-ALL_COLOR_KEYS = CORE_COLOR_KEYS + [
+AllColorKey = Literal[
+    "BASE03",
+    "BASE02",
+    "BASE01",
+    "BASE00",
+    "BASE0",
+    "BASE1",
+    "BASE2",
+    "BASE3",
+    "YELLOW",
+    "ORANGE",
+    "RED",
+    "MAGENTA",
+    "VIOLET",
+    "BLUE",
+    "CYAN",
+    "GREEN",
+    "BASE04",
+    "MIX_GREEN",
+    "MIX_RED",
+    "MIX_YELLOW",
+    "MIX_BLUE",
+    "MIX_MAGENTA",
+    "MIX_BASE1",
+]
+
+SpecFieldKey = Literal[
+    "THEME_LABEL",
+    "THEME_MODE",
+    "BAT_THEME_NAME",
+    "BASE03",
+    "BASE02",
+    "BASE04",
+    "BASE01",
+    "BASE00",
+    "BASE0",
+    "BASE1",
+    "BASE2",
+    "BASE3",
+    "YELLOW",
+    "ORANGE",
+    "RED",
+    "MAGENTA",
+    "VIOLET",
+    "BLUE",
+    "CYAN",
+    "GREEN",
+    "MIX_GREEN",
+    "MIX_RED",
+    "MIX_YELLOW",
+    "MIX_BLUE",
+    "MIX_MAGENTA",
+    "MIX_BASE1",
+]
+
+
+class HolidayMeta(TypedDict):
+    """Display icon, badge, and banner strings for a holiday theme."""
+
+    icon: str
+    badge: str
+    banner: str
+
+
+class _ThemePaletteRequired(TypedDict):
+    THEME_ID: str
+    THEME_LABEL: str
+    THEME_DESCRIPTION: str
+    THEME_MODE: str
+    THEME_CATEGORY: str
+    THEME_ORDER: str
+    BAT_THEME_NAME: str
+    BTOP_THEME_NAME: str
+    GHOSTTY_THEME_NAME: str
+    BASE03: str
+    BASE02: str
+    BASE04: str
+    BASE01: str
+    BASE00: str
+    BASE0: str
+    BASE1: str
+    BASE2: str
+    BASE3: str
+    YELLOW: str
+    ORANGE: str
+    RED: str
+    MAGENTA: str
+    VIOLET: str
+    BLUE: str
+    CYAN: str
+    GREEN: str
+    MIX_GREEN: str
+    MIX_RED: str
+    MIX_YELLOW: str
+    MIX_BLUE: str
+    MIX_MAGENTA: str
+    MIX_BASE1: str
+
+
+class ThemePalette(_ThemePaletteRequired, total=False):
+    """Validated theme palette dictionary shared across theme_lib modules."""
+
+    HOLIDAY_DATE: str
+    HOLIDAY_ICON: str
+    HOLIDAY_BADGE: str
+    HOLIDAY_BANNER: str
+    SOURCE: str
+    PATH: str
+
+
+CORE_COLOR_KEYS: list[CoreColorKey] = [
+    "BASE03",
+    "BASE02",
+    "BASE01",
+    "BASE00",
+    "BASE0",
+    "BASE1",
+    "BASE2",
+    "BASE3",
+    "YELLOW",
+    "ORANGE",
+    "RED",
+    "MAGENTA",
+    "VIOLET",
+    "BLUE",
+    "CYAN",
+    "GREEN",
+]
+
+ALL_COLOR_KEYS: list[AllColorKey] = [
+    *CORE_COLOR_KEYS,
     "BASE04",
     "MIX_GREEN",
     "MIX_RED",
@@ -46,7 +176,7 @@ ALL_COLOR_KEYS = CORE_COLOR_KEYS + [
 
 # Canonical 16-entry terminal ANSI palette mapping (indices 0 through 15).
 # Pins index 8 to BASE01, index 9 (ANSI 91) to ORANGE, and index 13 to VIOLET.
-ANSI_ROLE_ORDER = (
+ANSI_ROLE_ORDER: tuple[CoreColorKey, ...] = (
     "BASE02",
     "RED",
     "GREEN",
@@ -65,7 +195,7 @@ ANSI_ROLE_ORDER = (
     "BASE3",
 )
 
-SOLARIZED_DARK_DEFAULTS: dict[str, str] = {
+SOLARIZED_DARK_DEFAULTS: ThemePalette = {
     "THEME_ID": "solarized-dark",
     "THEME_LABEL": "Solarized Dark",
     "THEME_DESCRIPTION": "Ethan Schoonover precision CIELAB dark palette",
@@ -100,7 +230,7 @@ SOLARIZED_DARK_DEFAULTS: dict[str, str] = {
     "MIX_BASE1": "#2C4E56",
 }
 
-SOLARIZED_LIGHT_DEFAULTS: dict[str, str] = {
+SOLARIZED_LIGHT_DEFAULTS: ThemePalette = {
     **SOLARIZED_DARK_DEFAULTS,
     "THEME_ID": "solarized-light",
     "THEME_LABEL": "Solarized Light",
@@ -148,7 +278,7 @@ def _ascii_ghostty_name(label: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip() or "Custom Theme"
 
 
-def theme_sort_key(theme: dict[str, str]) -> tuple[int, int, int, str]:
+def theme_sort_key(theme: ThemePalette) -> tuple[int, int, int, str]:
     """Return canonical sort key: built-in classic, built-in holiday, then
     custom user themes.
     """
@@ -162,13 +292,13 @@ def theme_sort_key(theme: dict[str, str]) -> tuple[int, int, int, str]:
     return (src_rank, cat_rank, order_num, theme["THEME_ID"])
 
 
-def ordered_theme_slugs(themes: dict[str, dict[str, str]]) -> list[str]:
+def ordered_theme_slugs(themes: dict[str, ThemePalette]) -> list[str]:
     """Return theme slugs sorted by canonical category, order, and identifier.
     """
     return [slug for slug, _ in sorted(themes.items(), key=lambda kv: theme_sort_key(kv[1]))]
 
 
-def get_holiday_meta(theme: dict[str, str]) -> dict[str, str] | None:
+def get_holiday_meta(theme: ThemePalette) -> HolidayMeta | None:
     """Return holiday icon, badge, and banner metadata when defined on a theme.
     """
     icon = theme.get("HOLIDAY_ICON", "").strip()
@@ -265,7 +395,7 @@ def resolve_holiday_rule_date(rule: str, year: int) -> datetime.date:
 
 def get_holiday_schedule_for_year(
     year: int,
-    themes: dict[str, dict[str, str]] | None = None,
+    themes: dict[str, ThemePalette] | None = None,
     repo_dir: Path | None = None,
 ) -> list[tuple[datetime.date, str]]:
     """Return the chronological holiday theme schedule discovered from theme
@@ -284,7 +414,7 @@ def get_holiday_schedule_for_year(
 
 def resolve_nearest_holiday_slug(
     today: datetime.date | None = None,
-    themes: dict[str, dict[str, str]] | None = None,
+    themes: dict[str, ThemePalette] | None = None,
     repo_dir: Path | None = None,
 ) -> str:
     """Resolve the active or nearest upcoming holiday theme slug."""
@@ -369,7 +499,7 @@ def hue_difference(hex_a: str, hex_b: str) -> float:
     return min(diff, 360.0 - diff)
 
 
-def ansi_palette_hex_list(theme: dict[str, str], lowercase: bool = False) -> list[str]:
+def ansi_palette_hex_list(theme: ThemePalette, lowercase: bool = False) -> list[str]:
     """Return the ordered 16-color terminal ANSI palette for the given theme."""
     entries = [theme[role] for role in ANSI_ROLE_ORDER]
     return [val.lower() for val in entries] if lowercase else entries
@@ -429,10 +559,10 @@ def parse_theme_kv(path: Path, strict_lines: bool = False) -> dict[str, str]:
             if s.startswith("export ") or s.startswith("export\t"):
                 s = s[6:].strip()
             if strict_lines:
-                if "=" not in s:
+                m = ASSIGN_RE.match(s)
+                if not m:
                     raise ValueError(f"{path}:{line_num}: invalid line (expected KEY=VALUE): {s}")
-                k, v = s.split("=", 1)
-                k, v = k.strip(), v.strip()
+                k, v = m.group(1), m.group(2).strip()
             else:
                 m = ASSIGN_RE.match(s)
                 if not m:
@@ -452,14 +582,29 @@ def parse_theme_kv(path: Path, strict_lines: bool = False) -> dict[str, str]:
 
 
 def _sanitize_meta_text(val: str) -> str:
-    """Collapse control/newline bytes so theme metadata stays single-line."""
-    return val.replace("\x00", "").replace("\r", " ").replace("\n", " ").strip()
+    """Strip ANSI/OSC escapes, control bytes, and pipe delimiters so metadata
+    stays single-line and terminal-safe.
+    """
+    cleaned = re.sub(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~])", "", val)
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]", "", cleaned)
+    return cleaned.replace("\r", " ").replace("\n", " ").replace("\t", " ").replace("|", "").strip()
+
+
+_ASSET_BASENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]*$")
 
 
 def _validate_asset_basename(val: str, field: str, origin_label: str) -> str:
-    """Ensure theme asset names cannot traverse directories."""
+    """Ensure theme asset names are safe plain filenames without traversal or
+    config metacharacters.
+    """
     cleaned = _sanitize_meta_text(val)
-    if not cleaned or cleaned in (".", "..") or "/" in cleaned or "\\" in cleaned:
+    if (
+        not cleaned
+        or cleaned in (".", "..")
+        or "/" in cleaned
+        or "\\" in cleaned
+        or not _ASSET_BASENAME_RE.match(cleaned)
+    ):
         raise ValueError(f"{origin_label}: invalid {field} '{val}' (must be a plain filename)")
     return cleaned
 
@@ -469,7 +614,7 @@ def _build_normalized_theme(
     origin_label: str,
     default_slug: str,
     source: str,
-) -> dict[str, str]:
+) -> ThemePalette:
     """Validate and materialize a complete 23-color theme dictionary from raw KV
     pairs.
     """
@@ -509,7 +654,42 @@ def _build_normalized_theme(
     except ValueError as exc:
         raise ValueError(f"{origin_label}: invalid integer THEME_ORDER '{raw_order}'") from exc
 
-    theme: dict[str, str] = {
+    colors: dict[str, str] = {}
+    for key in CORE_COLOR_KEYS:
+        val = raw.get(key, base_defaults[key]).strip().upper()
+        if not HEX_RE.match(val):
+            raise ValueError(f"{origin_label}: invalid hex color for {key}: '{val}' (expected #RRGGBB)")
+        colors[key] = val
+
+    base03 = colors["BASE03"]
+    base02 = colors["BASE02"]
+    default_computed = {
+        "BASE04": blend_hex(base02, base03, 0.50),
+        "MIX_GREEN": blend_hex(colors["GREEN"], base03, 0.18),
+        "MIX_RED": blend_hex(colors["RED"], base03, 0.18),
+        "MIX_YELLOW": blend_hex(colors["YELLOW"], base03, 0.20),
+        "MIX_BLUE": blend_hex(colors["BLUE"], base03, 0.22),
+        "MIX_MAGENTA": blend_hex(colors["MAGENTA"], base03, 0.20),
+        "MIX_BASE1": blend_hex(colors["BASE1"], base03, 0.16),
+    }
+    for key, comp_val in default_computed.items():
+        val = raw.get(key, comp_val).strip().upper()
+        if not HEX_RE.match(val):
+            raise ValueError(f"{origin_label}: invalid hex color for {key}: '{val}' (expected #RRGGBB)")
+        colors[key] = val
+
+    pascal_slug = "-".join(part.capitalize() for part in re.split(r"[-_]+", slug) if part)
+    snake_slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")
+    bat_theme_name = _validate_asset_basename(
+        raw.get("BAT_THEME_NAME", f"{pascal_slug}-TrueColor"), "BAT_THEME_NAME", origin_label
+    )
+    btop_theme_name = _validate_asset_basename(
+        raw.get("BTOP_THEME_NAME", snake_slug), "BTOP_THEME_NAME", origin_label
+    )
+    ghostty_theme_name = _validate_asset_basename(
+        raw.get("GHOSTTY_THEME_NAME", _ascii_ghostty_name(label)), "GHOSTTY_THEME_NAME", origin_label
+    )
+    theme: ThemePalette = {
         "THEME_ID": slug,
         "THEME_LABEL": label,
         "THEME_DESCRIPTION": desc,
@@ -522,42 +702,33 @@ def _build_normalized_theme(
         "HOLIDAY_BANNER": _sanitize_meta_text(raw.get("HOLIDAY_BANNER", "")),
         "SOURCE": source,
         "PATH": origin_label,
+        "BAT_THEME_NAME": bat_theme_name,
+        "BTOP_THEME_NAME": btop_theme_name,
+        "GHOSTTY_THEME_NAME": ghostty_theme_name,
+        "BASE03": colors["BASE03"],
+        "BASE02": colors["BASE02"],
+        "BASE04": colors["BASE04"],
+        "BASE01": colors["BASE01"],
+        "BASE00": colors["BASE00"],
+        "BASE0": colors["BASE0"],
+        "BASE1": colors["BASE1"],
+        "BASE2": colors["BASE2"],
+        "BASE3": colors["BASE3"],
+        "YELLOW": colors["YELLOW"],
+        "ORANGE": colors["ORANGE"],
+        "RED": colors["RED"],
+        "MAGENTA": colors["MAGENTA"],
+        "VIOLET": colors["VIOLET"],
+        "BLUE": colors["BLUE"],
+        "CYAN": colors["CYAN"],
+        "GREEN": colors["GREEN"],
+        "MIX_GREEN": colors["MIX_GREEN"],
+        "MIX_RED": colors["MIX_RED"],
+        "MIX_YELLOW": colors["MIX_YELLOW"],
+        "MIX_BLUE": colors["MIX_BLUE"],
+        "MIX_MAGENTA": colors["MIX_MAGENTA"],
+        "MIX_BASE1": colors["MIX_BASE1"],
     }
-
-    for key in CORE_COLOR_KEYS:
-        val = raw.get(key, base_defaults[key]).strip().upper()
-        if not HEX_RE.match(val):
-            raise ValueError(f"{origin_label}: invalid hex color for {key}: '{val}' (expected #RRGGBB)")
-        theme[key] = val
-
-    base03 = theme["BASE03"]
-    base02 = theme["BASE02"]
-    default_computed = {
-        "BASE04": blend_hex(base02, base03, 0.50),
-        "MIX_GREEN": blend_hex(theme["GREEN"], base03, 0.18),
-        "MIX_RED": blend_hex(theme["RED"], base03, 0.18),
-        "MIX_YELLOW": blend_hex(theme["YELLOW"], base03, 0.20),
-        "MIX_BLUE": blend_hex(theme["BLUE"], base03, 0.22),
-        "MIX_MAGENTA": blend_hex(theme["MAGENTA"], base03, 0.20),
-        "MIX_BASE1": blend_hex(theme["BASE1"], base03, 0.16),
-    }
-    for key, comp_val in default_computed.items():
-        val = raw.get(key, comp_val).strip().upper()
-        if not HEX_RE.match(val):
-            raise ValueError(f"{origin_label}: invalid hex color for {key}: '{val}' (expected #RRGGBB)")
-        theme[key] = val
-
-    pascal_slug = "-".join(part.capitalize() for part in re.split(r"[-_]+", slug) if part)
-    snake_slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")
-    theme["BAT_THEME_NAME"] = _validate_asset_basename(
-        raw.get("BAT_THEME_NAME", f"{pascal_slug}-TrueColor"), "BAT_THEME_NAME", origin_label
-    )
-    theme["BTOP_THEME_NAME"] = _validate_asset_basename(
-        raw.get("BTOP_THEME_NAME", snake_slug), "BTOP_THEME_NAME", origin_label
-    )
-    theme["GHOSTTY_THEME_NAME"] = _validate_asset_basename(
-        raw.get("GHOSTTY_THEME_NAME", _ascii_ghostty_name(label)), "GHOSTTY_THEME_NAME", origin_label
-    )
     return theme
 
 
@@ -565,7 +736,7 @@ def parse_theme_file(
     path: Path,
     default_slug: str | None = None,
     source: str = "builtin",
-) -> dict[str, str]:
+) -> ThemePalette:
     """Parse and strictly validate a built-in or user theme definition file."""
     raw = parse_theme_kv(path, strict_lines=True)
     return _build_normalized_theme(
@@ -576,11 +747,11 @@ def parse_theme_file(
     )
 
 
-def discover_builtin_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
+def discover_builtin_themes(repo_dir: Path) -> dict[str, ThemePalette]:
     """Discover and sort all built-in repository themes directly from
     colors/themes/*.theme.
     """
-    raw_builtin: dict[str, dict[str, str]] = {}
+    raw_builtin: dict[str, ThemePalette] = {}
     managed_dir = repo_dir / "colors" / "themes"
     if managed_dir.is_dir():
         for p in sorted(managed_dir.glob("*.theme")):
@@ -591,17 +762,19 @@ def discover_builtin_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
     return {slug: raw_builtin[slug] for slug in ordered_theme_slugs(raw_builtin)}
 
 
-def discover_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
+def discover_themes(repo_dir: Path) -> dict[str, ThemePalette]:
     """Discover all built-in repository themes and user-defined custom themes in
-    canonical order.
+    canonical order. Higher-priority user directories take precedence.
     """
     themes = discover_builtin_themes(repo_dir)
-    for udir in get_user_themes_dirs():
+    for udir in reversed(get_user_themes_dirs()):
         if not udir.is_dir():
             continue
         candidates = sorted(list(udir.glob("*.theme")) + list(udir.glob("*.conf")))
         for p in candidates:
             if not p.is_file():
+                continue
+            if p.stem.lower() == "active-theme":
                 continue
             try:
                 t = parse_theme_file(p, default_slug=p.stem.lower(), source="user")
@@ -612,7 +785,7 @@ def discover_themes(repo_dir: Path) -> dict[str, dict[str, str]]:
     return {slug: themes[slug] for slug in ordered_theme_slugs(themes)}
 
 
-def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
+def resolve_single_theme(repo_dir: Path, raw_name: str) -> ThemePalette:
     """Resolve a single theme by slug for standalone terminal profile
     provisioners.
     """
@@ -694,7 +867,7 @@ def resolve_single_theme(repo_dir: Path, raw_name: str) -> dict[str, str]:
     return _build_normalized_theme(parsed, origin_label=origin, default_slug=slug, source=source)
 
 
-def get_current_theme_slug(themes: dict[str, dict[str, str]]) -> str:
+def get_current_theme_slug(themes: dict[str, ThemePalette]) -> str:
     """Determine the active theme slug from XDG state or environment fallback.
     """
     state_file = get_xdg_config_home() / "home-settings" / "theme"
@@ -714,12 +887,12 @@ def get_current_theme_slug(themes: dict[str, dict[str, str]]) -> str:
 def create_user_theme(
     new_name: str,
     base_slug: str,
-    themes: dict[str, dict[str, str]],
+    themes: dict[str, ThemePalette],
     force: bool = False,
 ) -> int:
     """Scaffold a new custom user theme file from an existing base theme."""
     slug = new_name.strip().lower().replace("_", "-")
-    if not SLUG_RE.match(slug):
+    if not SLUG_RE.match(slug) or slug == "active-theme":
         sys.stderr.write(
             f"theme: invalid theme name '{new_name}' (use lowercase letters, numbers, and hyphens)\n"
         )
@@ -732,7 +905,7 @@ def create_user_theme(
     user_dir = get_user_themes_dirs()[0]
     user_dir.mkdir(parents=True, exist_ok=True)
     target_path = user_dir / f"{slug}.theme"
-    if target_path.exists() and not force:
+    if (target_path.exists() or target_path.is_symlink()) and not force:
         sys.stderr.write(
             f"theme: custom theme file already exists: {target_path} (use --force to overwrite)\n"
         )
@@ -742,10 +915,11 @@ def create_user_theme(
     pascal_slug = "-".join(part.capitalize() for part in slug.split("-") if part)
     snake_slug = slug.replace("-", "_")
     ghostty_name = _ascii_ghostty_name(label)
+    base_label_esc = base["THEME_LABEL"].replace("\\", "\\\\").replace('"', '\\"')
     content = f"""# Custom User Theme: {slug} (based on {base['THEME_ID']})
 THEME_ID="{slug}"
 THEME_LABEL="{label}"
-THEME_DESCRIPTION="Custom {base['THEME_MODE']} theme based on {base['THEME_LABEL']}"
+THEME_DESCRIPTION="Custom {base['THEME_MODE']} theme based on {base_label_esc}"
 THEME_MODE="{base['THEME_MODE']}"
 BAT_THEME_NAME="{pascal_slug}-TrueColor"
 BTOP_THEME_NAME="{snake_slug}"
@@ -780,6 +954,20 @@ MIX_BLUE="{base['MIX_BLUE']}"
 MIX_MAGENTA="{base['MIX_MAGENTA']}"
 MIX_BASE1="{base['MIX_BASE1']}"
 """
-    target_path.write_text(content, encoding="utf-8")
+    import tempfile
+
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target_path.name}.tmp.", dir=str(user_dir))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     print(str(target_path))
     return 0

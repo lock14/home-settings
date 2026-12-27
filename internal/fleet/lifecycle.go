@@ -10,10 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/nvimrpc"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 	"github.com/lock14/home-settings/internal/vcs"
 )
@@ -94,7 +97,7 @@ func RefreshTopbar(tc *tmux.Client, notifySwitchers bool) int {
 						swPanesRaw = append(swPanesRaw, fp)
 					}
 					swName := strings.TrimSpace(cols[0])
-					swTgt := constants.FirstNonEmpty(strings.TrimSpace(cols[23]), strings.TrimSpace(cols[24]))
+					swTgt := shellutil.FirstNonEmpty(strings.TrimSpace(cols[23]), strings.TrimSpace(cols[24]))
 					swCurLbl := strings.TrimSpace(cols[25])
 					if swName != "" && swTgt != "" {
 						swLabelTargets = append(swLabelTargets, swLabelTarget{swName, swTgt, swCurLbl})
@@ -176,9 +179,9 @@ func RefreshTopbar(tc *tmux.Client, notifySwitchers bool) int {
 }
 
 func parseRawSession(cols []string) RawSession {
-	aiCLI := constants.FirstNonEmpty(cols[9], "agy")
-	wd := constants.FirstNonEmpty(cols[10], cols[11])
-	initRoot := constants.FirstNonEmpty(cols[11], cols[10])
+	aiCLI := shellutil.FirstNonEmpty(cols[9], "agy")
+	wd := shellutil.FirstNonEmpty(cols[10], cols[11])
+	initRoot := shellutil.FirstNonEmpty(cols[11], cols[10])
 	return RawSession{
 		Sess: cols[0], Activity: cols[1], LastAttached: cols[2], Attached: cols[3],
 		IdeSess: cols[4], IdeSock: cols[5], IdeWin: cols[6], AIPane: cols[7], EdPane: cols[8],
@@ -244,7 +247,7 @@ func InspectSessionAIView(tc *tmux.Client, sess string, needFocus bool) SessionA
 	aiAttn := strings.TrimSpace(p[14])
 	aiAttnTS := strings.TrimSpace(p[15])
 	aiStateTS := strings.TrimSpace(p[16])
-	aiCLI := constants.FirstNonEmpty(strings.TrimSpace(p[17]), "agy")
+	aiCLI := shellutil.FirstNonEmpty(strings.TrimSpace(p[17]), "agy")
 	workdir := strings.TrimRight(p[18], "\r\n")
 	initRoot := strings.TrimRight(p[19], "\r\n")
 	aiMsg := strings.TrimSpace(p[20])
@@ -297,7 +300,7 @@ func InspectSessionAIView(tc *tmux.Client, sess string, needFocus bool) SessionA
 		AIAttnTS:  aiAttnTS,
 		AIStateTS: aiStateTS,
 		AICLI:     aiCLI,
-		Workdir:   constants.FirstNonEmpty(workdir, initRoot),
+		Workdir:   shellutil.FirstNonEmpty(workdir, initRoot),
 		AIMsg:     aiMsg,
 	}
 }
@@ -343,8 +346,8 @@ func escapeTerminalNotifier(text string) string {
 }
 
 func dispatchAgentNotification(tc *tmux.Client, state, sess, message string, aiVisible bool, aiCLI, workdir string) {
-	effCLI := constants.FirstNonEmpty(aiCLI, tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
-	effWorkdir := constants.FirstNonEmpty(
+	effCLI := shellutil.FirstNonEmpty(aiCLI, tc.GetIdeVar(sess, "@ide_ai_cli", "IDE_AI_CLI"), "agy")
+	effWorkdir := shellutil.FirstNonEmpty(
 		workdir,
 		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 		tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
@@ -355,7 +358,7 @@ func dispatchAgentNotification(tc *tmux.Client, state, sess, message string, aiV
 	}
 	cleanMsg := ""
 	if message != "" {
-		cleanMsg = constants.SanitizeAgentMsg(message, 200)
+		cleanMsg = ansi.SanitizeAgentMsg(message, 200)
 	}
 	body := cleanMsg
 	if body == "" {
@@ -384,8 +387,8 @@ func dispatchAgentNotification(tc *tmux.Client, state, sess, message string, aiV
 
 	syncID := "ide-" + sess
 	if runtime.GOOS == "darwin" {
-		tnBin := constants.WhichExecutable("terminal-notifier")
-		osaBin := constants.WhichExecutable("osascript")
+		tnBin := envpath.WhichExecutable("terminal-notifier")
+		osaBin := envpath.WhichExecutable("osascript")
 		tnTitle := escapeTerminalNotifier(title)
 		tnBody := escapeTerminalNotifier(body)
 		osaScript := "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
@@ -412,8 +415,8 @@ func dispatchAgentNotification(tc *tmux.Client, state, sess, message string, aiV
 	escBody = strings.ReplaceAll(escBody, "&#34;", `"`)
 	escBody = strings.ReplaceAll(escBody, "&#39;", `'`)
 	escBody = strings.ReplaceAll(escBody, "&quot;", `"`)
-	busctlBin := constants.WhichExecutable("busctl")
-	nsendBin := constants.WhichExecutable("notify-send")
+	busctlBin := envpath.WhichExecutable("busctl")
+	nsendBin := envpath.WhichExecutable("notify-send")
 	envCopy := os.Environ()
 	switch {
 	case busctlBin != "" && nsendBin != "":
@@ -495,7 +498,7 @@ func SetAgentState(
 	view := InspectSessionAIView(tc, sess, state == "approval" || state == "done")
 	if !view.Exists || !view.IsIde {
 		if targetArg != "" {
-			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
+			_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(shellutil.FirstNonEmpty(sess, targetArg)))
 			return 1
 		}
 		return 0
@@ -528,7 +531,7 @@ func SetAgentState(
 	if rawMsg == "" {
 		rawMsg = ev.Msg
 	}
-	cleanMsg := constants.SanitizeAgentMsg(rawMsg, 160)
+	cleanMsg := ansi.SanitizeAgentMsg(rawMsg, 160)
 	msgVal := ""
 	if state == "approval" || state == "quota" || state == "done" {
 		if cleanMsg != "" {
@@ -606,7 +609,7 @@ func AckAISession(tc *tmux.Client, targets []string, fromHook, refreshAlways, en
 		if !view.Exists || !view.IsIde {
 			continue
 		}
-		aiPaneID := constants.FirstNonEmpty(view.AIPane, tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE"))
+		aiPaneID := shellutil.FirstNonEmpty(view.AIPane, tc.ResolveRolePane(sess, "ai", "@ide_ai_pane", "IDE_AI_PANE"))
 		if view.AIState != "" || (view.AIAttn != "" && view.AIAttn != "0") || view.AIMsg != "" {
 			aiAlive := false
 			if aiPaneID != "" {
@@ -663,16 +666,16 @@ func OpenSessionPR(tc *tmux.Client, targetArg string, stderr io.Writer) int {
 		sess = tc.CurrentIdeSession()
 	}
 	if sess == "" || !tc.SessionExists(sess) || !tc.CheckIsIdeSession(sess) {
-		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(constants.FirstNonEmpty(sess, targetArg)))
+		_, _ = fmt.Fprintf(stderr, "Error: %s\n", tmux.MissingSessionMsg(shellutil.FirstNonEmpty(sess, targetArg)))
 		return 1
 	}
-	workdir := constants.FirstNonEmpty(
+	workdir := shellutil.FirstNonEmpty(
 		tc.GetIdeVar(sess, "@ide_workdir", "IDE_WORKDIR"),
 		tc.GetIdeVar(sess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
 		strings.TrimSpace(tc.Out("display-message", "-p", "-t", "="+sess+":", "#{pane_current_path}")),
 	)
 	sum := vcs.Summary(workdir)
-	prURL := constants.SanitizeHTTPURL(sum.PRURL)
+	prURL := shellutil.SanitizeHTTPURL(sum.PRURL)
 	if prURL == "" {
 		msg := fmt.Sprintf("No cached PR/MR URL for session '%s'.", sess)
 		if os.Getenv("TMUX") != "" || os.Getenv("IDE_CLIENT") != "" {

@@ -66,6 +66,12 @@ check: format-check tidy-check lint test
 
 ## clean: Remove local build artifacts.
 clean:
+	@if [ -L "$$HOME/.local/bin/ide" ]; then \
+		t="$$(readlink "$$HOME/.local/bin/ide" 2>/dev/null || true)"; \
+		if [ "$$t" = "$$PWD/.build/ide" ]; then \
+			ln -sfn "$$PWD/bin/ide" "$$HOME/.local/bin/ide"; \
+		fi; \
+	fi
 	@rm -rf .build
 
 ## help: Show available make targets.

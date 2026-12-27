@@ -22,8 +22,10 @@ import (
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keymap"
 	"github.com/lock14/home-settings/internal/preview"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/theme"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 // SideBySideMinCols is the minimum terminal width for two-pane side-by-side switcher mode.
@@ -61,14 +63,14 @@ var (
 
 // BuildPopupEnv builds shell-quoted KEY=VAL assignments for tmux display-popup.
 func BuildPopupEnv(clientName string, forwardAICLI bool) []string {
-	popupEnv := []string{"IDE_IN_POPUP=1", "IDE_CLIENT=" + constants.ShellQuote(clientName)}
+	popupEnv := []string{"IDE_IN_POPUP=1", "IDE_CLIENT=" + shellutil.ShellQuote(clientName)}
 	fwd := popupForwardEnvVars
 	if forwardAICLI {
 		fwd = append(append([]string(nil), popupForwardEnvVars...), "IDE_AI_CLI")
 	}
 	for _, k := range fwd {
 		if v := os.Getenv(k); v != "" {
-			popupEnv = append(popupEnv, k+"="+constants.ShellQuote(v))
+			popupEnv = append(popupEnv, k+"="+shellutil.ShellQuote(v))
 		}
 	}
 	return popupEnv
@@ -90,12 +92,12 @@ func MaybeReenterInTmuxPopup(
 	if clientNameHint != nil {
 		clientName = *clientNameHint
 	} else {
-		clientName = tc.ResolveActiveClient(constants.FirstNonEmpty(originSess, curSess))
+		clientName = tc.ResolveActiveClient(shellutil.FirstNonEmpty(originSess, curSess))
 		var rawCur string
 		if clientName != "" {
 			rawCur = tc.Out("display-message", "-p", "-c", clientName, "#{session_name}")
 		} else {
-			rawCur = constants.FirstNonEmpty(originSess, tc.Out("display-message", "-p", "#{session_name}"))
+			rawCur = shellutil.FirstNonEmpty(originSess, tc.Out("display-message", "-p", "#{session_name}"))
 		}
 		if PopupSessRe.MatchString(rawCur) {
 			if clientName != "" {
@@ -112,9 +114,7 @@ func MaybeReenterInTmuxPopup(
 		parts = append(parts, innerArgs...)
 		innerCmd := strings.Join(parts, " ")
 		_, rc := tc.Runner.Run("display-popup", "-c", clientName, "-E", "-w", "88%", "-h", "80%", innerCmd)
-		stIn, errIn := os.Stdin.Stat()
-		isTTY := errIn == nil && stIn.Mode()&os.ModeCharDevice != 0
-		if rc == 0 || !isTTY {
+		if rc == 0 || !tty.IsCharTTY(os.Stdin) {
 			if rc == 0 || rc == 130 {
 				return 0, true
 			}
@@ -345,10 +345,10 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			"#{@ide_sw_slot_pane}", "#{@ide_sw_mode}", "#{@ide_sw_done}",
 		}, constants.TmuxSep))
 		if strings.Contains(rawAI, constants.TmuxSep) {
-			p := constants.SplitPadTrim(rawAI, constants.TmuxSep, 6)
+			p := shellutil.SplitPadTrim(rawAI, constants.TmuxSep, 6)
 			dp, ds, selS, sp, swM, swDone := p[0], p[1], p[2], p[3], p[4], p[5]
 			if swM != "new" && swDone != "1" {
-				wantS := constants.FirstNonEmpty(ds, selS)
+				wantS := shellutil.FirstNonEmpty(ds, selS)
 				if (dp == "" || !tc.PaneExists(dp)) && wantS != "" {
 					if dock.SessionIntoSwitcher(tc, swSess, wantS, nil) {
 						dp = strings.TrimSpace(
@@ -402,14 +402,14 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 		if !strings.Contains(rawFoc, constants.TmuxSep) {
 			return 0
 		}
-		p := constants.SplitPadTrim(rawFoc, constants.TmuxSep, 8)
+		p := shellutil.SplitPadTrim(rawFoc, constants.TmuxSep, 8)
 		actP, fzfP, dockedP, dockedS, selS, visitedAI, swMode, swDone := p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]
 		if swMode == "new" || swDone == "1" {
 			return 0
 		}
 		if dockedP != "" && !tc.PaneExists(dockedP) {
 			if undockedS := dock.UndockSwitcherSession(tc, swSess); undockedS != "" {
-				previewS := constants.FirstNonEmpty(selS, undockedS, dockedS)
+				previewS := shellutil.FirstNonEmpty(selS, undockedS, dockedS)
 				if previewS != "" && swMode == "sessions" {
 					preview.SyncSwitcherSlotPreview(tc, swSess, previewS, nil, "")
 				}
@@ -421,7 +421,7 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			return 0
 		}
 		if fzfP != "" && actP != fzfP {
-			wantS := constants.FirstNonEmpty(dockedS, selS)
+			wantS := shellutil.FirstNonEmpty(dockedS, selS)
 			if (dockedP == "" || !tc.PaneExists(dockedP)) && wantS != "" {
 				if dock.SessionIntoSwitcher(tc, swSess, wantS, nil) {
 					dockedP = strings.TrimSpace(
@@ -442,7 +442,7 @@ func HandleSwitcherOp(tc *tmux.Client, op, swSess string) int {
 			if dockedP != "" {
 				undockedS = dock.UndockSwitcherSession(tc, swSess)
 			}
-			previewS := constants.FirstNonEmpty(selS, undockedS, dockedS)
+			previewS := shellutil.FirstNonEmpty(selS, undockedS, dockedS)
 			if previewS != "" && undockedS != "" {
 				preview.SyncSwitcherSlotPreview(tc, swSess, previewS, nil, "")
 			}
@@ -483,10 +483,10 @@ func BuildSessionsFzfArgs(o SessionsFzfOpts) []string {
 	if paneW <= 0 {
 		paneW = 120
 	}
-	selfQ := constants.ShellQuote(o.IdeSelf)
+	selfQ := shellutil.ShellQuote(o.IdeSelf)
 	reloadCmd := selfQ + " _internal sessions-lines"
 	if o.CurSess != "" {
-		reloadCmd += " " + constants.ShellQuote(o.CurSess)
+		reloadCmd += " " + shellutil.ShellQuote(o.CurSess)
 	}
 	quitRHS := fmt.Sprintf("execute-silent(%s quit {+1})+reload(%s)", selfQ, reloadCmd)
 	reloadRHS := fmt.Sprintf("reload(%s)", reloadCmd)
@@ -496,15 +496,15 @@ func BuildSessionsFzfArgs(o SessionsFzfOpts) []string {
 
 	zeroClearPfx := ""
 	if o.SwSess != "" && o.SwTmpDir != "" {
-		zeroFlagQ := constants.ShellQuote(filepath.Join(o.SwTmpDir, "zero.pending"))
+		zeroFlagQ := shellutil.ShellQuote(filepath.Join(o.SwTmpDir, "zero.pending"))
 		zeroClearPfx = fmt.Sprintf("rm -f %s 2>/dev/null || :; ", zeroFlagQ)
 	}
 	var previewCmd string
 	if o.SeedSess != "" && o.SeedFile != "" {
-		seedSessQ := constants.ShellQuote(o.SeedSess)
-		seedQ := constants.ShellQuote(o.SeedFile)
-		seedUsedQ := constants.ShellQuote(o.SeedFile + ".1")
-		seedMetaQ := constants.ShellQuote(o.SeedFile + ".meta.json")
+		seedSessQ := shellutil.ShellQuote(o.SeedSess)
+		seedQ := shellutil.ShellQuote(o.SeedFile)
+		seedUsedQ := shellutil.ShellQuote(o.SeedFile + ".1")
+		seedMetaQ := shellutil.ShellQuote(o.SeedFile + ".meta.json")
 		previewCmd = fmt.Sprintf(
 			"%sif [ %s = {1} ] && mv -f %s %s 2>/dev/null; "+
 				"then cat %s; IDE_PREVIEW_SEEDED=%s IDE_PREVIEW_WHILE_WORKING=1 "+
@@ -525,7 +525,7 @@ func BuildSessionsFzfArgs(o SessionsFzfOpts) []string {
 	var resizeBinds []string
 	var previewWindowSpec string
 	if o.SwSess != "" {
-		swQ := constants.ShellQuote(o.SwSess)
+		swQ := shellutil.ShellQuote(o.SwSess)
 		metaRows := paneH / 4
 		if metaRows < 4 {
 			metaRows = 4
@@ -538,8 +538,8 @@ func BuildSessionsFzfArgs(o SessionsFzfOpts) []string {
 		switcherExtraBinds = append(switcherExtraBinds, keymap.BuildActionFzfBinds("focus_ai", focusAIRHS)...)
 		if o.SupportsModernBinds {
 			if o.SwTmpDir != "" {
-				loadedQ := constants.ShellQuote(filepath.Join(o.SwTmpDir, "rows.loaded"))
-				zeroFlagQ := constants.ShellQuote(filepath.Join(o.SwTmpDir, "zero.pending"))
+				loadedQ := shellutil.ShellQuote(filepath.Join(o.SwTmpDir, "rows.loaded"))
+				zeroFlagQ := shellutil.ShellQuote(filepath.Join(o.SwTmpDir, "zero.pending"))
 				zeroBind := fmt.Sprintf(
 					"--bind=zero:execute-silent(if [ -f %s ]; then "+
 						": > %s; exec %s _internal switcher-op zero %s; fi)",

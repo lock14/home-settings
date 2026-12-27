@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/dock"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/tmux"
 )
@@ -263,7 +264,7 @@ func TestRunInteractiveSwitcherNormalResult(t *testing.T) {
 			return "%10::@10\n%11::::70::38\n", 0
 		case "display-popup":
 			if resPath != "" {
-				_ = constants.WriteSwitcherResult(resPath, constants.SwitcherResult{
+				_ = dock.WriteSwitcherResult(resPath, dock.SwitcherResult{
 					Action: "switch", Target: "proj", Pressed: "enter",
 				})
 			}
@@ -314,7 +315,7 @@ func TestRunInteractiveSwitcherSignalCleanupSubprocess(t *testing.T) {
 				return "%10::@10\n%11::::70::38\n", 0
 			case "display-popup":
 				_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-				time.Sleep(50 * time.Millisecond)
+				time.Sleep(250 * time.Millisecond)
 				return "", 1
 			case "display-message":
 				if strings.Contains(joined, "#{window_id}") && !strings.Contains(joined, "#{@ide_switcher}") {

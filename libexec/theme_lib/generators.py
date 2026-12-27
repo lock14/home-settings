@@ -12,6 +12,7 @@ from theme_lib.palette import (
     ALL_COLOR_KEYS,
     CORE_COLOR_KEYS,
     SOLARIZED_DARK_DEFAULTS,
+    ThemePalette,
     ansi_palette_hex_list,
     blend_hex,
     get_holiday_meta,
@@ -44,7 +45,7 @@ DIRCOLORS_KEYWORD_MAP: dict[str, str] = {
 
 
 def build_fzf_color_opts(
-    theme: dict[str, str],
+    theme: ThemePalette,
     include_layout: bool = True,
     *,
     include_label_colors: bool = True,
@@ -96,7 +97,7 @@ def _shell_sq(text: str) -> str:
     return "'" + cleaned.replace("'", "'\"'\"'") + "'"
 
 
-def generate_tmtheme_text(base_tmtheme_text: str, theme: dict[str, str]) -> str:
+def generate_tmtheme_text(base_tmtheme_text: str, theme: ThemePalette) -> str:
     """Remap the canonical Solarized Dark .tmTheme XML into the target theme
     palette.
     """
@@ -109,9 +110,9 @@ def generate_tmtheme_text(base_tmtheme_text: str, theme: dict[str, str]) -> str:
     )
 
 
-def generate_btop_theme_text(theme: dict[str, str]) -> str:
+def generate_btop_theme_text(theme: ThemePalette) -> str:
     """Generate a TrueColor btop .theme file for the given palette."""
-    c = {k: v.lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
+    c = {k: str(v).lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
     return f"""# { _single_line_text(theme['THEME_LABEL']) } TrueColor theme for btop
 # Matches the 16-color semantic palette architecture
 
@@ -207,9 +208,9 @@ theme[process_end]="{c['RED']}"
 """
 
 
-def generate_ghostty_theme_text(theme: dict[str, str]) -> str:
+def generate_ghostty_theme_text(theme: ThemePalette) -> str:
     """Generate a Ghostty theme file in ~/.config/ghostty/themes/."""
-    c = {k: v.lower() for k, v in theme.items() if k in CORE_COLOR_KEYS}
+    c = {k: str(v).lower() for k, v in theme.items() if k in CORE_COLOR_KEYS}
     palette_lines = "\n".join(
         f"palette = {idx}={col}"
         for idx, col in enumerate(ansi_palette_hex_list(theme, lowercase=True))
@@ -224,7 +225,7 @@ selection-foreground = {c['BASE1']}
 """
 
 
-def generate_ghostty_config_text(theme: dict[str, str]) -> str:
+def generate_ghostty_config_text(theme: ThemePalette) -> str:
     """Generate the Ghostty configuration file referencing shared
     `keybinds.conf`.
     """
@@ -252,7 +253,7 @@ window-decoration = auto
 cursor-style = block
 cursor-style-blink = false
 copy-on-select = clipboard
-clipboard-read = allow
+clipboard-read = ask
 clipboard-write = allow
 confirm-close-surface = false
 shell-integration = detect
@@ -263,7 +264,7 @@ config-file = keybinds.conf
 """
 
 
-def generate_btop_config_text(theme: dict[str, str], repo_dir: Path | None = None) -> str:
+def generate_btop_config_text(theme: ThemePalette, repo_dir: Path | None = None) -> str:
     """Generate btop.conf by updating color_theme on the repository baseline
     config.
     """
@@ -296,9 +297,9 @@ save_config_on_exit = false
 """
 
 
-def generate_git_config_text(theme: dict[str, str]) -> str:
+def generate_git_config_text(theme: ThemePalette) -> str:
     """Generate XDG ~/.config/git/config with delta TrueColor diff styling."""
-    c = {k: v.lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
+    c = {k: str(v).lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
     light_val = "true" if theme["THEME_MODE"] == "light" else "false"
     if theme["THEME_ID"] == "solarized-dark":
         plus_bg = "#0d3834"
@@ -358,7 +359,7 @@ def generate_git_config_text(theme: dict[str, str]) -> str:
 """
 
 
-def generate_tealdeer_config_text(theme: dict[str, str]) -> str:
+def generate_tealdeer_config_text(theme: ThemePalette) -> str:
     """Generate tealdeer config.toml with unbolded TrueColor RGB roles."""
     b0_r, b0_g, b0_b = hex_to_rgb(theme["BASE0"])
     gr_r, gr_g, gr_b = hex_to_rgb(theme["GREEN"])
@@ -408,7 +409,7 @@ auto_update_interval_hours = 720
 """
 
 
-def generate_active_theme_file_text(theme: dict[str, str]) -> str:
+def generate_active_theme_file_text(theme: ThemePalette) -> str:
     """Serialize the normalized active theme snapshot for Neovim, Vim, and
     shells.
     """
@@ -427,7 +428,41 @@ def generate_active_theme_file_text(theme: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def compile_truecolor_ls_colors(theme: dict[str, str], repo_dir: Path | None = None) -> str:
+def parse_dircolors_entries(repo_dir: Path | None) -> list[tuple[str, str, str]]:
+    """Parse dotfiles/.dir-colors/dircolors into (raw_key, ls_key, code) tuples."""
+    dc_file = (repo_dir / "dotfiles" / ".dir-colors" / "dircolors") if repo_dir else None
+    if not dc_file or not dc_file.is_file():
+        return []
+    entries: list[tuple[str, str, str]] = []
+    for raw_line in dc_file.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        line = re.split(r"\s+#", stripped, maxsplit=1)[0].strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2 or parts[0] == "TERM":
+            continue
+        key, code = parts[0], parts[1].strip()
+        ls_key = DIRCOLORS_KEYWORD_MAP.get(key)
+        if ls_key is None:
+            ls_key = f"*{key}" if key.startswith(".") else key
+        entries.append((key, ls_key, code))
+    return entries
+
+
+def compile_ansi_ls_colors(repo_dir: Path) -> str:
+    """Compile dotfiles/.dir-colors/dircolors into a colon-terminated ANSI
+    LS_COLORS string.
+    """
+    entries = [f"{ls_key}={code}" for (_, ls_key, code) in parse_dircolors_entries(repo_dir)]
+    if not entries:
+        return ""
+    return ":".join(entries) + ":"
+
+
+def compile_truecolor_ls_colors(theme: ThemePalette, repo_dir: Path | None = None) -> str:
     """Compile dotfiles/.dir-colors/dircolors into a 24-bit TrueColor LS_COLORS
     string.
     """
@@ -459,30 +494,15 @@ def compile_truecolor_ls_colors(theme: dict[str, str], repo_dir: Path | None = N
     }
     base0_sgr = f"38;2;{rgb_semicolon(theme['BASE0'])}"
 
-    dc_file = (repo_dir / "dotfiles" / ".dir-colors" / "dircolors") if repo_dir else None
     entries: list[str] = []
-    if dc_file and dc_file.is_file():
-        for raw_line in dc_file.read_text(encoding="utf-8").splitlines():
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            line = re.split(r"\s+#", stripped, maxsplit=1)[0].strip()
-            if not line:
-                continue
-            parts = line.split(None, 1)
-            if len(parts) != 2 or parts[0] == "TERM":
-                continue
-            key, code = parts[0], parts[1].strip()
-            ls_key = DIRCOLORS_KEYWORD_MAP.get(key)
-            if ls_key is None:
-                ls_key = f"*{key}" if key.startswith(".") else key
-            if code == "0":
-                ls_val = "0"
-            elif code == "00":
-                ls_val = "00" if key in ("NORMAL", "MULTIHARDLINK") else base0_sgr
-            else:
-                ls_val = ";".join(sgr_map.get(tok, tok) for tok in code.split(";"))
-            entries.append(f"{ls_key}={ls_val}")
+    for key, ls_key, code in parse_dircolors_entries(repo_dir):
+        if code == "0":
+            ls_val = "0"
+        elif code == "00":
+            ls_val = "00" if key in ("NORMAL", "MULTIHARDLINK") else base0_sgr
+        else:
+            ls_val = ";".join(sgr_map.get(tok, tok) for tok in code.split(";"))
+        entries.append(f"{ls_key}={ls_val}")
     if not entries:
         entries = [
             "rs=0",
@@ -502,7 +522,7 @@ def compile_truecolor_ls_colors(theme: dict[str, str], repo_dir: Path | None = N
     return ":".join(entries) + ":"
 
 
-def generate_theme_env_sh(theme: dict[str, str], repo_dir: Path | None = None) -> str:
+def generate_theme_env_sh(theme: ThemePalette, repo_dir: Path | None = None) -> str:
     """Generate POSIX/Bash/Zsh environment exports for CLI tools and prompt
     colors.
     """
@@ -555,7 +575,7 @@ def generate_theme_env_sh(theme: dict[str, str], repo_dir: Path | None = None) -
 
     hmeta = get_holiday_meta(theme)
     os_icon_line = (
-        f"export _HS_PROMPT_OS_ICON={_shell_sq(hmeta['icon'])}"
+        f"export _HS_PROMPT_OS_ICON={_shell_sq(_strip_shell_expand(hmeta['icon']))}"
         if hmeta
         else "unset _HS_PROMPT_OS_ICON"
     )
@@ -610,7 +630,7 @@ export _HS_LOADED_THEME={tid_sq}
 """
 
 
-def generate_zsh_theme_text(theme: dict[str, str]) -> str:
+def generate_zsh_theme_text(theme: ThemePalette) -> str:
     """Generate Zsh syntax-highlighting, autosuggestion, and zle_highlight
     styles.
     """
@@ -702,11 +722,11 @@ zle_highlight=(region:bg={theme['BASE02']} special:fg={theme['MAGENTA']} isearch
 """
 
 
-def generate_p10k_theme_text(theme: dict[str, str]) -> str:
+def generate_p10k_theme_text(theme: ThemePalette) -> str:
     """Generate Powerlevel10k two-phase token palette remap for live Zsh reload.
     """
     hmeta_p10k = get_holiday_meta(theme)
-    holiday_icon_sq = _shell_sq(hmeta_p10k["icon"] if hmeta_p10k else "")
+    holiday_icon_sq = _shell_sq(_strip_shell_expand(hmeta_p10k["icon"]).replace("%", "%%") if hmeta_p10k else "")
     return f"""# Generated by bin/theme — Powerlevel10k Palette Remap ({_single_line_text(theme['THEME_ID'])})
 () {{
   typeset -gA _HS_P10K_BASE_SCALARS _HS_P10K_BASE_ARRAYS _HS_P10K_BASE_HEX
@@ -813,13 +833,20 @@ def generate_p10k_theme_text(theme: dict[str, str]) -> str:
 """
 
 
+def _strip_shell_expand(text: str) -> str:
+    """Strip control/escape sequences and shell expansion characters."""
+    cleaned = re.sub(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~])", "", text)
+    cleaned = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", "", cleaned)
+    return cleaned.replace("$", "").replace("`", "")
+
+
 def _tmux_quote_value(val: str) -> str:
     """Wrap `val` in double quotes escaped for Tmux option assignment."""
-    cleaned = _single_line_text(val)
+    cleaned = _strip_shell_expand(_single_line_text(val)).replace("#", "")
     return '"' + cleaned.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
 
 
-def generate_tmux_theme_text(theme: dict[str, str]) -> str:
+def generate_tmux_theme_text(theme: ThemePalette) -> str:
     """Generate `# tmux-theme-v2` palette and border styles without duplicating
     status-bar key hints.
     """

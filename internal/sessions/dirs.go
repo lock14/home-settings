@@ -13,16 +13,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keymap"
-	"github.com/lock14/home-settings/internal/keys"
 	"github.com/lock14/home-settings/internal/launcher"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/switcher"
 	"github.com/lock14/home-settings/internal/theme"
 	"github.com/lock14/home-settings/internal/tmux"
+	"github.com/lock14/home-settings/internal/tty"
 )
 
 // CollectLauncherDirs collects candidate workspace directories ranked by zoxide frecency, hooks, and $HOME.
@@ -36,7 +38,7 @@ func CollectLauncherDirs() []string {
 		hookWSSet[r] = true
 	}
 
-	if zoxideBin := constants.ResolveMiseToolBin("zoxide", "", "IDE_ZOXIDE_BIN"); zoxideBin != "" {
+	if zoxideBin := envpath.ResolveMiseToolBin("zoxide", "", "IDE_ZOXIDE_BIN"); zoxideBin != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 		out, err := exec.CommandContext(ctx, zoxideBin, "query", "-l", "--all").Output()
 		cancel()
@@ -51,7 +53,7 @@ func CollectLauncherDirs() []string {
 				if candRaw == "" {
 					continue
 				}
-				norm, aerr := filepath.Abs(constants.ExpandUser(candRaw))
+				norm, aerr := filepath.Abs(envpath.ExpandUser(candRaw))
 				if aerr != nil {
 					continue
 				}
@@ -100,7 +102,7 @@ func CollectLauncherDirs() []string {
 					}
 				}
 
-				if !seen[norm] && constants.IsDir(norm) {
+				if !seen[norm] && envpath.IsDir(norm) {
 					seen[norm] = true
 					dirs = append(dirs, norm)
 				}
@@ -121,10 +123,10 @@ func CollectLauncherDirs() []string {
 		absHome, _ = filepath.Abs(home)
 	}
 	wsParent := hooks.DefaultWorkspaceParent()
-	if wsParent != "" && wsParent != absHome && constants.IsDir(wsParent) {
+	if wsParent != "" && wsParent != absHome && envpath.IsDir(wsParent) {
 		appendSortedSubdirs(wsParent, seen, &dirs)
 	}
-	if home != "" && constants.IsDir(home) {
+	if home != "" && envpath.IsDir(home) {
 		appendSortedSubdirs(home, seen, &dirs)
 		if len(dirs) == 0 && absHome != "" {
 			dirs = append(dirs, absHome)
@@ -148,7 +150,7 @@ func appendSortedSubdirs(parent string, seen map[string]bool, dirs *[]string) {
 	for _, nm := range names {
 		cand := filepath.Join(parent, nm)
 		norm, _ := filepath.Abs(cand)
-		if !seen[norm] && constants.IsDir(cand) {
+		if !seen[norm] && envpath.IsDir(cand) {
 			seen[norm] = true
 			*dirs = append(*dirs, norm)
 		}
@@ -171,7 +173,7 @@ func PickWorkspaceDirectory(
 	hexMap, esc := theme.LoadActivePalette()
 	tier := theme.DetectColorTier()
 	useColor := tier != "nocolor"
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 	curGlyph, attnGlyph := "*", "!"
 	if nf {
 		curGlyph, attnGlyph = "▸", "󰂚"
@@ -199,7 +201,7 @@ func PickWorkspaceDirectory(
 	badgeSep := uiHintSepForEnv(env)
 	rows := make([]string, 0, len(dirs))
 	for _, d := range dirs {
-		shortD := constants.ShortenHome(d)
+		shortD := ansi.SanitizeTerminalText(envpath.ShortenHome(d))
 		actE := activeByDir[d]
 		if actE == nil {
 			if realD, err := filepath.EvalSymlinks(d); err == nil {
@@ -267,7 +269,7 @@ func PickWorkspaceDirectory(
 		}
 	}
 	if pickerCols <= 0 {
-		tw, _ := keys.TerminalSize()
+		tw, _ := tty.TerminalSize()
 		if tw > 0 {
 			pickerCols = tw
 		} else {
@@ -297,9 +299,9 @@ func PickWorkspaceDirectory(
 		if st, err := os.Stat(ideSelf); err == nil && !st.IsDir() {
 			sessFlag := ""
 			if curSess != "" {
-				sessFlag = " --session " + constants.ShellQuote(curSess)
+				sessFlag = " --session " + shellutil.ShellQuote(curSess)
 			}
-			prevCmd := fmt.Sprintf("exec %s _internal dir-preview%s -- {1}", constants.ShellQuote(ideSelf), sessFlag)
+			prevCmd := fmt.Sprintf("exec %s _internal dir-preview%s -- {1}", shellutil.ShellQuote(ideSelf), sessFlag)
 			prevWin := "right:50%:wrap:noinfo"
 			if pickerCols > 0 && pickerCols < switcher.SideBySideMinCols {
 				prevWin = "down:45%:wrap:noinfo"
@@ -368,7 +370,7 @@ func PickWorkspaceDirectory(
 	}
 	first, _, _ := strings.Cut(rawSel, "\x1f")
 	first = strings.TrimRight(first, "\r\n")
-	if first != "" && constants.IsDir(first) {
+	if first != "" && envpath.IsDir(first) {
 		return first
 	}
 	return ""
@@ -407,7 +409,7 @@ func enterSwitcherNewMode(tc *tmux.Client, swSess, title, hint string) {
 }
 
 func resolvePopupOriginSession(tc *tmux.Client, explicitArg string) (string, string) {
-	candArg := constants.FirstNonEmpty(explicitArg, strings.TrimSpace(os.Getenv("IDE_ORIGIN_SESSION")))
+	candArg := shellutil.FirstNonEmpty(explicitArg, strings.TrimSpace(os.Getenv("IDE_ORIGIN_SESSION")))
 	resolvedArg := ""
 	if candArg != "" {
 		resolvedArg = tc.ResolveTargetSession(candArg)

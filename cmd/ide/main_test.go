@@ -68,6 +68,7 @@ func TestCLIValidationAndVCS(t *testing.T) {
 	if !ok || val != "codex" || next != 2 {
 		t.Fatalf("extractOptValue(space) = (%q, %d, %v)", val, next, ok)
 	}
+	t.Setenv("IDE_AI_CLI", "")
 	if !normalizeAICLI("openai", true) || os.Getenv("IDE_AI_CLI") != "codex" {
 		t.Fatalf("normalizeAICLI(openai) failed: %q", os.Getenv("IDE_AI_CLI"))
 	}

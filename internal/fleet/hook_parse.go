@@ -449,7 +449,7 @@ func isPresenceLockHeld(lockPath string) bool {
 
 // IsNonForegroundConversation returns true when convID is not held by the active TUI process.
 func IsNonForegroundConversation(convID, appDataDir string) bool {
-	if convID == "" || appDataDir == "" {
+	if convID == "" || appDataDir == "" || strings.ContainsAny(convID, `/\`) || strings.Contains(convID, "..") {
 		return false
 	}
 	presenceDir := filepath.Join(appDataDir, "presence")

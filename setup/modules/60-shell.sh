@@ -51,10 +51,10 @@ if [ "$SKIP_ZSH" = false ]; then
         mkdir -p "$ZSH_CUSTOM_DIR/themes" "$ZSH_CUSTOM_DIR/plugins"
 
         zsh_repos=(
-            "https://github.com/romkatv/powerlevel10k.git|$ZSH_CUSTOM_DIR/themes/powerlevel10k"
-            "https://github.com/zsh-users/zsh-autosuggestions.git|$ZSH_CUSTOM_DIR/plugins/zsh-autosuggestions"
-            "https://github.com/zsh-users/zsh-syntax-highlighting.git|$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting"
-            "https://github.com/zsh-users/zsh-completions.git|$ZSH_CUSTOM_DIR/plugins/zsh-completions"
+            "https://github.com/romkatv/powerlevel10k.git|$ZSH_CUSTOM_DIR/themes/powerlevel10k|00919c410b0b831044202028b0d77caa1a3a2f5a"
+            "https://github.com/zsh-users/zsh-autosuggestions.git|$ZSH_CUSTOM_DIR/plugins/zsh-autosuggestions|85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5"
+            "https://github.com/zsh-users/zsh-syntax-highlighting.git|$ZSH_CUSTOM_DIR/plugins/zsh-syntax-highlighting|018091c7374aaa1ff5dd352e9c180fbe3dcdab28"
+            "https://github.com/zsh-users/zsh-completions.git|$ZSH_CUSTOM_DIR/plugins/zsh-completions|bb0a038d1f15020cfe5236e6979cf917bb004791"
         )
         zsh_pids=()
         _cleanup_zsh_clones() {
@@ -65,7 +65,8 @@ if [ "$SKIP_ZSH" = false ]; then
         }
         trap _cleanup_zsh_clones EXIT INT TERM
         for spec in "${zsh_repos[@]}"; do
-            sync_git_plugin_repo "${spec%%|*}" "${spec#*|}" &
+            IFS='|' read -r z_url z_dest z_sha <<< "$spec"
+            sync_git_plugin_repo "$z_url" "$z_dest" "$z_sha" &
             zsh_pids+=("$!")
         done
         clone_rc=0
@@ -93,13 +94,16 @@ if [ "$SKIP_ZSH" = false ]; then
             echo "  Backed up existing non-Oh-My-Zsh ~/.zshrc to $zshrc_bak and initialized Oh-My-Zsh template."
         fi
 
-        sed_in_place "$HOME/.zshrc" 's|ZSH_THEME="robbyrussell"|ZSH_THEME="powerlevel10k/powerlevel10k"|g'
-        sed_in_place "$HOME/.zshrc" 's|plugins=(git)|plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-completions)|g'
-        sed_in_place "$HOME/.zshrc" -E 's/[[:space:]]*fzf-zsh-plugin//g'
+        if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]; then
+            sed_in_place "$HOME/.zshrc" 's|ZSH_THEME="robbyrussell"|ZSH_THEME="powerlevel10k/powerlevel10k"|g'
+            sed_in_place "$HOME/.zshrc" 's|plugins=(git)|plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-completions)|g'
+            sed_in_place "$HOME/.zshrc" -E 's/[[:space:]]*fzf-zsh-plugin//g'
+        fi
         if [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ] && \
            ! grep -Eq '^[[:space:]]*(zstyle[[:space:]]+['"'"'"]?:omz:update['"'"'"]?|DISABLE_AUTO_UPDATE=)' "$HOME/.zshrc" && \
            grep -Eq '^[[:space:]]*([^#]*[;&|][[:space:]]*)?(source|\.)[[:space:]][^#]*oh-my-zsh\.sh' "$HOME/.zshrc"; then
             tmp_zshrc="$(mktemp "$HOME/.zshrc.tmp.XXXXXX")"
+            trap 'rm -f "$tmp_zshrc" 2>/dev/null || true' EXIT INT TERM
             cp -p "$HOME/.zshrc" "$tmp_zshrc" 2>/dev/null || true
             awk -v q="'" '
                 !inserted && /^[[:space:]]*([^#]*[;&|][[:space:]]*)?(source|\.)[[:space:]][^#]*oh-my-zsh\.sh/ {
@@ -109,6 +113,7 @@ if [ "$SKIP_ZSH" = false ]; then
                 { print }
             ' "$HOME/.zshrc" > "$tmp_zshrc"
             mv -f "$tmp_zshrc" "$HOME/.zshrc"
+            trap - EXIT INT TERM
         fi
         ensure_shell_rc_hook "$HOME/.zshenv" ".zshenv-addendum"
         ensure_shell_rc_hook "$HOME/.zshrc" ".zshrc-addendum"
@@ -137,7 +142,7 @@ if [ "$SKIP_COMPLETIONS" = false ]; then
 fi
 
 # 4. Default Login Shell
-if [ "$SKIP_ZSH" = false ]; then
+if [ "$SKIP_ZSH" = false ] && [ -t 0 ] && command -v chsh >/dev/null 2>&1; then
     target_user="${USER:-$(whoami)}"
     CURRENT_SHELL=""
     if command -v getent >/dev/null 2>&1; then
@@ -147,7 +152,7 @@ if [ "$SKIP_ZSH" = false ]; then
     fi
     [ -n "$CURRENT_SHELL" ] || CURRENT_SHELL="${SHELL:-}"
     ZSH_BIN="$(command -v zsh 2>/dev/null || true)"
-    if [ -n "$ZSH_BIN" ] && [ "$CURRENT_SHELL" != "$ZSH_BIN" ] && [ -t 0 ] && command -v chsh >/dev/null 2>&1; then
+    if [ -n "$ZSH_BIN" ] && [ "$CURRENT_SHELL" != "$ZSH_BIN" ]; then
         echo "  Changing default login shell to Zsh ($ZSH_BIN)..."
         run_cmd chsh -s "$ZSH_BIN" || true
     fi

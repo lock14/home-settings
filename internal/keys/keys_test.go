@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
 )
 
 func TestRenderCompactAndWideFitBounds(t *testing.T) {
@@ -20,7 +20,7 @@ func TestRenderCompactAndWideFitBounds(t *testing.T) {
 		t.Fatalf("compact cheatsheet exceeded 24 rows: got %d", len(lines))
 	}
 	for i, ln := range lines {
-		if w := constants.VisibleWidth(ln); w > 80 {
+		if w := ansi.VisibleWidth(ln); w > 80 {
 			t.Fatalf("compact line %d exceeded 80 cols (%d): %q", i+1, w, ln)
 		}
 	}

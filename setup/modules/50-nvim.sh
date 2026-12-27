@@ -38,13 +38,17 @@ run_bounded() {
     elif command -v gtimeout >/dev/null 2>&1; then
         gtimeout "$secs" "$@"
     elif command -v python3 >/dev/null 2>&1; then
-        python3 -B - "$secs" "$@" <<'PY'
+        PYTHONSAFEPATH=1 python3 -B - "$secs" "$@" <<'PY'
 from __future__ import annotations
+
+import sys
+
+if sys.path[:1] == [""]:
+    sys.path.pop(0)
 
 import os
 import signal
 import subprocess
-import sys
 
 secs = float(sys.argv[1])
 cmd = sys.argv[2:]

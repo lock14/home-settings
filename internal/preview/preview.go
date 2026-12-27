@@ -10,8 +10,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/theme"
 )
 
@@ -39,7 +41,7 @@ func FormatFleetSessionsLines(entries []fleet.Entry, esc map[string]string, pane
 		maxSessW, maxCliW, maxGitW = 20, 9, 18
 	}
 	cols := ComputeFleetColumns(entries, 8, maxSessW, maxCliW, maxGitW)
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 	curGlyph, attnGlyph := "*", "!"
 	if nf {
 		curGlyph, attnGlyph = "▸", "󰂚"
@@ -47,15 +49,16 @@ func FormatFleetSessionsLines(entries []fleet.Entry, esc map[string]string, pane
 	rows := make([]string, 0, len(entries))
 	for i, e := range entries {
 		stLbl := cols.StateLabels[i]
-		gitLbl := cols.GitLabels[i]
+		gitLbl := ansi.SanitizeTerminalText(cols.GitLabels[i])
+		safeShortPath := ansi.SanitizeTerminalText(e.ShortPath)
 		attnC := esc["ORANGE"]
 		if e.State == "DONE" {
 			attnC = esc["GREEN"]
 		}
-		sPad := constants.PadVisible(constants.TruncVisible(e.Sess, cols.SessW, "…"), cols.SessW)
-		cPad := constants.PadVisible(constants.TruncVisible(e.AICLI, cols.CliW, "…"), cols.CliW)
-		stPad := constants.PadVisible(constants.TruncVisible(stLbl, cols.StateW, "…"), cols.StateW)
-		gPad := constants.PadVisible(constants.TruncVisible(gitLbl, cols.GitW, "…"), cols.GitW)
+		sPad := ansi.PadVisible(ansi.TruncVisible(e.Sess, cols.SessW, "…"), cols.SessW)
+		cPad := ansi.PadVisible(ansi.TruncVisible(e.AICLI, cols.CliW, "…"), cols.CliW)
+		stPad := ansi.PadVisible(ansi.TruncVisible(stLbl, cols.StateW, "…"), cols.StateW)
+		gPad := ansi.PadVisible(ansi.TruncVisible(gitLbl, cols.GitW, "…"), cols.GitW)
 		marker := " "
 		if e.IsCurrent {
 			marker = esc["CYAN"] + curGlyph + esc["RESET"]
@@ -89,7 +92,7 @@ func FormatFleetSessionsLines(entries []fleet.Entry, esc map[string]string, pane
 			esc["BASE0"], cPad, esc["RESET"],
 			cState, stPad, esc["RESET"],
 			cGit, gPad, esc["RESET"],
-			esc["BASE01"], e.ShortPath, esc["RESET"],
+			esc["BASE01"], safeShortPath, esc["RESET"],
 			wtSfx, quitSfx,
 		)
 		rows = append(rows, e.Sess+"\t"+display)
@@ -121,7 +124,7 @@ func newPreviewCache() *previewCache {
 
 // ExpandedCellWidths expands tabs and strips ANSI escapes, returning per-glyph display widths.
 func ExpandedCellWidths(text string, tabstop int) []int {
-	clean := constants.StripANSI(text)
+	clean := ansi.StripANSI(text)
 	if clean == "" {
 		return nil
 	}
@@ -160,7 +163,7 @@ func ExpandedCellWidths(text string, tabstop int) []int {
 				continue
 			}
 			cw := 1
-			if r >= 0x1F300 || constants.IsWideEastAsian(r) {
+			if r >= 0x1F300 || ansi.IsWideEastAsian(r) {
 				cw = 2
 			}
 			widths = append(widths, cw)
@@ -186,7 +189,7 @@ func ResolveFzfWrapConfig() (int, int) {
 	tabstop := 8
 	var rawChunks []string
 	if optsFile := strings.TrimSpace(os.Getenv("FZF_DEFAULT_OPTS_FILE")); optsFile != "" {
-		if raw, err := os.ReadFile(constants.ExpandUser(optsFile)); err == nil {
+		if raw, err := os.ReadFile(envpath.ExpandUser(optsFile)); err == nil {
 			rawChunks = append(rawChunks, string(raw))
 		}
 	}
@@ -194,7 +197,7 @@ func ResolveFzfWrapConfig() (int, int) {
 		rawChunks = append(rawChunks, optsEnv)
 	}
 	for _, chunk := range rawChunks {
-		tokens := constants.SplitShellWords(chunk)
+		tokens := shellutil.SplitShellWords(chunk)
 		for i := 0; i < len(tokens); {
 			tok := tokens[i]
 			switch {
@@ -289,7 +292,7 @@ func CarrySGRPrefix(lines []string) string {
 		if !strings.Contains(line, "\x1b[") {
 			continue
 		}
-		for _, m := range constants.FindSGRMatches(line) {
+		for _, m := range ansi.FindSGRMatches(line) {
 			body := m[2 : len(m)-1]
 			if body == "" {
 				fg, bg, ulC = "", "", ""
@@ -430,7 +433,7 @@ func CarrySGRPrefix(lines []string) string {
 // Pass wrapSignWOverride < 0 to use ResolveFzfWrapConfig().
 func SelectPreviewTail(rawLines, headerLines []string, previewLines, previewCols, wrapSignWOverride int) []string {
 	capLines := append([]string(nil), rawLines...)
-	for len(capLines) > 0 && strings.TrimSpace(constants.StripANSI(capLines[len(capLines)-1])) == "" {
+	for len(capLines) > 0 && strings.TrimSpace(ansi.StripANSI(capLines[len(capLines)-1])) == "" {
 		capLines = capLines[:len(capLines)-1]
 	}
 	if len(capLines) == 0 {
@@ -533,7 +536,7 @@ func FormatSessionPreviewHeader(
 		cGit = esc["GREEN"]
 	}
 	wsHdr := entry.Sess
-	if constants.UseNerdFonts() {
+	if ansi.UseNerdFonts() {
 		wsHdr = " " + entry.Sess
 	}
 	outLines := []string{

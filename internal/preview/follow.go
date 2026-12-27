@@ -14,9 +14,11 @@ import (
 
 	"github.com/lock14/home-settings/internal/constants"
 	"github.com/lock14/home-settings/internal/dock"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/nvimrpc"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/theme"
 	"github.com/lock14/home-settings/internal/tmux"
 	"github.com/lock14/home-settings/internal/vcs"
@@ -181,7 +183,7 @@ func buildSessionPreviewFrame(
 			}
 			if nvimrpc.ResolveNvimBin() != "" {
 				ideSock = nvimrpc.EnsureSessionEditorSocket(tc, sess, ideSock, "")
-				if ideSock != "" && constants.IsLiveSocket(ideSock) && nvimrpc.ModifiedBufCount(ideSock) == 0 {
+				if ideSock != "" && envpath.IsLiveSocket(ideSock) && nvimrpc.ModifiedBufCount(ideSock) == 0 {
 					tc.Runner.Run("set-option", "-q", "-u", "-t", "="+sess+":", "@ide_quit_err")
 					quitErr = ""
 					if cache != nil {
@@ -367,11 +369,11 @@ func SyncSwitcherSlotPreview(
 		ln = strings.TrimRight(ln, "\r")
 		switch {
 		case strings.HasPrefix(ln, swPfx):
-			swParts = constants.SplitPadTrim(ln[len(swPfx):], constants.TmuxSep, 7)
+			swParts = shellutil.SplitPadTrim(ln[len(swPfx):], constants.TmuxSep, 7)
 		case strings.HasPrefix(ln, sessPfx):
-			sessParts = constants.SplitPadTrim(ln[len(sessPfx):], constants.TmuxSep, 6)
+			sessParts = shellutil.SplitPadTrim(ln[len(sessPfx):], constants.TmuxSep, 6)
 		case strings.HasPrefix(ln, panePfx):
-			pc := constants.SplitPadTrim(ln[len(panePfx):], constants.TmuxSep, 13)
+			pc := shellutil.SplitPadTrim(ln[len(panePfx):], constants.TmuxSep, 13)
 			pid := pc[0]
 			if pid == "" {
 				continue
@@ -485,7 +487,7 @@ func SyncSwitcherSlotPreview(
 		if !strings.Contains(sInfo, constants.TmuxSep) {
 			return true, lastSlotPayload
 		}
-		sp := constants.SplitPadTrim(sInfo, constants.TmuxSep, 4)
+		sp := shellutil.SplitPadTrim(sInfo, constants.TmuxSep, 4)
 		pw, _ := strconv.Atoi(sp[1])
 		ph, _ := strconv.Atoi(sp[2])
 		sg = slotGeom{tty: sp[0], w: pw, h: ph, ph: sp[3]}

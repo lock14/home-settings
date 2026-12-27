@@ -30,6 +30,7 @@ from theme_lib.generators import (
     generate_zsh_theme_text,
 )
 from theme_lib.palette import (
+    ThemePalette,
     ansi_palette_hex_list,
     get_xdg_cache_home,
     get_xdg_config_home,
@@ -93,7 +94,7 @@ def sync_symlink(src_path: Path, dst_path: Path) -> None:
     raise FileExistsError(f"Could not allocate temporary symlink near {dst_path}")
 
 
-def emit_live_osc_sequences(theme: dict[str, str]) -> None:
+def emit_live_osc_sequences(theme: ThemePalette) -> None:
     """Emit live OSC 10, 11, 12, and OSC 4 palette escape sequences to active
     TTY.
     """
@@ -105,6 +106,35 @@ def emit_live_osc_sequences(theme: dict[str, str]) -> None:
     if term_lc in ("dumb", "linux"):
         return
     in_tmux = bool(os.environ.get("TMUX"))
+    tmux_pane = os.environ.get("TMUX_PANE", "").strip()
+    tmux_bin = shutil.which("tmux") if in_tmux and tmux_pane else None
+    saved_passthrough: str | None = None
+    toggled_passthrough = False
+    if tmux_bin:
+        try:
+            probe = subprocess.run(
+                [tmux_bin, "show-options", "-p", "-v", "-t", tmux_pane, "allow-passthrough"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            cur_val = probe.stdout.strip() if probe.returncode == 0 else ""
+            if cur_val:
+                saved_passthrough = cur_val
+            if cur_val not in ("on", "all"):
+                subprocess.run(
+                    [tmux_bin, "set-option", "-p", "-q", "-t", tmux_pane, "allow-passthrough", "on"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                    check=False,
+                )
+                toggled_passthrough = True
+        except (OSError, subprocess.SubprocessError):
+            pass
+
     seqs = [
         f"\033]10;{theme['BASE0']}\007",
         f"\033]11;{theme['BASE03']}\007",
@@ -125,6 +155,28 @@ def emit_live_osc_sequences(theme: dict[str, str]) -> None:
         sys.stdout.flush()
     except OSError:
         pass
+    finally:
+        if toggled_passthrough and tmux_bin:
+            try:
+                if saved_passthrough is not None:
+                    restore_cmd = [
+                        tmux_bin, "set-option", "-p", "-q", "-t", tmux_pane,
+                        "allow-passthrough", saved_passthrough,
+                    ]
+                else:
+                    restore_cmd = [
+                        tmux_bin, "set-option", "-p", "-qu", "-t", tmux_pane,
+                        "allow-passthrough",
+                    ]
+                subprocess.run(
+                    restore_cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
 
 
 def discover_nvim_sockets() -> list[Path]:
@@ -215,7 +267,7 @@ def _try_nvim_socket_theme_reload(sock: Path, timeout: float = 1.5) -> bool:
         return False
 
 
-def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Path) -> None:
+def broadcast_live_reloads(theme: ThemePalette, state_dir: Path, repo_dir: Path) -> None:
     """Broadcast active palette updates to TTY OSC, Tmux, Neovim RPC, and OS
     terminals.
     """
@@ -232,6 +284,7 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     text=True,
+                    timeout=5,
                     check=False,
                 )
                 if probe.returncode == 0:
@@ -241,6 +294,7 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
                             ["tmux", "source-file", str(home_tmux_conf)],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
+                            timeout=5,
                             check=False,
                         )
             fzf_str = build_fzf_color_opts(theme, include_layout=True)
@@ -252,15 +306,20 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
                 ("FZF_DEFAULT_OPTS", fzf_str),
             ):
                 tmux_batch.extend([";", "set-environment", "-g", k, v])
-            subprocess.run(
-                tmux_batch,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
+            try:
+                subprocess.run(
+                    tmux_batch,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
 
     # 2. Live Neovim RPC reload across active IDE and standalone server sockets
-    if shutil.which("nvim") and os.environ.get("THEME_LIVE_NVIM", "1") != "0":
+    if os.environ.get("THEME_LIVE_NVIM", "1") != "0":
+        has_nvim_bin = bool(shutil.which("nvim"))
         skip_sock = os.environ.get("THEME_SKIP_NVIM_SOCKET", "").strip()
         skip_resolved = Path(skip_sock).resolve() if skip_sock else None
         uid = os.getuid()
@@ -271,6 +330,8 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
                 st = sock.stat()
                 if stat.S_ISSOCK(st.st_mode) and st.st_uid == uid:
                     if _try_nvim_socket_theme_reload(sock):
+                        continue
+                    if not has_nvim_bin:
                         continue
                     nvim_rpc_env = os.environ.copy()
                     nvim_rpc_env.setdefault("NVIM_LOG_FILE", "/dev/null")
@@ -297,36 +358,53 @@ def broadcast_live_reloads(theme: dict[str, str], state_dir: Path, repo_dir: Pat
         if shutil.which("pkill"):
             uid_str = str(os.getuid())
             for proc_name in ("ghostty", "Ghostty"):
-                subprocess.run(
-                    ["pkill", "-USR2", "-u", uid_str, "-x", proc_name],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
+                try:
+                    subprocess.run(
+                        ["pkill", "-USR2", "-u", uid_str, "-x", proc_name],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                        check=False,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
         is_macos = sys.platform == "darwin" or os.environ.get("OS") == "macos"
+        in_ssh = bool(
+            os.environ.get("SSH_CONNECTION")
+            or os.environ.get("SSH_TTY")
+            or os.environ.get("SSH_CLIENT")
+        )
         if is_macos:
             mt_script = repo_dir / "bin" / "macos-terminal-solarized"
             if mt_script.is_file():
-                subprocess.run(
-                    [str(mt_script), f"--theme={theme['THEME_ID']}"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-        else:
+                try:
+                    subprocess.run(
+                        [str(mt_script), f"--theme={theme['THEME_ID']}"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=10,
+                        check=False,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
+        elif not in_ssh:
             gt_script = repo_dir / "bin" / "gnome-terminal-solarized"
             if gt_script.is_file() and shutil.which("dconf") and shutil.which("gsettings"):
-                subprocess.run(
-                    [str(gt_script), f"--theme={theme['THEME_ID']}"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
+                try:
+                    subprocess.run(
+                        [str(gt_script), f"--theme={theme['THEME_ID']}"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=10,
+                        check=False,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
 
 
 def _materialize_themed_app_dir(
     *,
-    theme: dict[str, str],
+    theme: ThemePalette,
     repo_app_dir: Path,
     active_app_dir: Path,
     xdg_app_dir: Path,
@@ -349,7 +427,7 @@ def _materialize_themed_app_dir(
                 if item.is_file():
                     sync_symlink(item, active_themes / item.name)
         custom_theme_path = active_themes / theme_filename
-        if theme["SOURCE"] == "user" or not (repo_themes / theme_filename).is_file():
+        if theme.get("SOURCE", "builtin") == "user" or not (repo_themes / theme_filename).is_file():
             atomic_write_text(custom_theme_path, theme_content)
 
     for extra_name in extra_symlink_files:
@@ -358,13 +436,13 @@ def _materialize_themed_app_dir(
             sync_symlink(src_extra, active_app_dir / extra_name)
 
     atomic_write_text(active_app_dir / config_filename, config_content)
-    if theme["THEME_ID"] == "solarized-dark" and theme["SOURCE"] != "user" and repo_app_dir.is_dir():
+    if theme["THEME_ID"] == "solarized-dark" and theme.get("SOURCE", "builtin") != "user" and repo_app_dir.is_dir():
         sync_symlink(repo_app_dir, xdg_app_dir)
     else:
         sync_symlink(active_app_dir, xdg_app_dir)
 
 
-def _sync_bat_themes(theme: dict[str, str], repo_dir: Path, bat_themes_dir: Path) -> None:
+def _sync_bat_themes(theme: ThemePalette, repo_dir: Path, bat_themes_dir: Path) -> None:
     """Ensure bat .tmTheme files are linked or generated and rebuild bat cache
     when stale.
     """
@@ -381,8 +459,10 @@ def _sync_bat_themes(theme: dict[str, str], repo_dir: Path, bat_themes_dir: Path
                 need_rebuild = True
 
     repo_tm = colors_dir / f"{theme['BAT_THEME_NAME']}.tmTheme"
-    if repo_tm.is_file() and theme["SOURCE"] != "user":
-        if not bat_theme_file.exists():
+    if repo_tm.is_file() and theme.get("SOURCE", "builtin") != "user":
+        if not bat_theme_file.exists() or not bat_theme_file.is_symlink():
+            if bat_theme_file.exists() and not bat_theme_file.is_symlink():
+                bat_theme_file.unlink(missing_ok=True)
             sync_symlink(repo_tm, bat_theme_file)
             need_rebuild = True
     else:
@@ -407,16 +487,23 @@ def _sync_bat_themes(theme: dict[str, str], repo_dir: Path, bat_themes_dir: Path
     if need_rebuild:
         bat_exe = shutil.which("bat") or shutil.which("batcat")
         if bat_exe:
-            subprocess.run(
-                [bat_exe, "cache", "--build"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
+            bat_env = os.environ.copy()
+            bat_env["MISE_NOT_FOUND_AUTO_INSTALL"] = "false"
+            try:
+                subprocess.run(
+                    [bat_exe, "cache", "--build"],
+                    env=bat_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
 
 
 def apply_theme(
-    theme: dict[str, str],
+    theme: ThemePalette,
     repo_dir: Path,
     dry_run: bool = False,
     no_live: bool = False,
@@ -433,7 +520,7 @@ def apply_theme(
     if dry_run:
         print(
             f"[DRY-RUN] Theme: {theme['THEME_LABEL']} "
-            f"({theme['THEME_ID']}, mode={theme['THEME_MODE']}, source={theme['SOURCE']})"
+            f"({theme['THEME_ID']}, mode={theme['THEME_MODE']}, source={theme.get('SOURCE', 'builtin')})"
         )
         print(f"[DRY-RUN] Would write active state: {state_dir / 'theme'}")
         print(f"[DRY-RUN] Would write active palette: {state_dir / 'active-theme.theme'}")
@@ -470,7 +557,6 @@ def apply_theme(
     atomic_write_text(state_dir / "zsh-theme.zsh", generate_zsh_theme_text(theme))
     atomic_write_text(state_dir / "p10k-theme.zsh", generate_p10k_theme_text(theme))
     atomic_write_text(state_dir / "tmux-theme.conf", generate_tmux_theme_text(theme))
-    atomic_write_text(state_dir / "delta-theme.gitconfig", git_cfg_text)
 
     # 1. Ghostty
     _materialize_themed_app_dir(
@@ -514,7 +600,7 @@ def apply_theme(
         git_cfg_dir.unlink()
     git_cfg_dir.mkdir(parents=True, exist_ok=True)
     repo_git_cfg = repo_dir / "dotfiles" / ".config" / "git" / "config"
-    if theme["THEME_ID"] == "solarized-dark" and theme["SOURCE"] != "user" and repo_git_cfg.is_file():
+    if theme["THEME_ID"] == "solarized-dark" and theme.get("SOURCE", "builtin") != "user" and repo_git_cfg.is_file():
         sync_symlink(repo_git_cfg, git_cfg_dir / "config")
     else:
         sync_symlink(active_git / "config", git_cfg_dir / "config")

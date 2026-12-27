@@ -230,7 +230,7 @@ Executable utilities symlinked into `~/.local/bin/` (all accept `-h` or `--help`
 
 | Script | Key options and arguments | Description |
 | :--- | :--- | :--- |
-| `gen-passwd` | `-u`, `-l`, `-n`, `-s`, `-t`, `-h, --help`, `[length]` | Generate random passwords with configurable length (default `16`) and character sets (uppercase, lowercase, digits, and symbols) |
+| `gen-passwd` | `-u`, `-l`, `-n`, `-s`, `-h, --help`, `[length]` | Generate random passwords with configurable length (default `16`) and character sets (uppercase, lowercase, digits, and symbols) |
 | `gnome-terminal-solarized` | `--theme <name>`, `--dry-run`, `-h, --help` | Provision or preview the active TrueColor theme profile in GNOME Terminal |
 | `ide` | `--2pane`, `--agent <cli>`, `-d, --detach`, `list [--plain \| --json]`, `switch, -s [name]`, `new, -n [name]`, `dir, -o [query]`, `agent [<cli>\|restart] [name]`, `next [name]`, `cd [dir\|--reset]`, `refresh [name]`, `quit [-f \| --force] [name...]`, `open [-p \| --preview] <file>[:line] [name]`, `send (--stdin \| --ref <path> \| --text <str>) [--no-focus \| --switch] [name]`, `state <state> [-m \| --message <str>] [name]`, `ack [name...]`, `pr [name]`, `keys`, `monitor`, `vcs <summary\|pr-url\|pr-badge\|stale> [dir]`, `-h, --help`, `[dir\|name]` | Launch and manage multi-session Tmux, Neovim, and AI Agent (`agy`, `claude`, `codex`) workspaces, session switching, Git forge metadata, notifications, and context dispatch |
 | `macos-terminal-solarized` | `--theme <name>`, `--dry-run`, `-h, --help` | Provision or preview the active TrueColor theme profile in macOS `Terminal.app` |

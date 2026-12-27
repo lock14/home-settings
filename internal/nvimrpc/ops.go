@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -37,7 +39,7 @@ func isMiseShimPath(binPath string) bool {
 
 // ResolveNvimBin locates Neovim bypassing Mise shim overhead when possible.
 func ResolveNvimBin() string {
-	cand := constants.ResolveMiseToolBin("nvim", "neovim", "")
+	cand := envpath.ResolveMiseToolBin("nvim", "neovim", "")
 	if cand != "" && !isMiseShimPath(cand) {
 		return cand
 	}
@@ -49,7 +51,7 @@ func ResolveNvimBin() string {
 	}
 	nvimCacheMu.Unlock()
 
-	if constants.WhichExecutable("mise") != "" {
+	if envpath.WhichExecutable("mise") != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "mise", "which", "nvim")
@@ -79,46 +81,6 @@ func ResolveNvimBin() string {
 	nvimCache[key] = cand
 	nvimCacheMu.Unlock()
 	return cand
-}
-
-// ResolveAICmd resolves a shell-quoted AI CLI command with agy/claude/codex fallback.
-func ResolveAICmd(cli string) string {
-	switch cli {
-	case "claude":
-		if p := constants.WhichExecutable("claude"); p != "" {
-			return constants.ShellQuote(p)
-		}
-	case "codex", "openai":
-		if p := constants.WhichExecutable("codex"); p != "" {
-			return constants.ShellQuote(p)
-		}
-	case "agy":
-		if p := constants.WhichExecutable("agy"); p != "" {
-			return constants.ShellQuote(p)
-		}
-	default:
-		if cli != "" {
-			found := constants.WhichExecutable(cli)
-			if found != "" && !strings.ContainsRune(cli, '/') {
-				return constants.ShellQuote(found)
-			}
-			if st, err := os.Stat(cli); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
-				if abs, err := filepath.Abs(cli); err == nil {
-					return constants.ShellQuote(abs)
-				}
-				return constants.ShellQuote(cli)
-			}
-			if found != "" {
-				return constants.ShellQuote(found)
-			}
-		}
-	}
-	for _, fb := range []string{"agy", "claude", "codex"} {
-		if p := constants.WhichExecutable(fb); p != "" {
-			return constants.ShellQuote(p)
-		}
-	}
-	return ""
 }
 
 func nvimRPCEnv() []string {
@@ -152,7 +114,7 @@ func marshalJSONNoEscape(v any) string {
 
 // EvalWithFallback evaluates expr via AF_UNIX MsgPack-RPC with headless nvim CLI fallback.
 func EvalWithFallback(sock, expr string) string {
-	if sock == "" || !constants.IsSocketPath(sock) {
+	if sock == "" || !envpath.IsSocketPath(sock) {
 		return ""
 	}
 	status, res := Call(sock, "nvim_eval", []string{expr}, 5*time.Second)
@@ -172,7 +134,7 @@ func EvalWithFallback(sock, expr string) string {
 
 // ExecLuaWithFallback executes a Lua chunk with structured args via nvim_exec_lua RPC (with CLI fallback).
 func ExecLuaWithFallback(sock, code string, args ...any) (string, bool) {
-	if sock == "" || !constants.IsSocketPath(sock) {
+	if sock == "" || !envpath.IsSocketPath(sock) {
 		return "", false
 	}
 	if args == nil {
@@ -190,14 +152,15 @@ func ExecLuaWithFallback(sock, code string, args ...any) (string, bool) {
 		return "", false
 	}
 	payload := append([]any{code}, args...)
-	expr := `luaeval("(function() local fn=assert(loadstring(_A[1])); return fn(unpack(_A,2)) end)()", ` +
-		marshalJSONNoEscape(payload) + `)`
+	jsonLit := strings.ReplaceAll(marshalJSONNoEscape(payload), "'", "''")
+	expr := `luaeval("(function() local fn=assert(loadstring(_A[1])); return fn(unpack(_A,2)) end)()", json_decode('` +
+		jsonLit + `'))`
 	return runNvimHeadlessExpr(nvimBin, sock, expr)
 }
 
 // SendWithFallback sends keys via AF_UNIX MsgPack-RPC with headless nvim CLI fallback.
 func SendWithFallback(sock, keys string) bool {
-	if sock == "" || !constants.IsSocketPath(sock) {
+	if sock == "" || !envpath.IsSocketPath(sock) {
 		return false
 	}
 	status, _ := Call(sock, "nvim_input", []string{keys}, 5*time.Second)
@@ -292,7 +255,7 @@ func RefreshSessionEditorOnAIDone(tc *tmux.Client, sess, workdir, sock string) b
 	if effSock == "" && sess != "" && tc != nil {
 		effSock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
-	if effSock == "" || !constants.IsLiveSocket(effSock) {
+	if effSock == "" || !envpath.IsLiveSocket(effSock) {
 		return false
 	}
 	status, _ := CallAny(effSock, "nvim_exec_lua", []any{aiDoneLua, []any{workdir}}, 500*time.Millisecond)
@@ -310,7 +273,7 @@ func RefreshTargetSessionImages(tc *tmux.Client, targetArg string) int {
 		return 0
 	}
 	sock := EnsureSessionEditorSocket(tc, sess, rawSock, "")
-	if sock == "" || !constants.IsLiveSocket(sock) {
+	if sock == "" || !envpath.IsLiveSocket(sock) {
 		return 0
 	}
 	status, _ := Call(sock, "nvim_eval", []string{refreshImagesExpr}, 3*time.Second)
@@ -332,7 +295,9 @@ end
 vim.cmd("stopinsert")
 vim.cmd("silent! normal! m'")
 if vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":p") ~= vim.fn.fnamemodify(fp, ":p") then
-  vim.cmd("keepjumps silent! edit " .. vim.fn.fnameescape(fp))
+  if type(fp) == "string" and not fp:find("[\r\n]") then
+    vim.cmd("keepjumps silent! edit " .. vim.fn.fnameescape(fp))
+  end
 end
 if type(line_n) == "number" and line_n > 0 then
   vim.cmd(string.format("keepjumps silent! call cursor(%d, 1) | silent! normal! zz", line_n))
@@ -344,7 +309,7 @@ func RemoteFile(sock, filePath, line, fallbackDir string) {
 	fbDir := fallbackDir
 	if fbDir == "" && strings.HasPrefix(filePath, "/") {
 		cand := filepath.Dir(filePath)
-		if constants.IsDir(cand) {
+		if envpath.IsDir(cand) {
 			fbDir = cand
 		}
 	}
@@ -357,7 +322,7 @@ func RemoteFile(sock, filePath, line, fallbackDir string) {
 
 // ModifiedBufCount returns the count of non-empty modified file buffers open on sock.
 func ModifiedBufCount(sock string) int {
-	if sock == "" || !constants.IsSocketPath(sock) {
+	if sock == "" || !envpath.IsSocketPath(sock) {
 		return 0
 	}
 	modExpr := `len(filter(getbufinfo({"bufmodified": 1}), ` +
@@ -385,23 +350,23 @@ func SendEditorLaunchKeys(tc *tmux.Client, paneID, sock, initialFile string) {
 			if parent := filepath.Dir(sock); parent != "" {
 				_ = os.MkdirAll(parent, 0o700)
 			}
-			if constants.IsSocketPath(sock) && !constants.IsLiveSocket(sock) {
+			if envpath.IsSocketPath(sock) && !envpath.IsLiveSocket(sock) {
 				_ = os.Remove(sock)
 			}
 		}
 		tc.Runner.Run("set-option", "-p", "-t", paneID, "@ide_nvim_launch_ts", strconv.FormatInt(time.Now().Unix(), 10))
-		pathNvim := constants.WhichExecutable("nvim")
+		pathNvim := envpath.WhichExecutable("nvim")
 		useBare := filepath.Base(nvimBin) == "nvim" && !strings.Contains(nvimBin, "/mise/") && nvimBin == pathNvim
-		cmdName := constants.ShellQuote(nvimBin)
+		cmdName := shellutil.ShellQuote(nvimBin)
 		if useBare {
 			cmdName = "nvim"
 		}
-		launchCmd := " " + cmdName + " --listen " + constants.ShellQuote(sock)
+		launchCmd := " " + cmdName + " --listen " + shellutil.ShellQuote(sock)
 		if initialFile != "" {
-			launchCmd += " " + constants.ShellQuote(initialFile)
+			launchCmd += " " + shellutil.ShellQuote(initialFile)
 		}
 		tc.Runner.Run("send-keys", "-t", paneID, launchCmd, "C-m")
-	} else if constants.WhichExecutable("vim") != "" {
+	} else if envpath.WhichExecutable("vim") != "" {
 		tc.Runner.Run("set-option", "-p", "-t", paneID, "@ide_nvim_launch_ts", strconv.FormatInt(time.Now().Unix(), 10))
 		tc.Runner.Run("send-keys", "-t", paneID, " vim", "C-m")
 	}
@@ -442,7 +407,7 @@ func BindNvimServerSocket(candSock, targetSock, sess string) bool {
 	if candSock == "" || targetSock == "" {
 		return false
 	}
-	if constants.IsLiveSocket(targetSock) {
+	if envpath.IsLiveSocket(targetSock) {
 		return true
 	}
 	if parent := filepath.Dir(targetSock); parent != "" {
@@ -450,11 +415,11 @@ func BindNvimServerSocket(candSock, targetSock, sess string) bool {
 			return false
 		}
 	}
-	if constants.IsSocketPath(targetSock) {
+	if envpath.IsSocketPath(targetSock) {
 		_ = os.Remove(targetSock)
 	}
 	out, ok := ExecLuaWithFallback(candSock, bindServerLua, targetSock, sess)
-	return ok && out == "1" && constants.IsLiveSocket(targetSock)
+	return ok && out == "1" && envpath.IsLiveSocket(targetSock)
 }
 
 // HealEditorNvimSocket ensures @ide_socket is bound if Neovim is already running in editorPane.
@@ -462,7 +427,7 @@ func HealEditorNvimSocket(tc *tmux.Client, editorPane, sock, sess, panePIDHint s
 	if sock == "" {
 		return false
 	}
-	if constants.IsLiveSocket(sock) {
+	if envpath.IsLiveSocket(sock) {
 		return true
 	}
 	if editorPane == "" {
@@ -495,13 +460,9 @@ func EnsureSessionEditorSocket(tc *tmux.Client, sess, sock, editorPane string) s
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
 	if sock == "" {
-		rt := os.Getenv("XDG_RUNTIME_DIR")
-		if rt == "" {
-			rt = "/tmp"
-		}
-		sock = filepath.Join(rt, "nvim-ide-"+sess+".sock")
+		sock = envpath.DefaultSessionSocketPath(sess)
 	}
-	if constants.IsLiveSocket(sock) {
+	if envpath.IsLiveSocket(sock) {
 		return sock
 	}
 	edPane := editorPane
@@ -521,7 +482,7 @@ func HealTargetSessionSocket(tc *tmux.Client, targetArg string) int {
 		return 1
 	}
 	sock := EnsureSessionEditorSocket(tc, sess, "", "")
-	if sock != "" && constants.IsLiveSocket(sock) {
+	if sock != "" && envpath.IsLiveSocket(sock) {
 		return 0
 	}
 	return 1
@@ -529,7 +490,7 @@ func HealTargetSessionSocket(tc *tmux.Client, targetArg string) int {
 
 // WaitForEditorSocket returns sess's live @ide_socket, awaiting freshly launched nvim --listen.
 func WaitForEditorSocket(tc *tmux.Client, sess, sock string, timeout time.Duration) string {
-	if sock != "" && constants.IsLiveSocket(sock) {
+	if sock != "" && envpath.IsLiveSocket(sock) {
 		return sock
 	}
 	if sess == "" {
@@ -540,7 +501,7 @@ func WaitForEditorSocket(tc *tmux.Client, sess, sock string, timeout time.Durati
 	}
 	edPane := tc.ResolveRolePane(sess, "editor", "@ide_editor_pane", "NVIM_IDE_PANE")
 	sock = EnsureSessionEditorSocket(tc, sess, sock, edPane)
-	if sock != "" && constants.IsLiveSocket(sock) {
+	if sock != "" && envpath.IsLiveSocket(sock) {
 		return sock
 	}
 	if edPane == "" || sock == "" {
@@ -553,11 +514,69 @@ func WaitForEditorSocket(tc *tmux.Client, sess, sock string, timeout time.Durati
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		time.Sleep(25 * time.Millisecond)
-		if constants.IsLiveSocket(sock) {
+		if envpath.IsLiveSocket(sock) {
 			return sock
 		}
 	}
 	return EnsureSessionEditorSocket(tc, sess, sock, edPane)
+}
+
+// NotifySessionEditorImages triggers capability-gated refresh_home_settings_images asynchronously.
+func NotifySessionEditorImages(tc *tmux.Client, sess string) {
+	if tc == nil {
+		return
+	}
+	rawSock := tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
+	sock := rawSock
+	if sock == "" && sess != "" {
+		sock = envpath.DefaultSessionSocketPath(sess)
+	}
+	nvimBin := ResolveNvimBin()
+	if sock == "" || nvimBin == "" {
+		return
+	}
+	targetSrv := ""
+	expr := "luaeval('(_G.refresh_home_settings_images and _G.refresh_home_settings_images()) or 0')"
+	if envpath.IsLiveSocket(sock) {
+		targetSrv = sock
+	} else {
+		edPane := tc.ResolveRolePane(sess, "editor", "@ide_editor_pane", "NVIM_IDE_PANE")
+		if edPane != "" {
+			edPID := tc.Out("display-message", "-p", "-t", edPane, "#{pane_pid}")
+			cands := proc.DiscoverPaneNvimSockets(edPID, sock)
+			if len(cands) > 0 {
+				if parent := filepath.Dir(sock); parent != "" {
+					_ = os.MkdirAll(parent, 0o700)
+				}
+				targetSrv = cands[0]
+				luaEsc := strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\n", "", "\r", "")
+				escS := luaEsc.Replace(sock)
+				escN := luaEsc.Replace(sess)
+				luaFn := "(function() if #vim.api.nvim_list_uis() > 0 and (vim.env.NVIM or '') == '' then " +
+					"local s='" + escS + "'; local u=vim.uv or vim.loop; local has=false; " +
+					"for _,v in ipairs(vim.fn.serverlist()) do if v==s then " +
+					"if u and u.fs_stat(s) then has=true else pcall(vim.fn.serverstop,s) end; break end end; " +
+					"if not has then " +
+					"local st = u and u.fs_stat(s) or nil; " +
+					"if st and st.type == 'socket' then pcall(u.fs_unlink, s) end; " +
+					"local ok,r=pcall(vim.fn.serverstart,s); has=(ok and r==s) end; " +
+					"if has then vim.env.NVIM_IDE_SOCKET=s; vim.env.IDE_SESSION='" + escN + "' end end; " +
+					"return (_G.refresh_home_settings_images and _G.refresh_home_settings_images()) or 0 end)()"
+				expr = `luaeval("` + strings.ReplaceAll(strings.ReplaceAll(luaFn, `\`, `\\`), `"`, `\"`) + `")`
+				if rawSock == "" {
+					tc.SetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET", sock)
+				}
+			}
+		}
+	}
+	if targetSrv == "" {
+		return
+	}
+	cmd := []string{nvimBin, "--headless", "--server", targetSrv, "--remote-expr", expr}
+	if tBin := envpath.WhichExecutable("timeout"); tBin != "" {
+		cmd = append([]string{tBin, "3"}, cmd...)
+	}
+	tmux.SpawnDetached(cmd, nvimRPCEnv())
 }
 
 // EnsureEditorNvimRunning heals @ide_socket on a running Editor Neovim, or relaunches if exited to a shell.
@@ -565,7 +584,7 @@ func EnsureEditorNvimRunning(
 	tc *tmux.Client,
 	editorPane, sock, initialFile, cachedCmd, cachedLaunchTS, sess, panePIDHint string,
 ) bool {
-	if editorPane == "" || sock == "" || constants.IsLiveSocket(sock) || ResolveNvimBin() == "" {
+	if editorPane == "" || sock == "" || envpath.IsLiveSocket(sock) || ResolveNvimBin() == "" {
 		return false
 	}
 	var cmd, launchTS, panePID string
@@ -591,13 +610,13 @@ func EnsureEditorNvimRunning(
 	if panePID != "" && HealEditorNvimSocket(tc, editorPane, sock, sess, panePID) {
 		return false
 	}
-	if cmd == "" || strings.Contains(cmd, "nvim") || cmd == "vim" || cmd == "vi" {
+	if cmd == "" || !proc.IsBareShellCmd(cmd) {
 		return false
 	}
 	if ts, err := strconv.ParseInt(launchTS, 10, 64); err == nil && (time.Now().Unix()-ts) < 5 {
 		return false
 	}
-	if constants.IsSocketPath(sock) {
+	if envpath.IsOwnedSocketPath(sock) {
 		_ = os.Remove(sock)
 	}
 	SendEditorLaunchKeys(tc, editorPane, sock, initialFile)

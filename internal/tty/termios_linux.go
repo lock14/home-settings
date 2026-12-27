@@ -1,6 +1,6 @@
 //go:build linux
 
-package keys
+package tty
 
 import (
 	"syscall"
@@ -94,6 +94,11 @@ func WaitReadable(fd int, timeout time.Duration) bool {
 		ms = 1
 	}
 	var events [1]syscall.EpollEvent
-	n, err := syscall.EpollWait(epfd, events[:], ms)
-	return err == nil && n > 0
+	for {
+		n, err := syscall.EpollWait(epfd, events[:], ms)
+		if err == syscall.EINTR {
+			continue
+		}
+		return err == nil && n > 0
+	}
 }

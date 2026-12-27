@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -16,7 +17,9 @@ import (
 	"syscall"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/nvimrpc"
+	"github.com/lock14/home-settings/internal/shellutil"
 	"github.com/lock14/home-settings/internal/tmux"
 )
 
@@ -51,12 +54,7 @@ func userLoginShell(tc *tmux.Client) string {
 }
 
 func switcherLockPath(sockHint string) string {
-	base := "/tmp"
-	if rt := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); rt != "" {
-		if st, err := os.Stat(rt); err == nil && st.IsDir() {
-			base = rt
-		}
-	}
+	base := envpath.PrivateRuntimeDir()
 	uidS := strconv.Itoa(os.Getuid())
 	rawSock := strings.TrimSpace(sockHint)
 	if rawSock == "" {
@@ -93,7 +91,7 @@ func WithSwitcherLockDefer(swSess, sockHint string, fn func(hasSignal func() boo
 	return withSwitcherLock(swSess, sockHint, false, fn)
 }
 
-func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal func() bool)) os.Signal {
+func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal func() bool)) (firstSig os.Signal) {
 	sigCh := make(chan os.Signal, 4)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	var mu sync.Mutex
@@ -115,17 +113,36 @@ func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal f
 	}()
 
 	var lockFile *os.File
+	lockFailed := false
 	if swSess != "" || sockHint != "" {
-		if f, err := os.OpenFile(switcherLockPath(sockHint), os.O_CREATE|os.O_RDWR, 0o600); err == nil {
-			if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err == nil {
-				lockFile = f
-			} else {
+		f, err := os.OpenFile(switcherLockPath(sockHint), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+		if err != nil {
+			lockFailed = true
+		} else {
+			uid := uint32(os.Getuid())
+			if st, serr := f.Stat(); serr != nil {
 				_ = f.Close()
+				lockFailed = true
+			} else if sys, ok := st.Sys().(*syscall.Stat_t); ok && sys.Uid != uid {
+				_ = f.Close()
+				lockFailed = true
+			} else {
+				for {
+					ferr := syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+					if ferr == nil {
+						lockFile = f
+						break
+					}
+					if !errors.Is(ferr, syscall.EINTR) {
+						_ = f.Close()
+						lockFailed = true
+						break
+					}
+				}
 			}
 		}
 	}
 
-	var firstSig os.Signal
 	defer func() {
 		if lockFile != nil {
 			_ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
@@ -146,6 +163,10 @@ func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal f
 		}
 	}()
 
+	if lockFailed {
+		return nil
+	}
+
 	hasSignal := func() bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -161,7 +182,7 @@ func withSwitcherLock(swSess, sockHint string, reraise bool, fn func(hasSignal f
 }
 
 func saveZoomedEditorView(ideSock string) string {
-	if ideSock == "" || !constants.IsLiveSocket(ideSock) {
+	if ideSock == "" || !envpath.IsLiveSocket(ideSock) {
 		return ""
 	}
 	raw := nvimrpc.EvalWithFallback(ideSock, "json_encode(winsaveview())")
@@ -179,7 +200,7 @@ func restoreZoomedEditorView(tc *tmux.Client, sess, savedView, sockHint string) 
 	if sock == "" {
 		sock = tc.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
 	}
-	if sock == "" || !constants.IsLiveSocket(sock) {
+	if sock == "" || !envpath.IsLiveSocket(sock) {
 		return
 	}
 	luaRestore := "(function(s) local ok, v = pcall(vim.fn.json_decode, s); " +
@@ -394,7 +415,7 @@ func CallerSwitcherSession(tc *tmux.Client, targetArg string) string {
 				"#{pid}", "#{session_name}", "#{@ide_sw_docked_sess}", "#{@ide_sw_selected_sess}",
 			}, constants.TmuxSep))
 			if strings.Contains(info, constants.TmuxSep) {
-				p := constants.SplitPad(info, constants.TmuxSep, 4)
+				p := shellutil.SplitPad(info, constants.TmuxSep, 4)
 				pid, sname := strings.TrimSpace(p[0]), strings.TrimSpace(p[1])
 				dockedS, selS := strings.TrimSpace(p[2]), strings.TrimSpace(p[3])
 				if pid == parts[len(parts)-2] && constants.IsSwitcherSessionName(sname) {
@@ -455,7 +476,7 @@ func undockSwitcherLocked(tc *tmux.Client, swSess string) string {
 	if !strings.Contains(info, constants.TmuxSep) {
 		return ""
 	}
-	p := constants.SplitPad(info, constants.TmuxSep, 11)
+	p := shellutil.SplitPad(info, constants.TmuxSep, 11)
 	isSw, fzfPane, slotPane, dockedPane, dockedSess, wasZoomed, zoomedPane, savedCopyPos, savedEdView, swWin, swZoom :=
 		strings.TrimSpace(p[0]), strings.TrimSpace(p[1]), strings.TrimSpace(p[2]),
 		strings.TrimSpace(p[3]), strings.TrimSpace(p[4]), strings.TrimSpace(p[5]),
@@ -578,7 +599,7 @@ func undockSwitcherLocked(tc *tmux.Client, swSess string) string {
 				wd = initR
 			}
 			if wd == "" {
-				wd = constants.SafeGetwd()
+				wd = envpath.SafeGetwd()
 			}
 			if initR == "" {
 				initR = wd
@@ -608,7 +629,7 @@ func undockSwitcherLocked(tc *tmux.Client, swSess string) string {
 			if edP != "" {
 				respArgs = append(respArgs, "-e", "NVIM_IDE_PANE="+edP)
 			}
-			respArgs = append(respArgs, "exec "+constants.ShellQuote(userLoginShell(tc))+" -l")
+			respArgs = append(respArgs, "exec "+shellutil.ShellQuote(userLoginShell(tc))+" -l")
 			tc.Runner.Run(respArgs...)
 			aiPair := []tmux.IdeVarPair{{Opt: "@ide_ai_pane", Env: "IDE_AI_PANE", Val: slotPane}}
 			tc.SetIdeVars(slotOwner, append(aiPair, deadReset...))

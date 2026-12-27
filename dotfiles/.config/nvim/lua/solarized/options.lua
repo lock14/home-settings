@@ -135,9 +135,11 @@ function M.setup()
 
     -- Backup and persistent undo
     opt.backup = false
-    opt.writebackup = false
+    opt.writebackup = true
     opt.swapfile = false
     opt.undofile = true
+    opt.modeline = false
+    opt.exrc = false
 
     -- Responsiveness and live buffer reloading
     opt.updatetime = 250

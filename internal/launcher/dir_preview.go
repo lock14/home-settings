@@ -9,7 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/ansi"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/fleet"
 	"github.com/lock14/home-settings/internal/hooks"
 	"github.com/lock14/home-settings/internal/keymap"
@@ -24,7 +25,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 	if candRaw == "" {
 		return 0
 	}
-	candAbs, err := filepath.Abs(constants.ExpandUser(candRaw))
+	candAbs, err := filepath.Abs(envpath.ExpandUser(candRaw))
 	if err != nil {
 		return 0
 	}
@@ -49,7 +50,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 	}
 	cRst, cB01, cB0 := col("RESET"), col("BASE01"), col("BASE0")
 	cBlue, cCyan, cGreen, cYellow := col("BLUE"), col("CYAN"), col("GREEN"), col("YELLOW")
-	nf := constants.UseNerdFonts()
+	nf := ansi.UseNerdFonts()
 
 	maxCols := parsePosIntEnv("FZF_PREVIEW_COLUMNS", "COLUMNS", 80)
 	maxLines := parsePosIntEnv("FZF_PREVIEW_LINES", "LINES", 28)
@@ -97,7 +98,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 	if hdrCap < 8 {
 		hdrCap = 8
 	}
-	hdrName := constants.TruncVisible(hdrIco+sessName, hdrCap, ell)
+	hdrName := ansi.TruncVisible(hdrIco+sessName, hdrCap, ell)
 	var statusSfx string
 	if activeEntry != nil {
 		stLbl := activeEntry.StateLabel
@@ -122,17 +123,17 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 		cGit = cGreen
 	}
 
-	pathVal := constants.TruncVisible(constants.ShortenHome(candAbs), valBudget, ell)
+	pathVal := ansi.TruncVisible(envpath.ShortenHome(candAbs), valBudget, ell)
 	out := []string{
 		fmt.Sprintf("%s%s%s  %s", cBlue, hdrName, cRst, statusSfx),
 		fmt.Sprintf("%sPath     :%s %s%s%s", cB01, cRst, cB0, pathVal, cRst),
 	}
 	absResolved, _ := filepath.Abs(resolvedDir)
 	if absResolved != candAbs {
-		targetVal := constants.TruncVisible(constants.ShortenHome(resolvedDir), valBudget, ell)
+		targetVal := ansi.TruncVisible(envpath.ShortenHome(resolvedDir), valBudget, ell)
 		out = append(out, fmt.Sprintf("%sTarget   :%s %s%s%s", cB01, cRst, cB0, targetVal, cRst))
 	}
-	vcsVal := constants.TruncVisible(vcsRes.Detail, valBudget, ell)
+	vcsVal := ansi.TruncVisible(vcsRes.Detail, valBudget, ell)
 	out = append(out, fmt.Sprintf("%sVCS      :%s %s%s%s", cB01, cRst, cGit, vcsVal, cRst))
 
 	var dirsList, filesList []string
@@ -215,12 +216,12 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 			itemCap = 6
 		}
 		for _, it := range combined[:min(limit, len(combined))] {
-			cleanNm := strings.ReplaceAll(strings.ReplaceAll(it.name, "\n", " "), "\r", " ")
+			cleanNm := ansi.SanitizeTerminalText(it.name)
 			if it.isDir {
-				itemTxt := constants.TruncVisible("  "+dirIco+cleanNm+"/", itemCap, ell)
+				itemTxt := ansi.TruncVisible("  "+dirIco+cleanNm+"/", itemCap, ell)
 				out = append(out, fmt.Sprintf("%s%s%s", cBlue, itemTxt, cRst))
 			} else {
-				itemTxt := constants.TruncVisible("  "+fileIco+cleanNm, itemCap, ell)
+				itemTxt := ansi.TruncVisible("  "+fileIco+cleanNm, itemCap, ell)
 				out = append(out, fmt.Sprintf("%s%s%s", cB0, itemTxt, cRst))
 			}
 		}

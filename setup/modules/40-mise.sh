@@ -24,8 +24,47 @@ if [ "$DRY_RUN" = true ]; then
 fi
 
 if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
-    echo "  Installing standalone mise binary..."
-    curl -fsSL https://mise.run | sh
+    echo "  Installing pinned standalone mise binary (SHA-256 verified)..."
+    MISE_VERSION="v2026.12.19"
+    mise_os="$(detect_os)"
+    mise_arch="$(detect_arch)"
+    case "$mise_os" in
+        ubuntu|fedora) mise_plat="linux" ;;
+        macos)         mise_plat="macos" ;;
+        *)
+            echo "Error: Unsupported OS '$mise_os' for pinned mise binary download." >&2
+            exit 1
+            ;;
+    esac
+    case "$mise_arch" in
+        amd64) mise_cpu="x64" ;;
+        arm64) mise_cpu="arm64" ;;
+        *)
+            echo "Error: Unsupported architecture '$mise_arch' for pinned mise binary download." >&2
+            exit 1
+            ;;
+    esac
+    case "${mise_plat}-${mise_cpu}" in
+        linux-x64)   expected_sha="7fee46c8757c9f54917b913f79658f9861b0f9fe02034c415277c94a6958fcf9" ;;
+        linux-arm64) expected_sha="7f2ecbb43caa10644b2ecc0f8e8b31a51005632582f93a74d1cbcce374e4c954" ;;
+        macos-x64)   expected_sha="177958f2fdb405c0172e7d89eea77be0645f3bf88ee7652815fe4d7e98127f39" ;;
+        macos-arm64) expected_sha="ada2d1804276f4c4b7cd0cd289b54929f385ae2a2a55ac413ca79037da155bcd" ;;
+    esac
+    mise_url="https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-${mise_plat}-${mise_cpu}.tar.gz"
+    mise_tmp_dir="$(mktemp -d)"
+    trap 'rm -rf "$mise_tmp_dir" 2>/dev/null || true' EXIT INT TERM
+    mise_tar="$mise_tmp_dir/mise.tar.gz"
+    atomic_download_url "$mise_url" "$mise_tar"
+    actual_sha="$(file_sha256 "$mise_tar" 2>/dev/null || true)"
+    if [ -z "$actual_sha" ] || [ "$actual_sha" != "$expected_sha" ]; then
+        echo "Error: SHA-256 checksum mismatch for $mise_url (expected $expected_sha, got ${actual_sha:-unavailable})" >&2
+        exit 1
+    fi
+    tar -xzf "$mise_tar" -C "$mise_tmp_dir" mise/bin/mise
+    mkdir -p "$HOME/.local/bin"
+    install -m 0755 "$mise_tmp_dir/mise/bin/mise" "$HOME/.local/bin/mise"
+    rm -rf "$mise_tmp_dir"
+    trap - EXIT INT TERM
 fi
 
 MISE_BIN="$(command -v mise || echo "$HOME/.local/bin/mise")"

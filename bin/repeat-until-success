@@ -61,17 +61,19 @@ while getopts ":n:s:d:ht" opt; do
 done
 shift $((OPTIND - 1))
 
-if ! [[ "$MAX_ATTEMPTS" =~ ^[0-9]+$ ]] || [ "$MAX_ATTEMPTS" -le 0 ]; then
+if ! [[ "$MAX_ATTEMPTS" =~ ^[0-9]+$ ]] || [ "$((10#$MAX_ATTEMPTS))" -le 0 ]; then
     echo "Error: -n MAX_ATTEMPTS must be a positive integer" >&2
     usage >&2
     exit 1
 fi
+MAX_ATTEMPTS="$((10#$MAX_ATTEMPTS))"
 
 if ! [[ "$SLEEP_SECONDS" =~ ^[0-9]+$ ]]; then
     echo "Error: -s SLEEP_SECONDS must be a non-negative integer" >&2
     usage >&2
     exit 1
 fi
+SLEEP_SECONDS="$((10#$SLEEP_SECONDS))"
 
 if [ "$#" -eq 0 ]; then
     echo "Error: no command specified" >&2
@@ -79,19 +81,22 @@ if [ "$#" -eq 0 ]; then
     exit 1
 fi
 
+last_rc=1
 for ((i = 1; i <= MAX_ATTEMPTS; i++)); do
-    echo "attempting (attempt $i/$MAX_ATTEMPTS) cmd: $*"
+    echo "attempting (attempt $i/$MAX_ATTEMPTS) cmd: $*" >&2
     if "$@"; then
-        echo "cmd succeeded"
+        echo "cmd succeeded" >&2
         exit 0
+    else
+        exit_code="$?"
+        last_rc="$exit_code"
     fi
-    exit_code="$?"
-    echo "cmd failed with status $exit_code"
+    echo "cmd failed with status $exit_code" >&2
     if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
-        echo "retrying in $SLEEP_SECONDS seconds..."
+        echo "retrying in $SLEEP_SECONDS seconds..." >&2
         sleep "$SLEEP_SECONDS"
     fi
 done
 
 echo "max retries limit of $MAX_ATTEMPTS has been reached" >&2
-exit 1
+exit "$last_rc"

@@ -11,8 +11,9 @@ import (
 	"syscall"
 
 	"github.com/lock14/home-settings/internal/constants"
+	"github.com/lock14/home-settings/internal/envpath"
 	"github.com/lock14/home-settings/internal/hooks"
-	"github.com/lock14/home-settings/internal/proc"
+	"github.com/lock14/home-settings/internal/shellutil"
 )
 
 // TmuxThemeV2Header identifies generated v2 tmux-theme.conf files.
@@ -46,7 +47,7 @@ func (c *Client) CheckIsIdeSession(sess string) bool {
 	if !strings.Contains(info, constants.TmuxSep) {
 		return false
 	}
-	parts := constants.SplitPad(info, constants.TmuxSep, 4)
+	parts := shellutil.SplitPad(info, constants.TmuxSep, 4)
 	return IsIdeSessionMeta(parts[0], parts[1], parts[2], parts[3])
 }
 
@@ -65,7 +66,7 @@ func (c *Client) ResolveSwitcherContext(swSess string) (string, string, string) 
 	if !strings.Contains(raw, constants.TmuxSep) {
 		return "", "", ""
 	}
-	parts := constants.SplitPad(raw, constants.TmuxSep, 4)
+	parts := shellutil.SplitPad(raw, constants.TmuxSep, 4)
 	active := strings.TrimSpace(parts[0])
 	if active == "" {
 		active = strings.TrimSpace(parts[1])
@@ -83,8 +84,8 @@ func (c *Client) ResolveTargetSession(arg string) string {
 			docked, _, _ := c.ResolveSwitcherContext(arg)
 			return docked
 		}
-		isDir := constants.IsDir(arg)
-		if !isDir && constants.SanitizeNameToken(arg) == arg {
+		isDir := envpath.IsDir(arg)
+		if !isDir && shellutil.SanitizeNameToken(arg) == arg {
 			return arg
 		}
 		if c.SessionExists(arg) {
@@ -97,12 +98,12 @@ func (c *Client) ResolveTargetSession(arg string) string {
 			}
 			return hooks.SanitizeSessionName(abs)
 		}
-		return constants.SanitizeNameToken(arg)
+		return shellutil.SanitizeNameToken(arg)
 	}
 	if os.Getenv("TMUX") != "" {
 		return c.CurrentIdeSession()
 	}
-	return hooks.SanitizeSessionName(constants.SafeGetwd())
+	return hooks.SanitizeSessionName(envpath.SafeGetwd())
 }
 
 // GetIdeVar reads an IDE workspace setting from @ide_* user option with session env fallback.
@@ -155,7 +156,7 @@ func (c *Client) SetIdeVars(sess string, pairs []IdeVarPair) {
 
 // NormalizePaneCWD resolves rawCWD or remaps a detached FUSE/mount path onto live anchors.
 func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRootHint string) string {
-	if rawCWD != "" && constants.IsDir(rawCWD) {
+	if rawCWD != "" && envpath.IsDir(rawCWD) {
 		return rawCWD
 	}
 	if sess == "" && (os.Getenv("TMUX") != "" || targetArg != "") {
@@ -179,7 +180,7 @@ func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRoot
 	}
 	var anchors []string
 	for _, a := range []string{workdir, initRoot, os.Getenv("PWD")} {
-		if a != "" && constants.IsDir(a) {
+		if a != "" && envpath.IsDir(a) {
 			anchors = append(anchors, strings.TrimRight(a, "/"))
 		}
 	}
@@ -193,7 +194,7 @@ func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRoot
 			for cur != "" && cur != "/" {
 				if strings.HasSuffix(anc, cur) {
 					cand := anc + cleanRaw[len(cur):]
-					if constants.IsDir(cand) {
+					if envpath.IsDir(cand) {
 						return cand
 					}
 				}
@@ -208,7 +209,7 @@ func (c *Client) NormalizePaneCWD(rawCWD, sess, targetArg, workdirHint, initRoot
 	if len(anchors) > 0 {
 		return anchors[0]
 	}
-	return constants.SafeGetwd()
+	return envpath.SafeGetwd()
 }
 
 // PaneExists returns true when pane ID exists.
@@ -249,7 +250,7 @@ func (c *Client) ResolveMainWin(sess, editorPane, aiPane, termPane string) strin
 	mainWin := c.GetIdeVar(sess, "@ide_main_win", "IDE_MAIN_WIN")
 	if c.WindowExists(mainWin) {
 		info0 := c.Out("display-message", "-p", "-t", mainWin, "#{window_name}"+constants.TmuxSep+"#{session_name}")
-		parts0 := constants.SplitPad(info0, constants.TmuxSep, 2)
+		parts0 := shellutil.SplitPad(info0, constants.TmuxSep, 2)
 		if !strings.HasPrefix(parts0[0], "_ide_park_") && (parts0[1] == "" || parts0[1] == sess) {
 			return mainWin
 		}
@@ -260,7 +261,7 @@ func (c *Client) ResolveMainWin(sess, editorPane, aiPane, termPane string) strin
 		}
 		info := c.Out("display-message", "-p", "-t", p,
 			strings.Join([]string{"#{window_id}", "#{window_name}", "#{session_name}"}, constants.TmuxSep))
-		parts := constants.SplitPad(info, constants.TmuxSep, 3)
+		parts := shellutil.SplitPad(info, constants.TmuxSep, 3)
 		if parts[0] != "" && !strings.HasPrefix(parts[1], "_ide_park_") && (parts[2] == "" || parts[2] == sess) {
 			c.SetIdeVar(sess, "@ide_main_win", "IDE_MAIN_WIN", parts[0])
 			return parts[0]
@@ -370,7 +371,8 @@ func (c *Client) ResolveActiveClient(originSess string) string {
 	return cl
 }
 
-// SpawnDetached launches cmd detached from the current session with stdio redirected to /dev/null.
+// SpawnDetached launches cmd detached from the current session with stdio redirected to /dev/null
+// and reaps the child asynchronously to avoid zombie accumulation.
 func SpawnDetached(args []string, env []string) bool {
 	if len(args) == 0 {
 		return false
@@ -380,69 +382,11 @@ func SpawnDetached(args []string, env []string) bool {
 		cmd.Env = env
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd.Start() == nil
-}
-
-// NotifySessionEditorImages triggers capability-gated refresh_home_settings_images asynchronously.
-func (c *Client) NotifySessionEditorImages(sess string) {
-	rawSock := c.GetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET")
-	sock := rawSock
-	if sock == "" && sess != "" {
-		rt := os.Getenv("XDG_RUNTIME_DIR")
-		if rt == "" {
-			rt = "/tmp"
-		}
-		sock = filepath.Join(rt, "nvim-ide-"+sess+".sock")
+	if cmd.Start() != nil {
+		return false
 	}
-	nvimBin := constants.ResolveMiseToolBin("nvim", "neovim", "")
-	if sock == "" || nvimBin == "" {
-		return
-	}
-	targetSrv := ""
-	expr := "luaeval('(_G.refresh_home_settings_images and _G.refresh_home_settings_images()) or 0')"
-	if constants.IsLiveSocket(sock) {
-		targetSrv = sock
-	} else {
-		edPane := c.ResolveRolePane(sess, "editor", "@ide_editor_pane", "NVIM_IDE_PANE")
-		if edPane != "" {
-			edPID := c.Out("display-message", "-p", "-t", edPane, "#{pane_pid}")
-			cands := proc.DiscoverPaneNvimSockets(edPID, sock)
-			if len(cands) > 0 {
-				if parent := filepath.Dir(sock); parent != "" {
-					_ = os.MkdirAll(parent, 0o700)
-				}
-				targetSrv = cands[0]
-				escS := strings.ReplaceAll(strings.ReplaceAll(sock, `\`, `\\`), `'`, `\'`)
-				escN := strings.ReplaceAll(strings.ReplaceAll(sess, `\`, `\\`), `'`, `\'`)
-				luaFn := "(function() if #vim.api.nvim_list_uis() > 0 and (vim.env.NVIM or '') == '' then " +
-					"local s='" + escS + "'; local u=vim.uv or vim.loop; local has=false; " +
-					"for _,v in ipairs(vim.fn.serverlist()) do if v==s then " +
-					"if u and u.fs_stat(s) then has=true else pcall(vim.fn.serverstop,s) end; break end end; " +
-					"if not has then " +
-					"local st = u and u.fs_stat(s) or nil; " +
-					"if st and st.type == 'socket' then pcall(u.fs_unlink, s) end; " +
-					"local ok,r=pcall(vim.fn.serverstart,s); has=(ok and r==s) end; " +
-					"if has then vim.env.NVIM_IDE_SOCKET=s; vim.env.IDE_SESSION='" + escN + "' end end; " +
-					"return (_G.refresh_home_settings_images and _G.refresh_home_settings_images()) or 0 end)()"
-				expr = `luaeval("` + strings.ReplaceAll(strings.ReplaceAll(luaFn, `\`, `\\`), `"`, `\"`) + `")`
-				if rawSock == "" {
-					c.SetIdeVar(sess, "@ide_socket", "NVIM_IDE_SOCKET", sock)
-				}
-			}
-		}
-	}
-	if targetSrv == "" {
-		return
-	}
-	cmd := []string{nvimBin, "--headless", "--server", targetSrv, "--remote-expr", expr}
-	if tBin := constants.WhichExecutable("timeout"); tBin != "" {
-		cmd = append([]string{tBin, "3"}, cmd...)
-	}
-	env := os.Environ()
-	if os.Getenv("NVIM_LOG_FILE") == "" {
-		env = append(env, "NVIM_LOG_FILE=/dev/null")
-	}
-	SpawnDetached(cmd, env)
+	go func() { _ = cmd.Wait() }()
+	return true
 }
 
 func (c *Client) inferEnvSession() string {
@@ -475,7 +419,7 @@ func (c *Client) inferEnvSession() string {
 	sOut := c.Out("list-sessions", "-F", fmtStr)
 	bestTS := int64(-1)
 	for _, ln := range strings.Split(sOut, "\n") {
-		cols := constants.SplitPad(ln, constants.TmuxSep, 6)
+		cols := shellutil.SplitPad(ln, constants.TmuxSep, 6)
 		if !IsIdeSessionMeta(cols[2], cols[3], cols[4], cols[5]) {
 			continue
 		}
@@ -529,7 +473,7 @@ func (c *Client) IsSSHSession(targetArg string) bool {
 		}
 	}
 	hasTmuxEnv := os.Getenv("TMUX") != "" || os.Getenv("TMUX_TMPDIR") != "" || allowTmuxEnvFallback.Load()
-	if hasTmuxEnv && constants.WhichExecutable("tmux") != "" {
+	if hasTmuxEnv && envpath.WhichExecutable("tmux") != "" {
 		envLines := c.collectTmuxEnvLines(targetArg)
 		seen := make(map[string]bool)
 		for _, ln := range envLines {

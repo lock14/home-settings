@@ -166,7 +166,7 @@ function M.resolve_active_theme_palette(_)
     if vim.fn.filereadable(theme_file) == 1 then
         parsed = parse_theme_file_kv(theme_file)
         found_file = true
-    elseif requested_slug ~= "" then
+    elseif requested_slug ~= "" and requested_slug:match("^[a-z0-9][a-z0-9_-]*$") then
         local search_dirs = theme_search_dirs(cfg_home)
         for _, dir in ipairs(search_dirs) do
             for _, ext in ipairs({ ".theme", ".conf" }) do

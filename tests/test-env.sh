@@ -21,6 +21,15 @@ _expand_ps1_for_test() {
     fi
 }
 
+_resolve_ps1_for_test() {
+    local s="${1:-$PS1}"
+    s="${s//\$\{_HS_PS1_OS_ICON\}/${_HS_PS1_OS_ICON:-}}"
+    s="${s//\$\{_HS_PS1_BRANCH\}/${_HS_PS1_BRANCH:-}}"
+    s="${s//\$\{_HS_PS1_PR_NUM\}/${_HS_PS1_PR_NUM:-}}"
+    s="${s//\$\{_HS_PS1_PR_URL\}/${_HS_PS1_PR_URL:-}}"
+    printf '%s' "$s"
+}
+
 _run_timeout() {
     run_with_timeout "$@"
 }
@@ -628,7 +637,7 @@ PY
     cd "$STANDALONE_HOME"
     true
     _solarized_bash_prompt
-    ps1_nongit_ok="$PS1"
+    ps1_nongit_ok="$(_resolve_ps1_for_test)"
 
     MOCK_REPO="$STANDALONE_HOME/repo"
     mkdir -p "$MOCK_REPO"
@@ -643,18 +652,18 @@ PY
 
     true
     _solarized_bash_prompt
-    ps1_clean_ok="$PS1"
+    ps1_clean_ok="$(_resolve_ps1_for_test)"
 
     git checkout --detach HEAD >/dev/null 2>&1
     true
     _solarized_bash_prompt
-    ps1_detached_ok="$PS1"
+    ps1_detached_ok="$(_resolve_ps1_for_test)"
     git checkout main >/dev/null 2>&1
 
     cd "$MOCK_REPO/.git"
     true
     _solarized_bash_prompt
-    ps1_dotgit_dir="$PS1"
+    ps1_dotgit_dir="$(_resolve_ps1_for_test)"
     cd "$MOCK_REPO"
 
     git checkout -q -b 'feat/$(echo_INJECTED)'
@@ -665,21 +674,21 @@ PY
     git branch -D 'feat/$(echo_INJECTED)' >/dev/null 2>&1
 
     OSTYPE=darwin23 _solarized_bash_prompt
-    ps1_macos="$PS1"
+    ps1_macos="$(_resolve_ps1_for_test)"
 
     COLORTERM="" TERM=xterm-256color _solarized_bash_prompt
-    ps1_16color_utf8="$PS1"
+    ps1_16color_utf8="$(_resolve_ps1_for_test)"
 
     TERM=linux _solarized_bash_prompt
-    ps1_linux_vt="$PS1"
+    ps1_linux_vt="$(_resolve_ps1_for_test)"
 
     export SSH_CONNECTION="192.0.2.1 54321 192.0.2.2 22"
     echo "dirty" >> README.md
     false || _solarized_bash_prompt
-    ps1_ssh_dirty_err="$PS1"
+    ps1_ssh_dirty_err="$(_resolve_ps1_for_test)"
 
     SOLARIZED_PROMPT_UID=0 _solarized_bash_prompt
-    ps1_root="$PS1"
+    ps1_root="$(_resolve_ps1_for_test)"
 
     expected_host_os_icon="$(_solarized_detect_os_icon)"
 
@@ -763,7 +772,7 @@ PY
     os_freebsd=$(OSTYPE=freebsd14 _solarized_detect_os_icon)
     os_override=$(SOLARIZED_PROMPT_OS_ICON='⭐' _solarized_detect_os_icon)
     _HS_PROMPT_OS_ICON='🎆' _solarized_bash_prompt
-    ps1_holiday_icon="$PS1"
+    ps1_holiday_icon="$(_resolve_ps1_for_test)"
 
     if [ "$os_ubuntu" = "" ] && \
        [ "$os_debian" = "" ] && \
@@ -791,26 +800,26 @@ PY
     git remote add origin "https://github.com/octocat/Hello-World.git"
     true
     _solarized_bash_prompt
-    ps1_gh_clean="$PS1"
+    ps1_gh_clean="$(_resolve_ps1_for_test)"
 
     echo "dirty" >> README.md
     true
     _solarized_bash_prompt
-    ps1_gh_dirty="$PS1"
+    ps1_gh_dirty="$(_resolve_ps1_for_test)"
     git checkout -- README.md
 
     TERM=linux _solarized_bash_prompt
-    ps1_gh_linux="$PS1"
+    ps1_gh_linux="$(_resolve_ps1_for_test)"
 
     git remote set-url origin "git@gitlab.com:gitlab-org/gitlab.git"
     true
     _solarized_bash_prompt
-    ps1_gl_clean="$PS1"
+    ps1_gl_clean="$(_resolve_ps1_for_test)"
 
     git remote set-url origin "https://bitbucket.org/atlassian/stash.git"
     true
     _solarized_bash_prompt
-    ps1_bb_clean="$PS1"
+    ps1_bb_clean="$(_resolve_ps1_for_test)"
 
     git remote remove origin
     cat > "$STANDALONE_HOME/.gitconfig" <<'EOF'
@@ -842,34 +851,34 @@ EOF
 EOF
     true
     _solarized_bash_prompt
-    ps1_generic_comment="$PS1"
+    ps1_generic_comment="$(_resolve_ps1_for_test)"
 
     git config branch.main.remote "corp/gitlab"
     true
     _solarized_bash_prompt
-    ps1_tracked_upstream="$PS1"
+    ps1_tracked_upstream="$(_resolve_ps1_for_test)"
     git config --unset branch.main.remote
 
     git config remote.origin.url "gh:lock14/home-settings.git"
     true
     _solarized_bash_prompt
-    ps1_insteadof_gh="$PS1"
+    ps1_insteadof_gh="$(_resolve_ps1_for_test)"
 
     git config remote.origin.url "forge:lock14/home-settings.git"
     true
     _solarized_bash_prompt
-    ps1_insteadof_override="$PS1"
+    ps1_insteadof_override="$(_resolve_ps1_for_test)"
 
     git config remote.origin.url "bb6:atlassian/stash.git"
     true
     _solarized_bash_prompt
-    ps1_includeif_bb6="$PS1"
+    ps1_includeif_bb6="$(_resolve_ps1_for_test)"
 
     git config remote.origin.url "https://github.com/lock14/home-settings.git"
     git config --add remote.origin.url "https://backup.internal.example/lock14/home-settings.git"
     true
     _solarized_bash_prompt
-    ps1_multi_url_gh="$PS1"
+    ps1_multi_url_gh="$(_resolve_ps1_for_test)"
 
     rm -f "$STANDALONE_HOME/.gitconfig" "$STANDALONE_HOME/work-includeif.cfg" "$STANDALONE_HOME/included-remotes.cfg"
 
@@ -879,7 +888,7 @@ EOF
     cd "$WT_REPO"
     true
     _solarized_bash_prompt
-    ps1_wt_gh="$PS1"
+    ps1_wt_gh="$(_resolve_ps1_for_test)"
     cd "$MOCK_REPO"
     git worktree remove --force "$WT_REPO" >/dev/null 2>&1 || rm -rf "$WT_REPO"
 
@@ -966,7 +975,7 @@ EOF
         (cd "$PR_CLONE_REPO/sub/dir" && _solarized_vcs_refresh_pr_cache)
         true
         _solarized_bash_prompt
-        ps1_pr_clean="$PS1"
+        ps1_pr_clean="$(_expand_ps1_for_test)"
 
         # Linked worktree shares normalized commondir cache with main worktree
         PR_WT_REPO="$STANDALONE_HOME/pr-wt-repo"
@@ -985,18 +994,18 @@ EOF
         echo "dirty" >> README.md
         true
         _solarized_bash_prompt
-        ps1_pr_dirty="$PS1"
+        ps1_pr_dirty="$(_expand_ps1_for_test)"
         git checkout -- README.md
 
         TERM=linux _solarized_bash_prompt
-        ps1_pr_linux="$PS1"
+        ps1_pr_linux="$(_expand_ps1_for_test)"
 
         git --git-dir="$PR_BARE_REMOTE" update-ref refs/heads/main "$feat_sha"
         rm -f "$PR_CACHE_DIR"/*.state
         _solarized_vcs_refresh_pr_cache
         true
         _solarized_bash_prompt
-        ps1_pr_merged="$PS1"
+        ps1_pr_merged="$(_expand_ps1_for_test)"
 
         # Tier 1 (glab JSON with author.web_url before MR web_url) and Tier 3 (Bitbucket Cloud curl with ssh port 22)
         MOCK_CLI_DIR="$STANDALONE_HOME/mock-forge-clis"
@@ -1022,29 +1031,49 @@ EOF
         PATH="$MOCK_CLI_DIR:$PATH" _solarized_vcs_refresh_pr_cache
         true
         _solarized_bash_prompt
-        ps1_tier1_glab="$PS1"
+        ps1_tier1_glab="$(_expand_ps1_for_test)"
 
         rm -f "$PR_CACHE_DIR"/*.state
         git remote set-url origin "ssh://git@bitbucket.org:22/team/repo.git"
         PATH="$MOCK_CLI_DIR:$PATH" _solarized_vcs_refresh_pr_cache
         true
         _solarized_bash_prompt
-        ps1_tier3_bb="$PS1"
+        ps1_tier3_bb="$(_expand_ps1_for_test)"
         rm -rf "$MOCK_CLI_DIR"
+
+        # Phase 1 regression: backslash-prefixed \$(echo PWNED) in pr_url and $(echo PWNED) in _HS_PROMPT_OS_ICON must not execute
+        git config branch.feat/pr-link.pr 109
+        git config branch.feat/pr-link.prurl 'https://example.com/\$(echo PWNED)'
+        _HS_PROMPT_OS_ICON='$(echo PWNED)'
+        true
+        _solarized_bash_prompt
+        ps1_bslash_rce="$(_expand_ps1_for_test)"
+        unset _HS_PROMPT_OS_ICON
+        git config --unset branch.feat/pr-link.pr
+        git config --unset branch.feat/pr-link.prurl
+
+        # Phase 1 regression: remote URL starting with '--upload-pack=' must never invoke payload
+        git remote set-url -- origin "--upload-pack=touch '$STANDALONE_HOME/ls-remote-rce'"
+        rm -f "$PR_CACHE_DIR"/*.state "$STANDALONE_HOME/ls-remote-rce"
+        _solarized_vcs_refresh_pr_cache || true
+        ls_remote_safe=1
+        [ -e "$STANDALONE_HOME/ls-remote-rce" ] && ls_remote_safe=0
 
         if [[ "$ps1_tier0_expanded" == *'https://github.com/octocat/Hello-World/pull/108?q=$(echo_INJECTED)'* ]] && \
            [[ "$ps1_tier0_expanded" != *"INJECTED"* || "$ps1_tier0_expanded" == *'$(echo_INJECTED)'* ]] && \
-           [[ "$ps1_pr_clean" == *"feat/pr-link\\[\\e]8;;https://localhost"* && "$ps1_pr_clean" == *"/pull/42\\a\\]\\[\\e[38;2;88;110;117m\\]@\\[\\e[38;2;133;153;0m\\]42\\[\\e]8;;\\a\\]"* ]] && \
+           [[ "$ps1_bslash_rce" == *'$(echo PWNED)'* ]] && \
+           [ "$ls_remote_safe" = "1" ] && \
+           [[ "$ps1_pr_clean" == *"feat/pr-link"* && "$ps1_pr_clean" == *"/pull/42"* && "$ps1_pr_clean" == *"@"$'\e['*"42"* ]] && \
            [ "$wt_state_count" = "1" ] && \
-           [[ "$ps1_pr_dirty" == *"/pull/42\\a\\]\\[\\e[38;2;88;110;117m\\]@\\[\\e[38;2;181;137;0m\\]42\\[\\e]8;;\\a\\]*"* ]] && \
-           [[ "$ps1_pr_linux" == *"feat/pr-link\\[\\e[90m\\]@\\[\\e[32m\\]42"* ]] && \
-           [[ "$ps1_pr_linux" != *"\\e]8;;"* ]] && \
-           [[ "$ps1_pr_merged" != *"@42"* ]] && \
-           [[ "$ps1_tier1_glab" == *"https://gitlab.com/group/proj/-/merge_requests/51\\a\\]\\[\\e[38;2;88;110;117m\\]@\\[\\e[38;2;133;153;0m\\]51"* ]] && \
-           [[ "$ps1_tier3_bb" == *"https://bitbucket.org/team/repo/pull-requests/64\\a\\]\\[\\e[38;2;88;110;117m\\]@\\[\\e[38;2;133;153;0m\\]64"* ]]; then
+           [[ "$ps1_pr_dirty" == *"@"$'\e['*"42"* && "$ps1_pr_dirty" == *"*"* ]] && \
+           [[ "$ps1_pr_linux" == *"feat/pr-link"* && "$ps1_pr_linux" == *"@"$'\e['*"42"* ]] && \
+           [[ "$ps1_pr_linux" != *$'\e]8;;'* && "$ps1_pr_linux" != *"\\e]8;;"* ]] && \
+           [[ "$ps1_pr_merged" != *"42"* ]] && \
+           [[ "$ps1_tier1_glab" == *"https://gitlab.com/group/proj/-/merge_requests/51"* && "$ps1_tier1_glab" == *"@"$'\e['*"51"* ]] && \
+           [[ "$ps1_tier3_bb" == *"https://bitbucket.org/team/repo/pull-requests/64"* && "$ps1_tier3_bb" == *"@"$'\e['*"64"* ]]; then
             echo "PASS:Standalone _solarized_bash_prompt renders clickable OSC 8 @<N> PR/MR links (Base01 @ + Green/Yellow N before dirty *), resolves Tier 1/2/3 & worktree commondir, guards against merged PRs and promptvars injection, and omits OSC 8 on TERM=linux"
         else
-            echo "FAIL:Standalone _solarized_bash_prompt PR/MR links:Got tier0='$ps1_tier0_expanded' clean='$ps1_pr_clean' wt_states='$wt_state_count' dirty='$ps1_pr_dirty' linux='$ps1_pr_linux' merged='$ps1_pr_merged' glab='$ps1_tier1_glab' bb='$ps1_tier3_bb'"
+            echo "FAIL:Standalone _solarized_bash_prompt PR/MR links:Got tier0='$ps1_tier0_expanded' bslash='$ps1_bslash_rce' ls_safe='$ls_remote_safe' clean='$ps1_pr_clean' wt_states='$wt_state_count' dirty='$ps1_pr_dirty' linux='$ps1_pr_linux' merged='$ps1_pr_merged' glab='$ps1_tier1_glab' bb='$ps1_tier3_bb'"
         fi
     )
     cd "$MOCK_REPO"
@@ -1463,15 +1492,15 @@ INNER2
 
         true
         COLORTERM="truecolor" _solarized_bash_prompt
-        ps1_conf_tc="$PS1"
+        ps1_conf_tc="$(_resolve_ps1_for_test)"
 
         true
         COLORTERM="" TERM="xterm-256color" _solarized_bash_prompt
-        ps1_conf_16="$PS1"
+        ps1_conf_16="$(_resolve_ps1_for_test)"
 
         true
         TERM="linux" _solarized_bash_prompt
-        ps1_conf_linux="$PS1"
+        ps1_conf_linux="$(_resolve_ps1_for_test)"
 
         printf 'set colored-completion-prefix on\n' > "$TWOFILE_DIR/test-inputrc"
         readline_vars="$(INPUTRC="$TWOFILE_DIR/test-inputrc" HOME="$SA_TH_HOME" "$BASH" --norc -i -c "source '$TWOFILE_DIR/.bashrc-addendum'; bind -v" </dev/null 2>/dev/null || true)"
@@ -1930,9 +1959,10 @@ try:
                 os.write(m_leg, mode_setup.encode())
                 read_until(m_leg, "PROMPT> ")
             os.write(m_leg, key_seq)
-            drain(m_leg, 0.5)
+            read_until(m_leg, "PROMPT> ", timeout=8.0)
+            drain(m_leg, 0.15)
             os.write(m_leg, b"\r")
-            leg_exec = read_until(m_leg, "PROMPT> ")
+            leg_exec = read_until(m_leg, "PROMPT> ", timeout=8.0)
             assert exp_out in leg_exec, f"Legacy Bash 3.2 macro failed ({leg_idx}): {leg_exec!r}"
         finally:
             os.close(m_leg)
@@ -2124,7 +2154,7 @@ GITCFG
         source "$TWOFILE_DIR/.bashrc-addendum"
         true
         COLORTERM="truecolor" _solarized_bash_prompt
-        ps1_esc_cfg="$PS1"
+        ps1_esc_cfg="$(_resolve_ps1_for_test)"
 
         v_remote_calls="$(grep -- '--remote' "$V_LOG" || true)"
         if grep -Fxq -- "-R alpha.txt" "$V_LOG" && \

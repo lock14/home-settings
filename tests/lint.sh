@@ -186,21 +186,20 @@ if not found_copy_cmd:
 if tmux_checked < 60:
     errors.append(f"dotfiles/.tmux.conf: expected >=60 embedded POSIX commands, found {tmux_checked}")
 
-hooks_text = (repo / "setup/modules/75-ai-hooks.sh").read_text(encoding="utf-8")
-m_py = re.search(r"<<'PY'\n(.*?)\nPY\b", hooks_text, re.S)
 hook_checked = 0
-if m_py:
-    tree = ast.parse(m_py.group(1))
+ai_hooks_dir = repo / "libexec" / "ai_hooks_lib"
+for py_file in sorted(ai_hooks_dir.glob("*.py")):
+    tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and "ide state " in node.value:
             check_posix(
-                f"setup/modules/75-ai-hooks.sh hook ({node.value[:40]}...)",
+                f"{py_file.relative_to(repo)} hook ({node.value[:40]}...)",
                 node.value,
                 sc_exclude="SC1010",
             )
             hook_checked += 1
 if hook_checked < 8:
-    errors.append(f"setup/modules/75-ai-hooks.sh: expected >=8 POSIX hook commands, found {hook_checked}")
+    errors.append(f"libexec/ai_hooks_lib: expected >=8 POSIX hook commands, found {hook_checked}")
 
 if errors:
     for err in errors:
@@ -334,5 +333,11 @@ python3 -B "$TESTS_DIR/lint/lint_keybinds.py" "$REPO_DIR"
 
 echo "Checking derived theme assets and standalone fallback sync..."
 "$REPO_DIR/bin/theme" --check-assets
+
+echo "Checking for hardcoded personal home paths..."
+if grep -rnE '(/home/|/Users/)[a-zA-Z0-9_-]+' cmd/ internal/ libexec/ setup/ bin/ dotfiles/ tests/ .agents/ .github/ | grep -vE '/home/user([^a-zA-Z0-9_-]|$)'; then
+    echo "Error: Hardcoded personal home path detected above." >&2
+    exit 1
+fi
 
 echo "All lint checks passed."

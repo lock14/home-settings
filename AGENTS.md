@@ -11,7 +11,7 @@ Every AI agent modifying this repository must follow the invariants below and co
   multi-theme rules, universal semantic color contract, Pillars I to IX, and Tree-sitter or Sublime syntax rules.
 - [IDE workspace, multiplexer, and portable shell architecture](docs/ide-architecture.md): Single-window Tmux geometry,
   exact session targeting, single-server Neovim RPC, lazy switcher docking, hook-only AI state, and portable shells.
-- [Monospace TUI design standard and project rules](.agents/rules/monospace-tui.md): `mono-tui v0.2.5` responsive
+- [Monospace TUI design standard and project rules](.agents/rules/monospace-tui.md): Native responsive
   `90`-column versus `80×24` breakpoints, width-fitted `fzf` bars, calm `BASE01` borders, 4-tier color degradation, and
   Nerd Font fallback (paired with [mono-tui-design](.agents/skills/mono-tui-design/SKILL.md) and
   [mono-tui-audit](.agents/skills/mono-tui-audit/SKILL.md)).
@@ -48,12 +48,12 @@ Every AI agent modifying this repository must follow the invariants below and co
 | Installer libraries and stages | `setup/lib/*.sh` and `setup/modules/*.sh` (`00` through `99`) | Internal runtime for `setup.sh` and `bin/update-system` | `tests/test-system-setup.sh`, `tests/test-dotfiles.sh`, `tests/test-bin.sh` |
 | Standalone CLI utilities | `bin/*` (`gen-passwd`, `gnome-terminal-solarized`, `ide`, `macos-terminal-solarized`, `repeat-until-success`, `sum`, `theme`, `update-system`) | `$HOME/.local/bin/` | `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-ide-fleet.sh`, `tests/test-system-setup.sh` |
 | Compiled Go IDE packages | `go.mod`, `cmd/ide/`, and `internal/*/` | Zero-dependency compiled `.build/ide` binary backing `bin/ide` and `ide vcs` | `make test-go`, `tests/test-ide-fleet.sh`, `tests/test-bin.sh` |
-| Internal Python CLI packages | `libexec/theme_lib/*.py` | Private repository package imported by `bin/theme` and terminal scripts | `make test-py`, `tests/test-theme.sh`, `tests/test-bin.sh` |
+| Internal Python CLI packages | `libexec/{theme_lib,ai_hooks_lib}/*.py` | Private repository packages imported by `bin/theme`, terminal scripts, and `75-ai-hooks.sh` | `make test-py`, `tests/test-theme.sh`, `tests/test-bin.sh` |
 | Declarative dotfiles and shell runtime | `dotfiles/` and `dotfiles/.config/shell/*.{sh,zsh}` | `$HOME/` and `${XDG_CONFIG_HOME:-$HOME/.config}/` | `tests/test-dotfiles.sh`, `tests/test-env.sh`, `tests/test-zsh.zsh`, `tests/test-completions.sh` |
 | Neovim, Tree-sitter, and Vim | `dotfiles/.config/nvim/` (`init.lua`, `lua/solarized/*.lua`, `queries/`, `after/queries/`) and `dotfiles/.vimrc` | `${XDG_CONFIG_HOME:-$HOME/.config}/nvim/` and `$HOME/.vimrc` | `tests/test-vim.sh`, `tests/test-dotfiles.sh` |
 | Themes, terminal profiles, and `bat` grammars | `colors/themes/*.theme`, `colors/*.tmTheme`, `colors/gnome-terminal-solarized.dconf`, `colors/Solarized-Dark.terminal`, `syntaxes/*.sublime-syntax` | `${XDG_CONFIG_HOME:-$HOME/.config}/bat/`, `dconf`, `Terminal.app` | `tests/test-theme.sh`, `tests/test-dotfiles.sh`, `tests/test-env.sh` |
 | Polyglot toolchains and fonts | `.mise.toml` and `setup/modules/{30-fonts,40-mise}.sh` | `${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml` and XDG or macOS fonts | `tests/test-system-setup.sh`, `tests/test-fonts.sh` |
-| Monospace TUI rules and skills | `.agents/rules/monospace-tui.md`, `.agents/skills/mono-tui-design/`, `.agents/skills/mono-tui-audit/` | Scoped agent rules and `mono-tui v0.2.5` reference library governing `bin/ide`, `internal/{keymap,keys,launcher,layout,preview,switcher}/`, `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and `lua/solarized/{ide,plugins}.lua` | `tests/test-ide-fleet.sh`, `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-vim.sh`, `tests/lint/{lint_docs,lint_keybinds}.py` |
+| Monospace TUI rules and skills | `.agents/rules/monospace-tui.md`, `.agents/skills/mono-tui-design/`, `.agents/skills/mono-tui-audit/` | Scoped agent rules governing `bin/ide`, `internal/{ansi,keymap,keys,launcher,layout,preview,switcher,tty}/`, `libexec/theme_lib/{generators,preview}.py`, `dotfiles/.tmux.conf`, and `lua/solarized/{ide,plugins}.lua` | `tests/test-ide-fleet.sh`, `tests/test-bin.sh`, `tests/test-theme.sh`, `tests/test-vim.sh`, `tests/lint/{lint_docs,lint_keybinds}.py` |
 | Test runners, static linters, and fixtures | `tests/run.sh`, `tests/lint.sh`, `tests/test-helper.sh`, `tests/lint/*.py`, `tests/py/`, `tests/fixtures/sample-code/*` | Verification and CI harness (`STRICT_LINT=1`, opt-in `IDE_TEST_RACE=1`, `SKIPPED` counter) | `tests/test-*.{sh,zsh}`, `tests/py/ide_fleet/` |
 
 ## 3. Step-by-step task recipes for agents

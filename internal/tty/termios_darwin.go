@@ -1,6 +1,6 @@
 //go:build darwin
 
-package keys
+package tty
 
 import (
 	"syscall"
@@ -96,6 +96,11 @@ func WaitReadable(fd int, timeout time.Duration) bool {
 	}}
 	var events [1]syscall.Kevent_t
 	ts := syscall.NsecToTimespec(timeout.Nanoseconds())
-	n, err := syscall.Kevent(kq, change, events[:], &ts)
-	return err == nil && n > 0
+	for {
+		n, err := syscall.Kevent(kq, change, events[:], &ts)
+		if err == syscall.EINTR {
+			continue
+		}
+		return err == nil && n > 0
+	}
 }

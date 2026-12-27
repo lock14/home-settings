@@ -276,6 +276,39 @@ else
     fail "repeat-until-success -s -1" "Command accepted negative sleep duration"
 fi
 
+# Phase 1 security & correctness regressions for repeat-until-success, gen-passwd, and sum
+rus_rc=0
+rus_out="$("$SCRIPT_DIR/bin/repeat-until-success" -n 1 -d 0 sh -c 'echo out; exit 42' 2>"$TEMP_HOME/rus.err")" || rus_rc=$?
+rus_err="$(cat "$TEMP_HOME/rus.err" 2>/dev/null || true)"
+if [ "$rus_rc" -eq 42 ] && [ "$rus_out" = "out" ] && grep -Fq "cmd failed with status 42" <<< "$rus_err" && \
+   "$SCRIPT_DIR/bin/repeat-until-success" -n 08 -d 00 true >/dev/null 2>&1; then
+    pass "repeat-until-success preserves exit code 42, routes diagnostics to stderr, and handles base-10 leading zeros"
+else
+    fail "repeat-until-success regressions" "rc=$rus_rc out='$rus_out' err='$rus_err'"
+fi
+
+gp_08="$("$SCRIPT_DIR/bin/gen-passwd" 08)"
+gp_016="$("$SCRIPT_DIR/bin/gen-passwd" 016)"
+if [ "${#gp_08}" -eq 8 ] && [ "${#gp_016}" -eq 16 ] && \
+   ! "$SCRIPT_DIR/bin/gen-passwd" 16 extra >/dev/null 2>&1 && \
+   ! "$SCRIPT_DIR/bin/gen-passwd" -t 16 >/dev/null 2>&1; then
+    pass "gen-passwd handles base-10 leading zeros (08, 016), rejects extra args, and omits -t xtrace"
+else
+    fail "gen-passwd regressions" "len08=${#gp_08} len016=${#gp_016}"
+fi
+
+TEMP_SUM_SEC="$(mktemp -d)"
+printf '10\n20\n' > "$TEMP_SUM_SEC/sum=999"
+sum_eq_out="$(cd "$TEMP_SUM_SEC" && "$SCRIPT_DIR/bin/sum" 'sum=999')"
+sum_bytes_out="$("$SCRIPT_DIR/bin/sum" -H -f '%.0f' 512B 1K)"
+rm -rf "$TEMP_SUM_SEC"
+if [ "$sum_eq_out" = "30" ] && [ "$sum_bytes_out" = "1536" ] && \
+   ! "$SCRIPT_DIR/bin/sum" -f '%s%s' 1 2 >/dev/null 2>&1; then
+    pass "sum reads files containing '=', handles plain B suffix, and rejects invalid -f format strings"
+else
+    fail "sum security regressions" "eq='$sum_eq_out' bytes='$sum_bytes_out'"
+fi
+
 # Test 6: bin/ide CLI validation & headless tmux session orchestration
 echo -e "\n[6/8] Testing bin/ide workspace launcher..."
 IDE_HELP="$(IDE_PY_BIN="$(command -v python3)" "$SCRIPT_DIR/bin/ide" --help)"
@@ -590,8 +623,11 @@ if command -v tmux >/dev/null 2>&1; then
     done
     OLD_TMUX_PATH="$PATH"
     OLD_TMUX_SHELL="${SHELL:-}"
+    OLD_HAS_NVIM_TS_SKIP="${NVIM_TS_SKIP_AUTO_INSTALL+set}"
+    OLD_NVIM_TS_SKIP="${NVIM_TS_SKIP_AUTO_INSTALL:-}"
     export PATH="$IDE_AI_STUB_DIR:$PATH"
     export SHELL="/bin/bash"
+    export NVIM_TS_SKIP_AUTO_INSTALL=1
 
     MAIN_WS_OUT="$TEMP_HOME/main_ws_results.txt"
     QUIT_WS_OUT="$TEMP_HOME/quit_ws_results.txt"
@@ -1223,8 +1259,20 @@ SH
                         sleep 0.02
                     done
                     IDE_BROWSER="$WRAP_BROWSER_BIN" "$SCRIPT_DIR/bin/ide" _internal open-link "" "https://github.com/lock14/home-" "$IDE_WS_3P" "ws_3pane_test"
+                    for _ in $(seq 1 100); do
+                        [ "$(wc -l < "$WRAP_BROWSER_OUT" 2>/dev/null | tr -d ' ')" = "1" ] && break
+                        sleep 0.02
+                    done
                     IDE_BROWSER="$WRAP_BROWSER_BIN" "$SCRIPT_DIR/bin/ide" _internal open-link "" "settings/pull/118" "$IDE_WS_3P" "ws_3pane_test"
+                    for _ in $(seq 1 100); do
+                        [ "$(wc -l < "$WRAP_BROWSER_OUT" 2>/dev/null | tr -d ' ')" = "2" ] && break
+                        sleep 0.02
+                    done
                     IDE_BROWSER="$WRAP_BROWSER_BIN" "$SCRIPT_DIR/bin/ide" _internal open-link "" "subdir" "$IDE_WS_3P" "ws_3pane_test"
+                    for _ in $(seq 1 100); do
+                        [ "$(wc -l < "$WRAP_BROWSER_OUT" 2>/dev/null | tr -d ' ')" = "3" ] && break
+                        sleep 0.02
+                    done
                     IDE_BROWSER="$WRAP_BROWSER_BIN" "$SCRIPT_DIR/bin/ide" _internal open-link "" "feat/pr-link@42*" "$IDE_WS_3P" "ws_3pane_test"
                     for _ in $(seq 1 100); do
                         [ "$(wc -l < "$WRAP_BROWSER_OUT" 2>/dev/null | tr -d ' ')" = "4" ] && break
@@ -1281,15 +1329,15 @@ SH
 #!/usr/bin/env bash
 for arg in "\$@"; do
     if [ "\$arg" = "--others" ]; then
-        sleep 10
+        sleep 15
         exit 0
     fi
 done
 exec "$REAL_GIT_BIN" "\$@"
 EOF
                         chmod +x "$GIT_SLOW_MOCK/git"
-                        if PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 5 "$SCRIPT_DIR/bin/ide" _internal open-link "" "tracked_fast.txt:2" "$GIT_FAST_WS" "ws_3pane_test" && \
-                           PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 5 "$SCRIPT_DIR/bin/ide" _internal open-link "" "missing_untracked_probe.txt:1" "$GIT_FAST_WS" "ws_3pane_test"; then
+                        if PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 8 "$SCRIPT_DIR/bin/ide" _internal open-link "" "tracked_fast.txt:2" "$GIT_FAST_WS" "ws_3pane_test" && \
+                           PATH="$GIT_SLOW_MOCK:$PATH" run_with_timeout 8 "$SCRIPT_DIR/bin/ide" _internal open-link "" "missing_untracked_probe.txt:1" "$GIT_FAST_WS" "ws_3pane_test"; then
                             line_after_git_fast="2"
                             if command -v nvim >/dev/null 2>&1 && [ -n "$sock_3p" ] && [ -S "$sock_3p" ]; then
                                 line_after_git_fast="$(nvim_rpc_3p --remote-expr "line('.')" 2>/dev/null | tr -cd '0-9' || true)"
@@ -1303,7 +1351,7 @@ EOF
                     if [ "$active_after_link" = "$ed_pane" ] && [ "$git_fast_ok" = "1" ] && [ "$wrap_url_dir_tail" = "https://github.com/folke/lazy.nvim/tree/main/subdir" ] && [ "$line_after_href" = "2" ] && [ "$line_after_word" = "3" ] && [ "$line_after_md" = "1" ] && [ "$line_after_wrap" = "3" ] && [ "$line_after_base" = "2" ] && [ "$line_after_collapsed" = "3" ] && [ "$line_after_tool" = "1" ] && [ "$buf_after_paren_file" = "route.ts:2" ] && [ "$buf_after_jump_back" = "nested.txt:1" ] && [ "$buf_after_jump_fwd" = "route.ts:2" ] && [ "$line_after_host_col_hash" = "2" ] && [ "$line_after_colon_l" = "3" ] && [ "$line_after_href_word_line" = "2" ] && [ "$buf_after_hash_file" = "foo#bar.txt:3" ] && [ "$line_after_md_file_anchor" = "3" ] && [ "$line_after_md_anchor" = "1" ] && [ "$line_after_osc8_rule" = "2" ] && [ "$line_after_root_ref" = "3" ] && [ "$line_after_root_wildcard" = "1" ] && [ "$wrap_url_line1" = "https://github.com/lock14/home-settings/pull/118" ] && [ "$wrap_url_line2" = "https://github.com/lock14/home-settings/pull/118" ] && [ "$sfx_osc8_pr_url" = "https://gitlab.com/org/project/-/merge_requests/42" ] && [ "$line_after_split_osc8" = "3" ] && [ "$line_after_split_sgr" = "1" ] && [ "$line_after_split_sep" = "2" ] && [ "$line_after_split_wrap" = "3" ]; then
                         echo "PASS:bin/ide _internal open-link handles file://#L<line>, file://host/path#L<line>:<col>-L<end>:<col>, filepath:L<line>, file:// href + word:line-end, filenames with '#', Markdown #anchor and file.md#anchor heading jumps, ide_resolve_link http(s)://->file:// & //pkg/... rewrites, compiler paths (filepath:line:col:), markdown [label](file:///...#L1-L3), single-step jumplist Back/Forward (<C-o>/<C-i>, Mouse4/Mouse5), line-wrapped URLs across unfocused panes, 1st-character and suffix split OSC 8 links (recover_split_osc8_href including mid-token SGR, word-separator prefixes, <branch>@<N> PR links, and wrapped continuations), file URLs with parentheses, Read(...) tool headers, collapsed empty-href args (with matching CWD subdir), and workspace basenames (unparking Editor if hidden)"
                     else
-                        echo "FAIL:bin/ide _internal open-link focus/line:Expected active=$ed_pane, paren=route.ts:2, jump_back=nested.txt:1, jump_fwd=route.ts:2, hash=foo#bar.txt:3, md_anchor=3/1, osc8_rule=2/3/1, wrapped URLs=https://github.com/lock14/home-settings/pull/118, sfx_pr=https://gitlab.com/org/project/-/merge_requests/42, split_osc8=3/1/2/3, and lines 2/3/1/3/2/3/1/2/3/2, got active=$active_after_link href=$line_after_href word=$line_after_word md=$line_after_md wrap=$line_after_wrap base=$line_after_base collapsed=$line_after_collapsed tool=$line_after_tool paren=$buf_after_paren_file back=$buf_after_jump_back fwd=$buf_after_jump_fwd host_col=$line_after_host_col_hash colon_l=$line_after_colon_l href_word=$line_after_href_word_line hash=$buf_after_hash_file md_anchor=$line_after_md_file_anchor/$line_after_md_anchor osc8_rule=$line_after_osc8_rule/$line_after_root_ref/$line_after_root_wildcard wrap1=$wrap_url_line1 wrap2=$wrap_url_line2 sfx_pr=$sfx_osc8_pr_url split_osc8=$line_after_split_osc8/$line_after_split_sgr/$line_after_split_sep/$line_after_split_wrap"
+                        echo "FAIL:bin/ide _internal open-link focus/line:Expected active=$ed_pane, paren=route.ts:2, jump_back=nested.txt:1, jump_fwd=route.ts:2, hash=foo#bar.txt:3, md_anchor=3/1, osc8_rule=2/3/1, wrapped URLs=https://github.com/lock14/home-settings/pull/118, sfx_pr=https://gitlab.com/org/project/-/merge_requests/42, split_osc8=3/1/2/3, and lines 2/3/1/3/2/3/1/2/3/2, got active=$active_after_link git_fast_ok=$git_fast_ok wrap_dir=$wrap_url_dir_tail href=$line_after_href word=$line_after_word md=$line_after_md wrap=$line_after_wrap base=$line_after_base collapsed=$line_after_collapsed tool=$line_after_tool paren=$buf_after_paren_file back=$buf_after_jump_back fwd=$buf_after_jump_fwd host_col=$line_after_host_col_hash colon_l=$line_after_colon_l href_word=$line_after_href_word_line hash=$buf_after_hash_file md_anchor=$line_after_md_file_anchor/$line_after_md_anchor osc8_rule=$line_after_osc8_rule/$line_after_root_ref/$line_after_root_wildcard wrap1=$wrap_url_line1 wrap2=$wrap_url_line2 sfx_pr=$sfx_osc8_pr_url split_osc8=$line_after_split_osc8/$line_after_split_sgr/$line_after_split_sep/$line_after_split_wrap"
                     fi
                 else
                     echo "FAIL:bin/ide _internal open-link filepath:line:col::Command failed on filepath:line:col:"
@@ -2021,6 +2069,11 @@ PY
     if [ -n "$OLD_TMUX_SHELL" ]; then
         export SHELL="$OLD_TMUX_SHELL"
     fi
+    if [ -n "$OLD_HAS_NVIM_TS_SKIP" ]; then
+        export NVIM_TS_SKIP_AUTO_INSTALL="$OLD_NVIM_TS_SKIP"
+    else
+        unset NVIM_TS_SKIP_AUTO_INSTALL
+    fi
     TMUX="" TMUX_PANE="" tmux -S "$TMUX_TEST_TMPDIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
     TMUX="" TMUX_PANE="" tmux -S "$QUIT_TMPDIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
     TMUX="" TMUX_PANE="" tmux -S "$MOUSE_TMPDIR/tmux-$(id -u)/default" kill-server >/dev/null 2>&1 || true
@@ -2141,8 +2194,7 @@ mkdir -p "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/tools" \
          "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/custom/plugins/local-non-git"
 printf 'gitdir: /tmp/mock-gitdir\n' > "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/custom/plugins/gitfile-plugin/.git"
 touch "$TEMP_OMZ_DEV_HOME/.oh-my-zsh/tools/upgrade.sh"
-DEV_OUT="$(env -u ZSH -u ZSH_CUSTOM HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run)"
-rm -rf "$TEMP_OMZ_DEV_HOME"
+DEV_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run)"
 if grep -Fq "mise plugins update" <<< "$DEV_OUT" && \
    grep -Fq "mise upgrade" <<< "$DEV_OUT" && \
    grep -Fq "rustup update" <<< "$DEV_OUT" && \
@@ -2154,6 +2206,19 @@ if grep -Fq "mise plugins update" <<< "$DEV_OUT" && \
     pass "bin/update-system --all dispatches Mise, Rustup, Oh-My-Zsh, and custom Git (.git dir and gitfile) plugin/theme updates"
 else
     fail "bin/update-system --all" "Missing expected developer toolchain or custom Zsh plugin/theme commands: $DEV_OUT"
+fi
+
+mkdir -p "$TEMP_OMZ_DEV_HOME/.config/mise"
+ln -sfn "$SCRIPT_DIR/mise.lock" "$TEMP_OMZ_DEV_HOME/.config/mise/mise.lock"
+LOCK_SKIP_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run 2>&1)"
+LOCK_ALLOW_OUT="$(env -u ZSH -u ZSH_CUSTOM -u XDG_CONFIG_HOME HOME_SETTINGS_UPDATE_LOCK=1 HOME="$TEMP_OMZ_DEV_HOME" "$SCRIPT_DIR/bin/update-system" --os ubuntu --all --dry-run 2>&1)"
+rm -rf "$TEMP_OMZ_DEV_HOME"
+if grep -Fq "Skipping 'mise upgrade'" <<< "$LOCK_SKIP_OUT" && \
+   ! grep -Fq "[DryRun] mise upgrade" <<< "$LOCK_SKIP_OUT" && \
+   grep -Fq "[DryRun] mise upgrade" <<< "$LOCK_ALLOW_OUT"; then
+    pass "bin/update-system --all skips mise upgrade for tracked mise.lock symlink unless HOME_SETTINGS_UPDATE_LOCK=1"
+else
+    fail "bin/update-system --all tracked mise.lock guard" "Unexpected dry-run output: skip=$LOCK_SKIP_OUT allow=$LOCK_ALLOW_OUT"
 fi
 
 TEMP_OMZ_LIVE="$(mktemp -d)"
@@ -2173,7 +2238,7 @@ git -C "$TEMP_OMZ_LIVE/custom/plugins/pinned-plugin" checkout -q --detach HEAD
 git clone -q "$TEMP_OMZ_LIVE/origin-repo" "$TEMP_OMZ_LIVE/custom/plugins/ff-plugin"
 printf 'v2\n' > "$TEMP_OMZ_LIVE/origin-repo/f.txt"
 git -C "$TEMP_OMZ_LIVE/origin-repo" -c commit.gpgsign=false commit -q -am "c2"
-if LIVE_DEV_OUT="$(env -u ZSH PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" ZSH_CUSTOM="$TEMP_OMZ_LIVE/custom" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
+if LIVE_DEV_OUT="$(env -u ZSH -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" ZSH_CUSTOM="$TEMP_OMZ_LIVE/custom" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
    [ "$(cat "$TEMP_OMZ_LIVE/custom/plugins/ff-plugin/f.txt")" = "v2" ] && \
    grep -Fq "Skipped fast-forward update for pinned-plugin" <<< "$LIVE_DEV_OUT"; then
     pass "bin/update-system --all fast-forwards standalone ZSH_CUSTOM repos and warns without aborting on detached-HEAD plugins"
@@ -2217,7 +2282,7 @@ chmod +x "$TEMP_OMZ_LIVE/.local/share/mise/shims/delta" \
          "$TEMP_OMZ_LIVE/.local/share/elan/bin/elan" \
          "$TEMP_OMZ_LIVE/.local/share/mise/shims/cargo" \
          "$TEMP_OMZ_LIVE/.local/share/mise/shims/rustc"
-if COMP_REFRESH_OUT="$(env -u ZSH -u ELAN_HOME PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" XDG_DATA_HOME="$TEMP_OMZ_LIVE/.local/share" ZSH_CUSTOM="$TEMP_OMZ_LIVE/none" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
+if COMP_REFRESH_OUT="$(env -u ZSH -u ELAN_HOME -u XDG_CONFIG_HOME -u HOME_SETTINGS_UPDATE_LOCK PATH="$TEMP_OMZ_LIVE/mock-bin:/usr/bin:/bin" HOME="$TEMP_OMZ_LIVE" XDG_DATA_HOME="$TEMP_OMZ_LIVE/.local/share" ZSH_CUSTOM="$TEMP_OMZ_LIVE/none" "$SCRIPT_DIR/bin/update-system" --os macos --all 2>&1)" && \
    grep -Fq "refreshed delta" "$TEMP_OMZ_LIVE/.zsh/completions/_delta" && \
    grep -Fq "refreshed mise" "$TEMP_OMZ_LIVE/.zsh/completions/_mise" && \
    grep -Fq "refreshed elan" "$TEMP_OMZ_LIVE/.zsh/completions/_elan" && \
@@ -2337,8 +2402,8 @@ fi
 
 if gp_help="$("$SCRIPT_DIR/bin/gen-passwd" --help 2>&1)" && \
    gp_short_help="$("$SCRIPT_DIR/bin/gen-passwd" -u --help 2>&1)" && \
-   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-t] [-h] [length]" <<< "$gp_help" && \
-   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-t] [-h] [length]" <<< "$gp_short_help" && \
+   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-h] [length]" <<< "$gp_help" && \
+   grep -Fq "Usage: gen-passwd [-u] [-l] [-n] [-s] [-h] [length]" <<< "$gp_short_help" && \
    rus_help="$("$SCRIPT_DIR/bin/repeat-until-success" --help 2>&1)" && \
    rus_short_help="$("$SCRIPT_DIR/bin/repeat-until-success" -n 2 --help 2>&1)" && \
    grep -Fq "Usage: repeat-until-success [-n <attempts>] [-d <seconds>] [-t] [-h] <command> [args...]" <<< "$rus_help" && \

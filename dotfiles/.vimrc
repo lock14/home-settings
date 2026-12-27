@@ -10,6 +10,7 @@
 " `vim.tiny` (-eval) loads indentation and core bindings with zero E319 errors
 " and skips the +eval runtime block cleanly down to the matching outer `endif`.
 set nocompatible
+set nomodeline
 set tabstop=4
 set shiftwidth=4
 set expandtab
@@ -220,7 +221,7 @@ function! s:UserThemeDirs(cfg_home) abort
 endfunction
 
 function! s:FindUserThemeFile(slug, cfg_home) abort
-    if empty(a:slug)
+    if empty(a:slug) || a:slug !~# '^[a-z0-9][a-z0-9_-]*$'
         return ''
     endif
     let l:user_dirs = s:UserThemeDirs(a:cfg_home)
@@ -250,7 +251,7 @@ endfunction
 
 function! s:ResolveThemeBySlug(slug, cfg_home) abort
     let l:norm = s:NormSlug(a:slug)
-    if empty(l:norm)
+    if empty(l:norm) || l:norm !~# '^[a-z0-9][a-z0-9_-]*$'
         return {}
     endif
     let l:ufile = s:FindUserThemeFile(l:norm, a:cfg_home)
@@ -937,7 +938,7 @@ function! s:TmuxNavigate(dir, tmux_dir) abort
     let l:cur_win = winnr()
     execute 'wincmd ' . a:dir
     if winnr() == l:cur_win && !empty($TMUX)
-        let l:pane_opt = !empty($TMUX_PANE) ? '-t ' . $TMUX_PANE . ' ' : ''
+        let l:pane_opt = !empty($TMUX_PANE) ? '-t ' . shellescape($TMUX_PANE) . ' ' : ''
         let l:target_cmd = 'select-pane ' . l:pane_opt . '-' . a:tmux_dir
         call system('tmux if-shell ' . l:pane_opt . '-F "#{==:#{window_zoomed_flag},0}" "' . l:target_cmd . '"')
     endif

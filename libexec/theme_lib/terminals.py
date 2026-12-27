@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 
-from theme_lib.palette import ansi_palette_hex_list, resolve_single_theme
+from theme_lib.palette import ansi_palette_hex_list, resolve_single_theme, ThemePalette
 from theme_lib.reload import atomic_write_bytes
 
 MACOS_ANSI_PLIST_KEYS: tuple[str, ...] = (
@@ -55,7 +55,7 @@ def gvariant_quote(text: str) -> str:
     return "".join(out)
 
 
-def format_gnome_palette_gvariant(theme: dict[str, str]) -> str:
+def format_gnome_palette_gvariant(theme: ThemePalette) -> str:
     """Format the 16-color terminal ANSI palette as a GVariant string array."""
     quoted = ", ".join(f"'{col}'" for col in ansi_palette_hex_list(theme))
     return f"[{quoted}]"
@@ -116,7 +116,7 @@ def run_gnome_helper_cli(argv: list[str]) -> int:
     return 1
 
 
-def apply_macos_osascript(theme: dict[str, str]) -> int:
+def apply_macos_osascript(theme: ThemePalette) -> int:
     """Update a running macOS Terminal.app instance via AppleScript."""
     def _rgb16(key: str) -> str:
         h = theme[key].lstrip("#")
@@ -137,17 +137,21 @@ def apply_macos_osascript(theme: dict[str, str]) -> int:
         set startup settings to settings set "{esc_name}"
     end try
 end tell'''
-    res = subprocess.run(
-        ["osascript", "-e", script],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return 0 if res.returncode == 0 else 1
+    try:
+        res = subprocess.run(
+            ["osascript", "-e", script],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+        return 0 if res.returncode == 0 else 1
+    except (OSError, subprocess.SubprocessError):
+        return 1
 
 
 def apply_macos_terminal_plist(
-    theme: dict[str, str],
+    theme: ThemePalette,
     plist_path: Path,
     template_path: Path,
 ) -> None:

@@ -11,10 +11,26 @@ REPO_URL="https://github.com/lock14/home-settings.git"
 
 # Self-bootstrapping: If piped through curl or run without repository assets, clone and re-exec
 if [ ! -d "$SCRIPT_DIR/dotfiles" ] || [ ! -f "$SCRIPT_DIR/.mise.toml" ]; then
+    _bs_dry_run=false
+    for _bs_arg in "$@"; do
+        case "$_bs_arg" in
+            -h|--help)
+                echo "Usage: setup.sh [--user|--system-only|--uninstall[=<target>]] [--os <distro>] [--db <engine,...>] [--gui[=<app,...>]] [--theme <name>] [--skip <stage,...>] [-n|--dry-run] [-h|--help]"
+                exit 0
+                ;;
+            -n|--dry-run)
+                _bs_dry_run=true
+                ;;
+        esac
+    done
     TARGET_DIR="$HOME/home-settings"
     echo "====================================================="
     echo "       home-settings Master Setup & Provisioner      "
     echo "====================================================="
+    if [ "$_bs_dry_run" = true ]; then
+        echo "  [DryRun] Would clone or update $REPO_URL into $TARGET_DIR and execute setup.sh $*"
+        exit 0
+    fi
 
     if ! command -v git >/dev/null 2>&1; then
         echo "  Git not found. Installing git prerequisite..."
