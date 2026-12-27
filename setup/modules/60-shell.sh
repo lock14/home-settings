@@ -142,7 +142,7 @@ if [ "$SKIP_COMPLETIONS" = false ]; then
 fi
 
 # 4. Default Login Shell
-if [ "$SKIP_ZSH" = false ]; then
+if [ "$SKIP_ZSH" = false ] && [ -t 0 ] && command -v chsh >/dev/null 2>&1; then
     target_user="${USER:-$(whoami)}"
     CURRENT_SHELL=""
     if command -v getent >/dev/null 2>&1; then
@@ -152,7 +152,7 @@ if [ "$SKIP_ZSH" = false ]; then
     fi
     [ -n "$CURRENT_SHELL" ] || CURRENT_SHELL="${SHELL:-}"
     ZSH_BIN="$(command -v zsh 2>/dev/null || true)"
-    if [ -n "$ZSH_BIN" ] && [ "$CURRENT_SHELL" != "$ZSH_BIN" ] && [ -t 0 ] && command -v chsh >/dev/null 2>&1; then
+    if [ -n "$ZSH_BIN" ] && [ "$CURRENT_SHELL" != "$ZSH_BIN" ]; then
         echo "  Changing default login shell to Zsh ($ZSH_BIN)..."
         run_cmd chsh -s "$ZSH_BIN" || true
     fi

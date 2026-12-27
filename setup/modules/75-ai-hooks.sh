@@ -19,7 +19,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 fi
 
 PY_BIN=""
-if [ -x /usr/bin/python3 ] && /usr/bin/python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+if [ -x /usr/bin/python3 ] && /usr/bin/python3 -B -S -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
     PY_BIN="/usr/bin/python3"
 elif command -v python3 >/dev/null 2>&1; then
     PY_BIN="python3"
@@ -34,7 +34,7 @@ else
     echo "  Configuring AI CLI lifecycle hooks (agy, claude, codex)..."
 fi
 
-PYTHONSAFEPATH=1 "$PY_BIN" -B -c '
+PYTHONSAFEPATH=1 "$PY_BIN" -B -S -c '
 import sys
 if sys.path[:1] == [""]:
     sys.path.pop(0)

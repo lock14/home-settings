@@ -90,12 +90,12 @@ else
 fi
 
 if command -v tmux >/dev/null 2>&1; then
-    _DOTFILES_TMUX_TMP="$(mktemp -d "${TMPDIR:-/tmp}/hs-dotfiles-tmux.XXXXXX")"
-    chmod 700 "$_DOTFILES_TMUX_TMP"
+    _DOTFILES_TMUX_TMP="$(make_tmux_sandbox_dir)"
     TMUX_TMPDIR="$_DOTFILES_TMUX_TMP"
     export TMUX_TMPDIR
     TMUX_TEST_SOCK="test-tmux-cfg-$$"
-    if HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" TMUX="" TMUX_PANE="" env -u SSH_CONNECTION -u SSH_TTY -u SSH_CLIENT tmux -L "$TMUX_TEST_SOCK" -f "$TEMP_HOME/.tmux.conf" new-session -d -s cfg_test -n ide "exec sleep 30" >/dev/null 2>&1; then
+    _tmux_load_err=""
+    if _tmux_load_err="$(HOME="$TEMP_HOME" XDG_CONFIG_HOME="$TEMP_HOME/.config" TMUX="" TMUX_PANE="" env -u SSH_CONNECTION -u SSH_TTY -u SSH_CLIENT tmux -L "$TMUX_TEST_SOCK" -f "$TEMP_HOME/.tmux.conf" new-session -d -s cfg_test -n ide "exec sleep 30" 2>&1)"; then
         cfg_pane="$(tmux -L "$TMUX_TEST_SOCK" display-message -p -t "=cfg_test:" '#{pane_id}')"
         for _ in $(seq 1 20); do
             [ "$(tmux -L "$TMUX_TEST_SOCK" display-message -p -t "$cfg_pane" '#{pane_current_command}')" = "sleep" ] && break
@@ -277,10 +277,10 @@ EOF
         TMUX="" TMUX_PANE="" tmux -L "$TMUX_Q_SOCK" kill-server >/dev/null 2>&1 || true
     else
         TMUX="" TMUX_PANE="" tmux -L "$TMUX_TEST_SOCK" kill-server >/dev/null 2>&1 || true
-        fail ".tmux.conf live load" "tmux reported errors loading dotfiles/.tmux.conf"
+        fail ".tmux.conf live load" "tmux reported errors loading dotfiles/.tmux.conf (tmpdir=$TMUX_TMPDIR sock=$TMUX_TEST_SOCK): $_tmux_load_err"
     fi
     rm -rf "$_DOTFILES_TMUX_TMP" 2>/dev/null || true
-    unset TMUX_TMPDIR _DOTFILES_TMUX_TMP
+    unset TMUX_TMPDIR _DOTFILES_TMUX_TMP _tmux_load_err
 else
     skip ".tmux.conf live headless server evaluation" "tmux not installed" "tmux"
 fi
