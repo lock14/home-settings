@@ -8,3 +8,8 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns:
+          - "*"

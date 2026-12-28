@@ -50,15 +50,31 @@ def lint_workflows(root_dir: str) -> list[str]:
     ci_text = ci_path.read_text(encoding="utf-8")
     sec_text = sec_path.read_text(encoding="utf-8")
 
+    codeql_shas: set[str] = set()
     for wf_path in sorted(wf_dir.glob("*.yml")):
         wf_text = wf_path.read_text(encoding="utf-8")
         for um in _USES_RE.finditer(wf_text):
             act_name, act_ref = um.group(1), um.group(2)
             if not _SHA_RE.match(act_ref):
                 errors.append(f"{wf_path}: action {act_name}@{act_ref} is not pinned to a 40-char SHA")
+            if act_name.startswith("github/codeql-action/"):
+                codeql_shas.add(act_ref)
         for job_name, job_body in _split_jobs(wf_text).items():
             if not _TIMEOUT_RE.search(job_body):
                 errors.append(f"{wf_path}: job '{job_name}' missing timeout-minutes")
+
+    if len(codeql_shas) > 1:
+        errors.append(
+            f"{sec_path}: github/codeql-action/* sub-actions must share one commit SHA, found {sorted(codeql_shas)}"
+        )
+
+    dependabot_path = root / ".github" / "dependabot.yml"
+    if dependabot_path.is_file():
+        dep_text = dependabot_path.read_text(encoding="utf-8")
+        if "groups:" not in dep_text:
+            errors.append(
+                f"{dependabot_path}: missing 'groups:' entry to keep github/codeql-action/* updates together"
+            )
 
     ci_jobs = _split_jobs(ci_text)
     gate_body = ci_jobs.get("ci-gatekeeper", "")
