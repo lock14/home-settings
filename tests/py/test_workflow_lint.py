@@ -88,6 +88,23 @@ jobs:
 """,
         encoding="utf-8",
     )
+    (wf_dir / "macos.yml").write_text(
+        f"""name: macOS CI
+jobs:
+  macos-setup:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@{sha}
+      - uses: actions/setup-go@{sha}
+        with:
+          go-version: '1.27.5'
+      - env:
+          STRICT_TESTS: "1"
+        run: ./tests/run.sh env
+""",
+        encoding="utf-8",
+    )
     (root / ".github" / "dependabot.yml").write_text(
         """version: 2
 updates:
@@ -147,6 +164,17 @@ class TestLintWorkflows(unittest.TestCase):
             _write_minimal_valid_repo(root, go_mod_ver="1.22")
             errs = "\n".join(lint_workflows.lint_workflows(str(root)))
             self.assertIn("Go version mismatch", errs)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _write_minimal_valid_repo(root)
+            mac_path = root / ".github" / "workflows" / "macos.yml"
+            mac_path.write_text(
+                mac_path.read_text(encoding="utf-8").replace("1.27.5", "1.27.2"),
+                encoding="utf-8",
+            )
+            errs = "\n".join(lint_workflows.lint_workflows(str(root)))
+            self.assertIn("Go version mismatch", errs)
+            self.assertIn("macos.yml", errs)
 
     def test_catches_split_codeql_action_shas_and_ungrouped_dependabot(self) -> None:
         with tempfile.TemporaryDirectory() as td:

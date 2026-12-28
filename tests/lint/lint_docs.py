@@ -1054,6 +1054,7 @@ def main(argv: list[str] | None = None) -> int:
         os.path.join(".github", "ISSUE_TEMPLATE", "config.yml"),
         os.path.join(".github", "dependabot.yml"),
         os.path.join(".github", "workflows", "ci.yml"),
+        os.path.join(".github", "workflows", "macos.yml"),
         os.path.join(".github", "workflows", "security.yml"),
     ]
 
