@@ -1,13 +1,15 @@
 # home-settings
 
 [![CI](https://github.com/lock14/home-settings/actions/workflows/ci.yml/badge.svg)](https://github.com/lock14/home-settings/actions/workflows/ci.yml)
+[![macOS CI](https://github.com/lock14/home-settings/actions/workflows/macos.yml/badge.svg)](https://github.com/lock14/home-settings/actions/workflows/macos.yml)
+[![Security](https://github.com/lock14/home-settings/actions/workflows/security.yml/badge.svg)](https://github.com/lock14/home-settings/actions/workflows/security.yml)
 
 `home-settings` sets up a ready-to-use terminal, AI coding workspace, code editor, shell prompt, color themes, and
 developer runtimes in one command. It works across modern Unix workstations:
 
 - **Debian-based Linux**: Ubuntu 22.04+ and 24.04+ LTS, Debian 12+, Pop!_OS, and Linux Mint.
-- **RHEL-based Linux**: Fedora 38+ and 40+, RHEL 9+, CentOS Stream, Rocky Linux, and AlmaLinux.
-- **macOS**: Sonoma and Sequoia on Apple Silicon and Intel.
+- **RHEL-based Linux**: Fedora 40+, RHEL 9+, CentOS Stream, Rocky Linux, and AlmaLinux.
+- **macOS**: Sonoma, Sequoia, and Tahoe on Apple Silicon and Intel.
 
 Host machines need `bash` (4+), `git`, `curl`, and `sudo` for optional system packages. [Mise](https://mise.jdx.dev/)
 installs language runtimes and CLI tools cleanly inside your home directory.
