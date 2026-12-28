@@ -84,6 +84,21 @@ jobs:
         language: [go, python, actions]
     steps:
       - uses: github/codeql-action/init@{sha}
+      - uses: github/codeql-action/analyze@{sha}
+""",
+        encoding="utf-8",
+    )
+    (root / ".github" / "dependabot.yml").write_text(
+        """version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
 """,
         encoding="utf-8",
     )
@@ -132,6 +147,28 @@ class TestLintWorkflows(unittest.TestCase):
             _write_minimal_valid_repo(root, go_mod_ver="1.22")
             errs = "\n".join(lint_workflows.lint_workflows(str(root)))
             self.assertIn("Go version mismatch", errs)
+
+    def test_catches_split_codeql_action_shas_and_ungrouped_dependabot(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _write_minimal_valid_repo(root)
+            sec_path = root / ".github" / "workflows" / "security.yml"
+            sec_txt = sec_path.read_text(encoding="utf-8")
+            sec_path.write_text(
+                sec_txt.replace(
+                    f"github/codeql-action/analyze@{'a' * 40}",
+                    f"github/codeql-action/analyze@{'b' * 40}",
+                ),
+                encoding="utf-8",
+            )
+            dep_path = root / ".github" / "dependabot.yml"
+            dep_path.write_text(
+                'version: 2\nupdates:\n  - package-ecosystem: "github-actions"\n    directory: "/"\n',
+                encoding="utf-8",
+            )
+            errs = "\n".join(lint_workflows.lint_workflows(str(root)))
+            self.assertIn("github/codeql-action/* sub-actions must share one commit SHA", errs)
+            self.assertIn("missing 'groups:' entry", errs)
 
 
 if __name__ == "__main__":
