@@ -1,0 +1,80 @@
+name: macOS CI
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'AGENTS.md'
+      - 'SECURITY.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'docs/**'
+      - 'bin/gnome-terminal-solarized'
+      - 'colors/gnome-terminal-solarized.dconf'
+  schedule:
+    # Weekly off-peak check on latest macOS runner (Mondays 06:00 UTC)
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COLORTERM: truecolor
+
+jobs:
+  macos-setup:
+    name: Setup on ${{ github.event_name == 'pull_request' && 'macos-15' || 'macos-latest' }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15' || 'macos-latest' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Ensure modern Bash and tmux on macOS for portable unit tests
+        run: |
+          if [ ! -x /opt/homebrew/bin/bash ]; then
+            brew install bash
+          fi
+          if ! command -v tmux &>/dev/null; then
+            brew install tmux
+          fi
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+      - name: Test CLI Validation
+        run: |
+          chmod +x setup.sh
+          ./setup.sh --help
+          ./setup.sh --ide invalid && { echo "FAIL: invalid flag should fail"; exit 1; } || echo "PASS"
+          ./setup.sh --db invalid && { echo "FAIL: invalid db engine should fail"; exit 1; } || echo "PASS"
+
+      - name: Run Dry-Run
+        run: |
+          ./setup.sh --dry-run
+          ./setup.sh --user --dry-run
+          ./setup.sh --db postgres,mariadb --gui=ghostty,code --skip fonts,nvim --dry-run
+
+      - name: Run User Dotfiles Installation
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./setup.sh --user
+
+      - name: Run Portable Unit Tests
+        env:
+          STRICT_TESTS: "1"
+          NVIM_TS_SKIP_AUTO_INSTALL: "1"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd"
+        run: |
+          go test -race -shuffle=on -count=1 ./...
+          PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py
+          ./tests/run.sh dotfiles env theme fonts system-setup bin zsh completions

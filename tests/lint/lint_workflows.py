@@ -38,6 +38,7 @@ def lint_workflows(root_dir: str) -> list[str]:
     wf_dir = root / ".github" / "workflows"
     ci_path = wf_dir / "ci.yml"
     sec_path = wf_dir / "security.yml"
+    macos_path = wf_dir / "macos.yml"
     errors: list[str] = []
 
     if not ci_path.is_file():
@@ -46,9 +47,13 @@ def lint_workflows(root_dir: str) -> list[str]:
     if not sec_path.is_file():
         errors.append(f"{sec_path}: missing required Security workflow")
         return errors
+    if not macos_path.is_file():
+        errors.append(f"{macos_path}: missing required macOS CI workflow")
+        return errors
 
     ci_text = ci_path.read_text(encoding="utf-8")
     sec_text = sec_path.read_text(encoding="utf-8")
+    macos_text = macos_path.read_text(encoding="utf-8")
 
     codeql_shas: set[str] = set()
     for wf_path in sorted(wf_dir.glob("*.yml")):
@@ -124,6 +129,9 @@ def lint_workflows(root_dir: str) -> list[str]:
             if not re.search(rf"\b{lang}\b", codeql_body):
                 errors.append(f"{sec_path}: codeql job missing language '{lang}'")
 
+    if 'STRICT_TESTS: "1"' not in macos_text:
+        errors.append(f"{macos_path}: missing required macOS CI gate 'STRICT_TESTS: \"1\"'")
+
     go_versions: dict[str, set[str]] = {}
     go_mod_path = root / "go.mod"
     if go_mod_path.is_file():
@@ -141,6 +149,7 @@ def lint_workflows(root_dir: str) -> list[str]:
 
     go_versions[str(ci_path.name)] = set(_GO_VER_RE.findall(ci_text))
     go_versions[str(sec_path.name)] = set(_GO_VER_RE.findall(sec_text))
+    go_versions[str(macos_path.name)] = set(_GO_VER_RE.findall(macos_text))
 
     all_vers: set[str] = set()
     for src_name, vers in go_versions.items():

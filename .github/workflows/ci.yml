@@ -5,6 +5,7 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -203,16 +204,12 @@ jobs:
           echo "PASS: make uninstall cleaned all symlinks, fonts, and bin tools"
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 4. Cross-Platform Setup Engine (Ubuntu & macOS Matrix)
+  # 4. Ubuntu Setup Engine
   # ─────────────────────────────────────────────────────────────────────────────
-  cross-platform-setup:
-    name: Setup on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+  ubuntu-setup:
+    name: Setup on ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -222,21 +219,9 @@ jobs:
           cache: false
 
       - name: Install Zsh and tmux prerequisites on Ubuntu for setup and CLI tests
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh tmux
-
-      - name: Ensure modern Bash and tmux on macOS for portable unit tests
-        if: runner.os == 'macOS'
-        run: |
-          if [ ! -x /opt/homebrew/bin/bash ]; then
-            brew install bash
-          fi
-          if ! command -v tmux &>/dev/null; then
-            brew install tmux
-          fi
-          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
 
       - name: Test CLI Validation
         run: |
@@ -318,13 +303,13 @@ jobs:
       - lint
       - unit-tests
       - dotfiles-makefile
-      - cross-platform-setup
+      - ubuntu-setup
       - fedora-container
     if: always()
     steps:
       - name: Verify all checks succeeded
         run: |
-          if [[ "${{ needs.lint.result != 'success' || needs.unit-tests.result != 'success' || needs.dotfiles-makefile.result != 'success' || needs.cross-platform-setup.result != 'success' || needs.fedora-container.result != 'success' }}" == "true" ]]; then
+          if [[ "${{ needs.lint.result != 'success' || needs.unit-tests.result != 'success' || needs.dotfiles-makefile.result != 'success' || needs.ubuntu-setup.result != 'success' || needs.fedora-container.result != 'success' }}" == "true" ]]; then
             echo "One or more CI checks failed, were cancelled, or were skipped."
             exit 1
           fi
