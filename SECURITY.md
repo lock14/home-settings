@@ -5,12 +5,12 @@ privately, and what security boundaries govern workstation provisioning.
 
 ## Supported versions
 
-Security fixes apply to the default branch and the latest tagged release:
+Security fixes apply to the `main` branch and the latest `v*` tagged release when published:
 
 | Version | Supported |
 | :--- | :--- |
 | `main` branch | Yes |
-| Latest tagged release | Yes |
+| Latest `v*` release | Yes |
 | Older releases | No |
 
 ## Reporting a vulnerability
