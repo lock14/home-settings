@@ -922,6 +922,11 @@ _solarized_bash_prompt() {
     local subsep=$'\xee\x82\xb1'   # \uE0B1 thin directional chevron
     local endcap=$'\xee\x82\xb0'   # \uE0B0 solid right-pointing wedge cap
     local git_icon=$'\xef\x84\xa6 ' # \uF126 branch icon
+    local jj_icon=$'\xee\xb7\xaa '       # \uEDEA nf-fa-crow
+    local jj_ahead_sym=$'\xe2\x87\xa1'   # \u21E1 ⇡
+    local jj_conflict_sym=$'\xc3\x97'    # \u00D7 ×
+    local jj_divergent_sym=$'\xe2\x87\x94' # \u21D4 ⇔
+    local jj_ellipsis=$'\xe2\x80\xa6'    # \u2026 …
     local sym=$'\xe2\x9d\xaf'      # \u276F prompt chevron (used only in non-endcap fallback)
     local os_icon=""
     if [ -n "${_HS_PROMPT_OS_ICON:-}" ] && [ -z "${SOLARIZED_PROMPT_OS_RELEASE:-}" ] && [ -z "${SOLARIZED_PROMPT_OS_ICON+x}" ]; then
@@ -953,6 +958,11 @@ _solarized_bash_prompt() {
             subsep='>'
             endcap=''
             git_icon=''
+            jj_icon='jj '
+            jj_ahead_sym='+'
+            jj_conflict_sym='x'
+            jj_divergent_sym='div'
+            jj_ellipsis='...'
             os_icon=''
             sym='>'
         fi
@@ -1031,82 +1041,131 @@ _solarized_bash_prompt() {
     fi
 
     local raw_branch="" branch_oid="" branch_upstream="" is_dirty=0 is_conflicted=0 is_detached=0 s_line=""
-    local jj_change="" jj_empty=1 jj_conflict=0 jj_divergent=0 jj_ws="" jj_has_wc=0
+    local jj_change="" jj_empty=1 jj_conflict=0 jj_divergent=0 jj_described=0 jj_ws="" jj_diff_cnt=0 jj_has_wc=0
+    local jj_st_cnt=0 jj_bm_on_wc=0 jj_dist=""
     if [ "$use_jj" -eq 1 ]; then
-        local jj_tpl='if(current_working_copy, "WC", "BM") ++ "|" ++ change_id.shortest(4) ++ "|" ++ if(empty, "1", "0") ++ "|" ++ if(conflict, "1", "0") ++ "|" ++ if(divergent, "1", "0") ++ "|" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "|" ++ remote_bookmarks.map(|b| b.name()).join(",") ++ "|" ++ if(current_working_copy, working_copies.map(|w| w.name()).join(","), "") ++ "\n"'
+        local jj_revset='@ | heads(::@ & (bookmarks() | remote_bookmarks(remote=~exact:"git"))) | (heads(::@ & (bookmarks() | remote_bookmarks(remote=~exact:"git")))::@ & ancestors(@, 51))'
+        local jj_tpl='if(current_working_copy, "WC", if(local_bookmarks || remote_bookmarks.filter(|b| b.remote() != "git"), "BM", "ST")) ++ "|" ++ change_id.shortest(4) ++ "|" ++ if(empty, "1", "0") ++ "|" ++ if(conflict, "1", "0") ++ "|" ++ if(divergent, "1", "0") ++ "|" ++ if(description.first_line() == "", "0", "1") ++ "|" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "|" ++ remote_bookmarks.filter(|b| b.remote() != "git").map(|b| b.name()).join(",") ++ "|" ++ if(current_working_copy, working_copies.filter(|w| w.current_workspace()).map(|w| w.name()).join(""), "") ++ "|" ++ if(current_working_copy, self.diff().files().len(), "0") ++ "\n"'
         local jj_out=""
         local -a jj_args=(--no-pager --color=never)
         if [ "${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0}" = "1" ]; then
             jj_args+=(--ignore-working-copy)
         fi
-        if ! jj_out=$(jj "${jj_args[@]}" -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null); then
+        if ! jj_out=$(jj "${jj_args[@]}" -R "$jj_root" log --no-graph -r "$jj_revset" -T "$jj_tpl" 2>/dev/null); then
             if [ "${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0}" != "1" ]; then
-                jj_out=$(jj --no-pager --color=never --ignore-working-copy -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null) || use_jj=0
+                jj_out=$(jj --no-pager --color=never --ignore-working-copy -R "$jj_root" log --no-graph -r "$jj_revset" -T "$jj_tpl" 2>/dev/null) || use_jj=0
             else
                 use_jj=0
             fi
         fi
         if [ "$use_jj" -eq 1 ]; then
             local jj_wc_local="" jj_bm_local="" jj_wc_remote="" jj_bm_remote=""
-            local j_kind="" j_cid="" j_emp="" j_cnf="" j_div="" j_lbm="" j_rbm="" j_wcs=""
-            while IFS='|' read -r j_kind j_cid j_emp j_cnf j_div j_lbm j_rbm j_wcs _ || [ -n "$j_kind" ]; do
+            local j_kind="" j_cid="" j_emp="" j_cnf="" j_div="" j_desc="" j_lbm="" j_rbm="" j_ws="" j_dc=""
+            while IFS='|' read -r j_kind j_cid j_emp j_cnf j_div j_desc j_lbm j_rbm j_ws j_dc _ || [ -n "$j_kind" ]; do
                 if [ "$j_kind" = "WC" ]; then
                     jj_has_wc=1
                     jj_change="$j_cid"
                     [ "$j_emp" = "1" ] && jj_empty=1 || jj_empty=0
                     [ "$j_cnf" = "1" ] && jj_conflict=1 || jj_conflict=0
                     [ "$j_div" = "1" ] && jj_divergent=1 || jj_divergent=0
+                    [ "$j_desc" = "1" ] && jj_described=1 || jj_described=0
                     [ -n "$j_lbm" ] && jj_wc_local="${jj_wc_local:+$jj_wc_local,}$j_lbm"
                     [ -n "$j_rbm" ] && jj_wc_remote="${jj_wc_remote:+$jj_wc_remote,}$j_rbm"
-                    local _old_ifs="$IFS" jw=""
-                    IFS=','
-                    for jw in $j_wcs; do
-                        if [ -n "$jw" ] && [ "$jw" != "default" ]; then
-                            jj_ws="$jw"
-                            break
-                        fi
-                    done
-                    IFS="$_old_ifs"
+                    if [ -n "$j_ws" ] && [ "$j_ws" != "default" ]; then
+                        jj_ws="$j_ws"
+                    fi
+                    [[ "$j_dc" =~ ^[0-9]+$ ]] && jj_diff_cnt="$j_dc"
                 elif [ "$j_kind" = "BM" ]; then
                     [ -n "$j_lbm" ] && jj_bm_local="${jj_bm_local:+$jj_bm_local,}$j_lbm"
                     [ -n "$j_rbm" ] && jj_bm_remote="${jj_bm_remote:+$jj_bm_remote,}$j_rbm"
+                elif [ "$j_kind" = "ST" ]; then
+                    jj_st_cnt=$((jj_st_cnt + 1))
                 fi
             done <<< "$jj_out"
             if [ "$jj_has_wc" -eq 0 ] || [ -z "$jj_change" ]; then
                 use_jj=0
             else
                 workdir="$jj_root"
-                local _old_ifs="$IFS" jlist="" jb=""
+                local _old_ifs="$IFS" jb=""
                 IFS=','
-                for jlist in "$jj_wc_local" "$jj_bm_local"; do
-                    for jb in $jlist; do
-                        if [ -n "$jb" ] && [ "$jb" != "main" ] && [ "$jb" != "master" ] && [ "$jb" != "trunk" ] && [ "$jb" != "develop" ]; then
-                            raw_branch="$jb"
-                            break 2
-                        fi
-                    done
+                for jb in $jj_wc_local; do
+                    if [ -n "$jb" ] && [ "$jb" != "main" ] && [ "$jb" != "master" ] && [ "$jb" != "trunk" ] && [ "$jb" != "develop" ]; then
+                        raw_branch="$jb"
+                        jj_bm_on_wc=1
+                        break
+                    fi
                 done
                 if [ -z "$raw_branch" ]; then
-                    for jlist in "$jj_wc_local" "$jj_bm_local"; do
-                        for jb in $jlist; do
-                            if [ -n "$jb" ]; then
-                                raw_branch="$jb"
-                                break 2
-                            fi
-                        done
+                    for jb in $jj_bm_local; do
+                        if [ -n "$jb" ] && [ "$jb" != "main" ] && [ "$jb" != "master" ] && [ "$jb" != "trunk" ] && [ "$jb" != "develop" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=0
+                            break
+                        fi
                     done
                 fi
                 if [ -z "$raw_branch" ]; then
-                    for jlist in "$jj_wc_remote" "$jj_bm_remote"; do
-                        for jb in $jlist; do
-                            if [ -n "$jb" ] && [ "$jb" != "git" ]; then
-                                raw_branch="$jb"
-                                break 2
-                            fi
-                        done
+                    for jb in $jj_wc_local; do
+                        if [ -n "$jb" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=1
+                            break
+                        fi
+                    done
+                fi
+                if [ -z "$raw_branch" ]; then
+                    for jb in $jj_bm_local; do
+                        if [ -n "$jb" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=0
+                            break
+                        fi
+                    done
+                fi
+                if [ -z "$raw_branch" ]; then
+                    for jb in $jj_wc_remote; do
+                        if [ -n "$jb" ] && [ "$jb" != "git" ] && [ "$jb" != "HEAD" ] && [ "$jb" != "main" ] && [ "$jb" != "master" ] && [ "$jb" != "trunk" ] && [ "$jb" != "develop" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=1
+                            break
+                        fi
+                    done
+                fi
+                if [ -z "$raw_branch" ]; then
+                    for jb in $jj_bm_remote; do
+                        if [ -n "$jb" ] && [ "$jb" != "git" ] && [ "$jb" != "HEAD" ] && [ "$jb" != "main" ] && [ "$jb" != "master" ] && [ "$jb" != "trunk" ] && [ "$jb" != "develop" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=0
+                            break
+                        fi
+                    done
+                fi
+                if [ -z "$raw_branch" ]; then
+                    for jb in $jj_wc_remote; do
+                        if [ -n "$jb" ] && [ "$jb" != "git" ] && [ "$jb" != "HEAD" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=1
+                            break
+                        fi
+                    done
+                fi
+                if [ -z "$raw_branch" ]; then
+                    for jb in $jj_bm_remote; do
+                        if [ -n "$jb" ] && [ "$jb" != "git" ] && [ "$jb" != "HEAD" ]; then
+                            raw_branch="$jb"
+                            jj_bm_on_wc=0
+                            break
+                        fi
                     done
                 fi
                 IFS="$_old_ifs"
+                if [ -n "$raw_branch" ] && [ "$jj_bm_on_wc" -eq 0 ]; then
+                    if [ "$jj_st_cnt" -ge 50 ]; then
+                        jj_dist="50+"
+                    else
+                        jj_dist="$((1 + jj_st_cnt))"
+                    fi
+                fi
                 [ "$jj_empty" -eq 0 ] && is_dirty=1
                 if [ "$jj_conflict" -eq 1 ] || [ "$jj_divergent" -eq 1 ]; then
                     is_conflicted=1
@@ -1195,20 +1254,6 @@ _solarized_bash_prompt() {
     fi
 
     if [ "$vcs_ready" -eq 1 ]; then
-        local jj_display_branch=""
-        if [ "$use_jj" -eq 1 ]; then
-            if [ -n "$jj_ws" ] && [ "$jj_ws" != "default" ]; then
-                if [ -n "$raw_branch" ]; then
-                    jj_display_branch="${jj_ws}@${raw_branch}"
-                else
-                    jj_display_branch="${jj_ws}@${jj_change}"
-                fi
-            elif [ -n "$raw_branch" ]; then
-                jj_display_branch="$raw_branch"
-            else
-                jj_display_branch="$jj_change"
-            fi
-        fi
         if [ -n "$raw_branch" ] || [ "$use_jj" -eq 1 ]; then
                 local vcs_host_icon="" pr_num="" pr_url=""
                 _solarized_vcs_resolve_commondir "$gitdir"
@@ -1310,7 +1355,7 @@ _solarized_bash_prompt() {
                         *[gG][iI][tT][hH][uU][bB]*)                 vcs_host_icon=$'\xef\x84\x93 ' ;; # \uF113 GitHub
                         *[gG][iI][tT][lL][aA][bB]*)                 vcs_host_icon=$'\xef\x8a\x96 ' ;; # \uF296 GitLab
                         *[bB][iI][tT][bB][uU][cC][kK][eE][tT]*)     vcs_host_icon=$'\xef\x85\xb1 ' ;; # \uF171 Bitbucket
-                        *)                                          vcs_host_icon=$'\xef\x87\x93 ' ;; # \uF1D3 Default Git
+                        *)                                          [ "$use_jj" -eq 0 ] && vcs_host_icon=$'\xef\x87\x93 ' ;; # \uF1D3 Default Git
                     esac
                 fi
 
@@ -1366,9 +1411,12 @@ _solarized_bash_prompt() {
                 fi
 
                 local shown_branch="$raw_branch"
-                [ "$use_jj" -eq 1 ] && shown_branch="$jj_display_branch"
+                if [ "$use_jj" -eq 1 ] && [ "${#shown_branch}" -gt 32 ]; then
+                    shown_branch="${shown_branch:0:12}${jj_ellipsis}${shown_branch:${#shown_branch}-12}"
+                fi
                 _HS_PS1_BRANCH="${shown_branch//[$'\x01'-$'\x1f'$'\x7f']/}"
                 _HS_PS1_JJ_CHG=""
+                _HS_PS1_JJ_WS=""
                 _HS_PS1_PR_NUM=""
                 _HS_PS1_PR_URL=""
                 local git_color="$c_green"
@@ -1379,16 +1427,6 @@ _solarized_bash_prompt() {
                 elif [ "$is_dirty" = "1" ]; then
                     git_color="$c_yellow"
                     dirty_suffix="*"
-                fi
-                local jj_chg_sfx=""
-                if [ "$use_jj" -eq 1 ] && [ -n "$raw_branch" ]; then
-                    _HS_PS1_JJ_CHG="${jj_change//[$'\x01'-$'\x1f'$'\x7f']/}"
-                    if [ "$_hs_pv" -eq 1 ]; then
-                        # shellcheck disable=SC2016
-                        jj_chg_sfx=" ${c_base01}"'${_HS_PS1_JJ_CHG}'
-                    else
-                        jj_chg_sfx=" ${c_base01}${_HS_PS1_JJ_CHG//\\/\\\\}"
-                    fi
                 fi
                 local pr_badge=""
                 if [ -n "$pr_num" ]; then
@@ -1409,11 +1447,49 @@ _solarized_bash_prompt() {
                         fi
                     fi
                 fi
-                if [ "$_hs_pv" -eq 1 ]; then
+                if [ "$use_jj" -eq 1 ]; then
+                    _HS_PS1_JJ_CHG="${jj_change//[$'\x01'-$'\x1f'$'\x7f']/}"
+                    if [ -n "$jj_ws" ] && [ "$jj_ws" != "default" ]; then
+                        _HS_PS1_JJ_WS="${jj_ws//[$'\x01'-$'\x1f'$'\x7f']/}"
+                    fi
+                    local jj_ws_seg="" jj_cid_seg="" jj_bm_seg="" jj_status_seg=""
+                    if [ -n "$_HS_PS1_JJ_WS" ]; then
+                        if [ "$_hs_pv" -eq 1 ]; then
+                            # shellcheck disable=SC2016
+                            jj_ws_seg="${c_base01}"'${_HS_PS1_JJ_WS}'"@${git_color}"
+                        else
+                            jj_ws_seg="${c_base01}${_HS_PS1_JJ_WS//\\/\\\\}@${git_color}"
+                        fi
+                    fi
+                    if [ "$_hs_pv" -eq 1 ]; then
+                        # shellcheck disable=SC2016
+                        jj_cid_seg="${git_color}"'${_HS_PS1_JJ_CHG}'
+                    else
+                        jj_cid_seg="${git_color}${_HS_PS1_JJ_CHG//\\/\\\\}"
+                    fi
+                    if [ -n "$_HS_PS1_BRANCH" ]; then
+                        if [ "$_hs_pv" -eq 1 ]; then
+                            # shellcheck disable=SC2016
+                            jj_bm_seg=" ${git_color}"'${_HS_PS1_BRANCH}'"${pr_badge}"
+                        else
+                            jj_bm_seg=" ${git_color}${_HS_PS1_BRANCH//\\/\\\\}${pr_badge}"
+                        fi
+                        if [ -n "$jj_dist" ]; then
+                            jj_bm_seg+="${c_base01}${jj_ahead_sym}${git_color}${jj_dist}"
+                        fi
+                    fi
+                    [ "$jj_conflict" -eq 1 ] && jj_status_seg+=" ${git_color}${jj_conflict_sym}"
+                    [ "$jj_divergent" -eq 1 ] && jj_status_seg+=" ${git_color}${jj_divergent_sym}"
+                    if [ "$jj_empty" -eq 0 ]; then
+                        jj_status_seg+=" ${git_color}!${jj_diff_cnt:-1}"
+                        [ "$jj_described" -eq 0 ] && jj_status_seg+=" ${git_color}?"
+                    fi
+                    git_segment="${sep}${git_color}${vcs_host_icon}${jj_icon}${jj_ws_seg}${jj_cid_seg}${jj_bm_seg}${jj_status_seg}"
+                elif [ "$_hs_pv" -eq 1 ]; then
                     # shellcheck disable=SC2016
-                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}"'${_HS_PS1_BRANCH}'"${pr_badge}${jj_chg_sfx}${dirty_suffix}"
+                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}"'${_HS_PS1_BRANCH}'"${pr_badge}${dirty_suffix}"
                 else
-                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}${_HS_PS1_BRANCH//\\/\\\\}${pr_badge}${jj_chg_sfx}${dirty_suffix}"
+                    git_segment="${sep}${git_color}${vcs_host_icon}${git_icon}${_HS_PS1_BRANCH//\\/\\\\}${pr_badge}${dirty_suffix}"
                 fi
         fi
     fi

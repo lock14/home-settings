@@ -20,8 +20,9 @@ const jjSummaryTemplate = `if(current_working_copy, "WC", "BM") ++ "\t" ++ ` +
 	`if(conflict, "1", "0") ++ "\t" ++ ` +
 	`if(divergent, "1", "0") ++ "\t" ++ ` +
 	`local_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ ` +
-	`remote_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ ` +
-	`if(current_working_copy, working_copies.map(|w| w.name()).join(","), "") ++ "\t" ++ ` +
+	`remote_bookmarks.filter(|b| b.remote() != "git").map(|b| b.name()).join(",") ++ "\t" ++ ` +
+	`if(current_working_copy, ` +
+	`working_copies.filter(|w| w.current_workspace()).map(|w| w.name()).join(""), "") ++ "\t" ++ ` +
 	`if(current_working_copy, self.diff().files().len(), "0") ++ "\n"`
 
 // JJDirs holds the resolved workspace root, .jj/repo dir, and backing Git dirs.
@@ -180,7 +181,14 @@ func pickJJBookmark(wcLocal, bmLocal, wcRemote, bmRemote []string) string {
 	}
 	for _, list := range [][]string{wcRemote, bmRemote} {
 		for _, b := range list {
-			if b != "git" {
+			if b != "git" && b != "HEAD" && !isTrunkBookmark(b) {
+				return b
+			}
+		}
+	}
+	for _, list := range [][]string{wcRemote, bmRemote} {
+		for _, b := range list {
+			if b != "git" && b != "HEAD" {
 				return b
 			}
 		}
@@ -197,7 +205,9 @@ func runJJLogTemplate(jjBin, wsRoot string, ignoreWC bool) (string, bool, bool) 
 		args = append(args, "--ignore-working-copy")
 	}
 	args = append(
-		args, "-R", wsRoot, "log", "--no-graph", "-r", "@ | heads(::@ & bookmarks())", "-T", jjSummaryTemplate,
+		args, "-R", wsRoot, "log", "--no-graph",
+		"-r", `@ | heads(::@ & (bookmarks() | remote_bookmarks(remote=~exact:"git")))`,
+		"-T", jjSummaryTemplate,
 	)
 
 	cmd := exec.CommandContext(ctx, jjBin, args...)

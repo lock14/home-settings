@@ -1742,8 +1742,15 @@ try:
 
     _DRAWER_CLEAR = "\x1b[J\x1b[1A\r\x1b[?25h"
 
-    def wait_drawer_close(mfd, timeout=5.0, settle=0.12):
+    def wait_drawer_close(mfd, timeout=5.0, settle=0.12, expect=None):
         out = read_until(mfd, _DRAWER_CLEAR, timeout=timeout)
+        tail = out.split(_DRAWER_CLEAR, 1)[1]
+        if "PROMPT> " not in strip_ansi(tail):
+            more = read_until(mfd, "PROMPT> ", timeout=timeout)
+            out += more
+            tail += more
+        if expect and expect not in strip_ansi(tail):
+            out += read_until(mfd, expect, timeout=timeout)
         out += drain(mfd, settle)
         return out
 
@@ -1804,7 +1811,7 @@ try:
         os.write(m_main, b"cluster$ ^echo !stag prod ! ^ $")
         read_until(m_main, "KUBE_PROD_TARGET")
         os.write(m_main, b"\t")  # Tab places onto prompt WITHOUT executing!
-        tab_placed = wait_drawer_close(m_main)
+        tab_placed = wait_drawer_close(m_main, expect="KUBE_PROD_TARGET")
         assert "\nKUBE_PROD_TARGET --ns=prod-cluster\r\n" not in tab_placed, f"Tab auto-executed command! {tab_placed!r}"
         os.write(m_main, b" EXTRA_TAIL\r")
         tab_exec = read_until(m_main, "PROMPT> ")
@@ -1833,7 +1840,7 @@ try:
         ml_draw += drain(m_main, 0.05)
         assert "first_line" in ml_draw and "MULTI_INDENT_OK" in ml_draw, f"expected dim ↵ newline glyph in drawer: {ml_draw!r}"
         os.write(m_main, b"\r")  # Place multi-line command onto Readline buffer
-        wait_drawer_close(m_main)
+        wait_drawer_close(m_main, expect="MULTI_INDENT_OK")
         os.write(m_main, b"\r")  # Execute restored multi-line command
         ml_restored = read_until(m_main, "PROMPT> ")
         assert "MULTI_INDENT_OK" in ml_restored, f"MULTI_INDENT_OK missing after restore: {ml_restored!r}"
@@ -2234,26 +2241,77 @@ if command -v jj >/dev/null 2>&1; then
     bash_jj_out="$(B_JJ_DIR="$bash_jj_dir" B_SHELL_DIR="$SCRIPT_DIR/dotfiles/.config/shell" bash -c '
         source "$B_SHELL_DIR/bash-palette.sh"
         source "$B_SHELL_DIR/bash-vcs-prompt.sh"
-        git init -q -b main "$B_JJ_DIR/repo"
-        git -C "$B_JJ_DIR/repo" config user.email t@e.com
-        git -C "$B_JJ_DIR/repo" config user.name T
-        git -C "$B_JJ_DIR/repo" remote add origin git@github.com:lock14/demo.git
-        printf "hi\n" > "$B_JJ_DIR/repo/a"
-        git -C "$B_JJ_DIR/repo" add a
-        git -C "$B_JJ_DIR/repo" commit -qm init
-        jj --config user.name=T --config user.email=t@e.com git init --colocate "$B_JJ_DIR/repo" >/dev/null 2>&1
-        jj -R "$B_JJ_DIR/repo" bookmark create feat/jj-bash -r @ >/dev/null 2>&1
-        printf "\n[branch \"feat/jj-bash\"]\n\tpr = 55\n" >> "$B_JJ_DIR/repo/.git/config"
-        printf "dirty\n" >> "$B_JJ_DIR/repo/a"
-        cd "$B_JJ_DIR/repo" || exit 1
+        fail=""
+        gh_icon=$'\''\xef\x84\x93 '\''
+        git_host_icon=$'\''\xef\x87\x93 '\''
+        crow=$'\''\xee\xb7\xaa '\''
+        ahead=$'\''\xe2\x87\xa1'\''
+        repo="$B_JJ_DIR/repo"
+        git init -q -b main "$repo"
+        git -C "$repo" config user.email t@e.com
+        git -C "$repo" config user.name T
+        git -C "$repo" remote add origin git@github.com:lock14/demo.git
+        printf "hi\n" > "$repo/a"
+        git -C "$repo" add a
+        git -C "$repo" commit -qm init
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$repo" >/dev/null 2>&1
+        jj --no-pager -R "$repo" config set --repo user.name T >/dev/null 2>&1
+        jj --no-pager -R "$repo" config set --repo user.email t@e.com >/dev/null 2>&1
+        jj --no-pager -R "$repo" bookmark create feat/jj-bash -r @ >/dev/null 2>&1
+        printf "\n[branch \"feat/jj-bash\"]\n\tpr = 55\n" >> "$repo/.git/config"
+        printf "dirty\n" >> "$repo/a"
+        cd "$repo" || exit 1
+
+        # 1. Undescribed dirty @ on GitHub colocated jj repo
         SOLARIZED_PROMPT_HYPERLINK=true _solarized_bash_prompt
-        printf "%s|%s|%s|%s" "${_HS_PS1_BRANCH:-}" "${_HS_PS1_PR_NUM:-}" "${_HS_PS1_PR_URL:-}" "${_HS_PS1_JJ_CHG:-}"
+        [ "${_HS_PS1_BRANCH:-}" = "feat/jj-bash" ] || fail="${fail}branch(${_HS_PS1_BRANCH:-}) "
+        [ "${_HS_PS1_PR_NUM:-}" = "55" ] || fail="${fail}pr(${_HS_PS1_PR_NUM:-}) "
+        [ "${_HS_PS1_PR_URL:-}" = "https://github.com/lock14/demo/pull/55" ] || fail="${fail}url(${_HS_PS1_PR_URL:-}) "
+        [ -n "${_HS_PS1_JJ_CHG:-}" ] || fail="${fail}cid_missing "
+        [[ "$PS1" == *"${gh_icon}${crow}"*"_HS_PS1_JJ_CHG"* && "$PS1" != *"_HS_PS1_JJ_PFX"* && "$PS1" != *"_HS_PS1_JJ_REST"* ]] || fail="${fail}cid_uniform($PS1) "
+        [[ "$PS1" == *"${gh_icon}${crow}"* ]] || fail="${fail}gh_crow "
+        [[ "$PS1" == *"!1"* && "$PS1" == *"?"* ]] || fail="${fail}dirty_undesc "
+
+        # 2. Described dirty @ drops ?
+        jj --no-pager -R "$repo" describe -m "wip" >/dev/null 2>&1
+        _solarized_bash_prompt
+        [[ "$PS1" == *"!1"* && "$PS1" != *"?"* ]] || fail="${fail}desc_q "
+
+        # 3. Two jj new commits -> ⇡2
+        jj --no-pager -R "$repo" new -m "c1" >/dev/null 2>&1
+        jj --no-pager -R "$repo" new >/dev/null 2>&1
+        _solarized_bash_prompt
+        [[ "$PS1" == *"${ahead}"*"2"* ]] || fail="${fail}ahead2 "
+
+        # 4. TERM=linux ASCII fallback: jj +2, no crow, no ⇡
+        TERM=linux _solarized_bash_prompt
+        [ "${_HS_PS1_BRANCH:-}" = "feat/jj-bash" ] || fail="${fail}linux_branch(${_HS_PS1_BRANCH:-}) "
+        [[ "$PS1" == *"jj "* && "$PS1" == *"\\[\\e[90m\\]+\\[\\e[32m\\]2"* ]] || fail="${fail}linux_ascii($PS1) "
+        [[ "$PS1" != *"$crow"* && "$PS1" != *"$ahead"* ]] || fail="${fail}linux_pua "
+
+        # 5. Shared-commit workspace isolation
+        ws2="$B_JJ_DIR/agent-1"
+        jj --no-pager -R "$repo" workspace add --name agent-1 "$ws2" >/dev/null 2>&1
+        cid=$(jj --no-pager -R "$repo" log --no-graph -r "@" -T "change_id.short()")
+        jj --no-pager -R "$ws2" edit "$cid" >/dev/null 2>&1
+        _solarized_bash_prompt
+        [ -z "${_HS_PS1_JJ_WS:-}" ] || fail="${fail}default_leaked_ws(${_HS_PS1_JJ_WS:-}) "
+        cd "$ws2" || exit 1
+        _solarized_bash_prompt
+        [ "${_HS_PS1_JJ_WS:-}" = "agent-1" ] || fail="${fail}ws2_missing_ws(${_HS_PS1_JJ_WS:-}) "
+
+        # 6. Local-only jj repo: crow present, no generic git host icon
+        local_repo="$B_JJ_DIR/local"
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$local_repo" >/dev/null 2>&1
+        cd "$local_repo" || exit 1
+        _solarized_bash_prompt
+        [[ "$PS1" == *"$crow"* && "$PS1" != *"$git_host_icon"* ]] || fail="${fail}local_crow_only "
+
+        printf "%s" "${fail:-OK}"
     ' </dev/null 2>/dev/null || true)"
     rm -rf "$bash_jj_dir"
-    IFS='|' read -r b_jj_br b_jj_pr b_jj_url b_jj_chg <<< "$bash_jj_out"
-    if [ "$b_jj_br" = "feat/jj-bash" ] && [ "$b_jj_pr" = "55" ] && \
-       [ "$b_jj_url" = "https://github.com/lock14/demo/pull/55" ] && [ -n "$b_jj_chg" ]; then
-        pass "Bash prompt detects colocated .jj first and resolves bookmark, PR URL, and sanitized change ID"
+    if [ "$bash_jj_out" = "OK" ]; then
+        pass "Bash prompt renders jj-native crow prompt (change-first, uniform state color, ⇡N, ?, TERM=linux fallback, ws isolation, local crow-only)"
     else
         fail "Bash jj prompt" "Output: $bash_jj_out"
     fi

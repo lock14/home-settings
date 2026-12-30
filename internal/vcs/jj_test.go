@@ -109,6 +109,32 @@ func TestLocateJJDirsAndSummaryColocatedAndSecondary(t *testing.T) {
 	if !strings.Contains(secSum.Detail, "ws2@") {
 		t.Fatalf("expected workspace tag ws2@ in detail, got %q", secSum.Detail)
 	}
+
+	// Shared-commit multi-workspace isolation: move ws2 onto primary's @ commit.
+	primaryCID := strings.TrimSpace(runCmd(t, primary, jjBin, "--no-pager", "log", "--no-graph",
+		"-r", "@", "-T", "change_id.short()"))
+	runCmd(t, secondary, jjBin, "--no-pager", "edit", primaryCID)
+	primShared := Summary(primary)
+	if strings.Contains(primShared.Detail, "ws2@") {
+		t.Fatalf("default workspace leaked ws2@ tag when sharing commit: %q", primShared.Detail)
+	}
+	secShared := Summary(secondary)
+	if !strings.Contains(secShared.Detail, "ws2@") {
+		t.Fatalf("ws2 workspace lost ws2@ tag when sharing commit: %q", secShared.Detail)
+	}
+
+	// Untracked remote bookmark resolution (origin/main when local main is deleted).
+	remoteBare := filepath.Join(root, "remote.git")
+	runCmd(t, root, "git", "init", "-q", "--bare", remoteBare)
+	runCmd(t, primary, "git", "remote", "set-url", "origin", remoteBare)
+	runCmd(t, primary, jjBin, "--no-pager", "git", "push", "--bookmark", "main")
+	runCmd(t, primary, jjBin, "--no-pager", "bookmark", "untrack", "main", "--remote", "origin")
+	runCmd(t, primary, jjBin, "--no-pager", "bookmark", "delete", "main")
+	runCmd(t, primary, jjBin, "--no-pager", "bookmark", "delete", "feat/jj-badge")
+	remoteSum := Summary(primary)
+	if remoteSum.BranchBadge != "main" {
+		t.Fatalf("expected untracked remote bookmark main, got %q (detail=%q)", remoteSum.BranchBadge, remoteSum.Detail)
+	}
 }
 
 func TestNonColocatedJJAndSnapshotControls(t *testing.T) {

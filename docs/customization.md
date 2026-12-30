@@ -80,7 +80,8 @@ Keep personal or machine-specific settings in untracked local drop-in files so r
 - **Personal aliases**: Place `*.sh` files in `~/.aliases.d/`.
 - **Personal Zsh functions**: Place `*.zsh` files in `~/.zsh-functions.d/`.
 - **Prompt overrides**: Place local Powerlevel10k settings in `~/.config/zsh/p10k.local.zsh` (such as custom folder
-  markers or `POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN` for slow network mounts).
+  markers, `POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN` for slow network mounts, `POWERLEVEL9K_VCS_JJ_ICON` to override
+  the default crow `` glyph, or `SOLARIZED_JJ_IGNORE_WORKING_COPY=1` to skip prompt snapshotting).
 - **Jujutsu overrides**: Place personal `[user]` identity and local overrides in `~/.config/jj/conf.d/*.toml`.
   `setup.sh` seeds `~/.config/jj/conf.d/user.toml` from your global Git identity when unset and leaves it untouched on
   re-runs and uninstall.
