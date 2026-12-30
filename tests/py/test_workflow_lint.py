@@ -198,6 +198,25 @@ class TestLintWorkflows(unittest.TestCase):
             self.assertIn("github/codeql-action/* sub-actions must share one commit SHA", errs)
             self.assertIn("missing 'groups:' entry", errs)
 
+    def test_catches_jj_version_drift_and_missing_strict_skip_key(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _write_minimal_valid_repo(root)
+            lock_path = root / "mise.lock"
+            lock_path.write_text(
+                lock_path.read_text(encoding="utf-8") + '\n[[tools.jj]]\nversion = "0.48.0"\n',
+                encoding="utf-8",
+            )
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test-env.sh").write_text(
+                '    skip "Bash jj prompt" "jj not installed" "jj"\n',
+                encoding="utf-8",
+            )
+            errs = "\n".join(lint_workflows.lint_workflows(str(root)))
+            self.assertIn("unit-tests jj version", errs)
+            self.assertIn("neither installs nor allows skip key 'jj'", errs)
+
 
 if __name__ == "__main__":
     unittest.main()

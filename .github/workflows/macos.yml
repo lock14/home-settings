@@ -68,12 +68,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./setup.sh --user
+          [ -x "$HOME/.local/share/mise/shims/jj" ] || { echo "FAIL: jj mise shim missing"; exit 1; }
 
       - name: Run Portable Unit Tests
         env:
           STRICT_TESTS: "1"
           NVIM_TS_SKIP_AUTO_INSTALL: "1"
-          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd,jj"
         run: |
           go test -race -shuffle=on -count=1 ./...
           PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py

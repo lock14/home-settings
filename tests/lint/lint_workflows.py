@@ -16,6 +16,80 @@ _TIMEOUT_RE = re.compile(r"^    timeout-minutes:\s*\d+\s*$", re.MULTILINE)
 _GO_MOD_RE = re.compile(r"^go\s+([0-9]+(?:\.[0-9]+)+)\s*$", re.MULTILINE)
 _GO_VER_RE = re.compile(r"""^\s*go-version(?:-input)?:\s*['"]?([0-9]+(?:\.[0-9]+)+)['"]?\s*$""", re.MULTILINE)
 _MISE_GO_RE = re.compile(r"""\[\[tools\.go\]\]\s*\n\s*version\s*=\s*['"]([0-9]+(?:\.[0-9]+)+)['"]""")
+_MISE_JJ_RE = re.compile(r"""\[\[tools\.jj\]\]\s*\n\s*version\s*=\s*['"]([0-9]+(?:\.[0-9]+)+)['"]""")
+_CI_JJ_RE = re.compile(r"\bjj@([0-9]+(?:\.[0-9]+)+)\b")
+_SKIP_CALL_RE = re.compile(r"""^\s*skip\s+"[^"]*"\s+"[^"]*"\s+"([a-z0-9_]+)"\s*$""", re.MULTILINE)
+_ALLOWED_SKIPS_RE = re.compile(r"""ALLOWED_TEST_SKIPS:\s*['"]?([^'"\n]+)['"]?""")
+_RUN_SUITES_RE = re.compile(r"\./tests/run\.sh\s+([a-z0-9_ -]+)")
+_OPTIONAL_SKIP_KEYS = {
+    "jj": ("jj@",),
+    "ghostty": ("ghostty",),
+    "delta": ("delta@",),
+    "tldr": ("tealdeer@",),
+    "eza": ("eza@",),
+    "bat": ("bat",),
+    "nvim": ("neovim@",),
+    "vim_tiny": ("vim-tiny",),
+    "magick": ("imagemagick",),
+    "dbus": ("dbus",),
+    "fontconfig": ("fontconfig",),
+    "dircolors": ("coreutils",),
+    "tree_fd": ("fd-find",),
+    "tmux": ("tmux",),
+}
+
+
+def _collect_suite_skip_keys(root: Path) -> dict[str, set[str]]:
+    tests_dir = root / "tests"
+    if not tests_dir.is_dir():
+        return {}
+    mapping: dict[str, set[str]] = {}
+    for path in sorted(tests_dir.glob("test-*.*")):
+        if path.suffix not in (".sh", ".zsh"):
+            continue
+        suite = path.stem.removeprefix("test-")
+        keys = set(_SKIP_CALL_RE.findall(path.read_text(encoding="utf-8")))
+        if keys:
+            mapping[suite] = keys
+    return mapping
+
+
+def _check_strict_skip_parity(root: Path, wf_path: Path, jobs: dict[str, str], errors: list[str]) -> None:
+    suite_skips = _collect_suite_skip_keys(root)
+    if not suite_skips:
+        return
+    for job_name, job_body in jobs.items():
+        if 'STRICT_TESTS: "1"' not in job_body:
+            continue
+        allowed_m = _ALLOWED_SKIPS_RE.search(job_body)
+        allowed = (
+            {tok.strip() for tok in allowed_m.group(1).split(",") if tok.strip()}
+            if allowed_m
+            else set()
+        )
+        suites: set[str] = set()
+        if "make test" in job_body:
+            suites.update(suite_skips.keys())
+        for rm in _RUN_SUITES_RE.finditer(job_body):
+            for tok in rm.group(1).split():
+                suites.add(tok.strip())
+        install_lines = "\n".join(
+            ln
+            for ln in job_body.splitlines()
+            if any(cmd in ln for cmd in ("apt-get install", "brew install", "dnf -y install", " install "))
+        )
+        for suite in sorted(suites):
+            for key in sorted(suite_skips.get(suite, set())):
+                if key not in _OPTIONAL_SKIP_KEYS or key in allowed:
+                    continue
+                if any(tok in install_lines for tok in _OPTIONAL_SKIP_KEYS[key]):
+                    continue
+                if key == "dircolors" and "runs-on: ubuntu-latest" in job_body:
+                    continue
+                errors.append(
+                    f"{wf_path}: job '{job_name}' runs suite '{suite}' with STRICT_TESTS=1 "
+                    f"but neither installs nor allows skip key '{key}'"
+                )
 
 
 def _split_jobs(text: str) -> dict[str, str]:
@@ -141,11 +215,26 @@ def lint_workflows(root_dir: str) -> list[str]:
         errors.append(f"{go_mod_path}: missing go.mod")
 
     mise_lock_path = root / "mise.lock"
+    mise_lock_text = ""
     if mise_lock_path.is_file():
-        ml_match = _MISE_GO_RE.search(mise_lock_path.read_text(encoding="utf-8"))
+        mise_lock_text = mise_lock_path.read_text(encoding="utf-8")
+        ml_match = _MISE_GO_RE.search(mise_lock_text)
         go_versions["mise.lock"] = {ml_match.group(1)} if ml_match else set()
+        jj_match = _MISE_JJ_RE.search(mise_lock_text)
+        if jj_match:
+            want_jj = jj_match.group(1)
+            unit_body = ci_jobs.get("unit-tests", "")
+            found_jj = set(_CI_JJ_RE.findall(unit_body))
+            if found_jj != {want_jj}:
+                errors.append(
+                    f"{ci_path}: unit-tests jj version {sorted(found_jj)} does not match "
+                    f"mise.lock [{want_jj}]"
+                )
     else:
         errors.append(f"{mise_lock_path}: missing mise.lock")
+
+    _check_strict_skip_parity(root, ci_path, ci_jobs, errors)
+    _check_strict_skip_parity(root, macos_path, _split_jobs(macos_text), errors)
 
     go_versions[str(ci_path.name)] = set(_GO_VER_RE.findall(ci_text))
     go_versions[str(sec_path.name)] = set(_GO_VER_RE.findall(sec_text))
