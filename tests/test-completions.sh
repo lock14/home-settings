@@ -950,6 +950,46 @@ else
     fail "Lazy completions & mise/zoxide init order" "zsh_err='$lazy_zsh_err' bash='$lazy_bash_ok' order='$order_ok'"
 fi
 
+# Verify jj Zsh completion generation (_jj) and Bash lazy completion registration (_jj_bash_complete_lazy)
+JJ_COMP_HOME="$(mktemp -d)"
+mkdir -p "$JJ_COMP_HOME/.zsh/completions" "$JJ_COMP_HOME/bin"
+cat << 'EOF' > "$JJ_COMP_HOME/bin/jj"
+#!/bin/sh
+if [ "$1" = "util" ] && [ "$2" = "completion" ] && [ "$3" = "zsh" ]; then
+    printf '#compdef jj\n_jj() { :; }\n'
+    exit 0
+fi
+if [ "$1" = "util" ] && [ "$2" = "completion" ] && [ "$3" = "bash" ]; then
+    printf '_jj() { COMPREPLY=(status); }\ncomplete -F _jj jj\n'
+    exit 0
+fi
+exit 1
+EOF
+chmod +x "$JJ_COMP_HOME/bin/jj"
+jj_zsh_ok="$(HOME="$JJ_COMP_HOME" PATH="$JJ_COMP_HOME/bin:/usr/bin:/bin" bash -c '
+    . "'"$SCRIPT_DIR"'/setup/lib/shell-env.sh"
+    sync_zsh_cli_completions "$HOME/.zsh/completions" true
+' 2>/dev/null && HOME="$JJ_COMP_HOME" zsh -f -c '
+    autoload -Uz compinit && compinit -u -d "$HOME/.zcompdump"
+    source "'"$SCRIPT_DIR"'/dotfiles/.zsh-completions"
+    print -r -- "${_comps[jj]:-none}"
+' 2>/dev/null || true)"
+jj_bash_ok="$(HOME="$JJ_COMP_HOME" PATH="$JJ_COMP_HOME/bin:/usr/bin:/bin" bash -c '
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/terraform-flags.sh"
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/bash-completions.sh"
+    spec="$(complete -p jj 2>/dev/null || true)"
+    if [[ "$spec" == *"_jj_bash_complete_lazy"* ]]; then
+        _jj_bash_complete_lazy jj ""
+        [[ " ${COMPREPLY[*]} " == *" status "* ]] && echo "ok"
+    fi
+' 2>/dev/null || true)"
+rm -rf "$JJ_COMP_HOME"
+if [ "$jj_zsh_ok" = "_jj" ] && [ "$jj_bash_ok" = "ok" ]; then
+    pass "jj Zsh completion generates _jj bound via compdef, and Bash lazy-loads _jj on first Tab"
+else
+    fail "jj shell completions" "zsh='$jj_zsh_ok' bash='$jj_bash_ok'"
+fi
+
 export HOME="$OLD_HOME"
 if [ -n "$OLD_XDG_DATA_HOME" ]; then export XDG_DATA_HOME="$OLD_XDG_DATA_HOME"; else unset XDG_DATA_HOME; fi
 if [ -n "$OLD_ELAN_HOME" ]; then export ELAN_HOME="$OLD_ELAN_HOME"; else unset ELAN_HOME; fi

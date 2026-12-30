@@ -88,8 +88,8 @@ jobs:
           rm -rf "$mise_tmp"
           : > /tmp/ci-mise-empty.toml
           MISE_GLOBAL_CONFIG_FILE=/tmp/ci-mise-empty.toml MISE_DATA_DIR=/tmp/ci-mise-data MISE_CACHE_DIR=/tmp/ci-mise-cache MISE_STATE_DIR=/tmp/ci-mise-state \
-            mise --no-config -C /tmp install neovim@0.12.6 tree-sitter@0.27.1 fzf@0.74.5
-          for tool_spec in "neovim@0.12.6:nvim" "tree-sitter@0.27.1:tree-sitter" "fzf@0.74.5:fzf"; do
+            mise --no-config -C /tmp install neovim@0.12.6 tree-sitter@0.27.1 fzf@0.74.5 jj@0.48.0
+          for tool_spec in "neovim@0.12.6:nvim" "tree-sitter@0.27.1:tree-sitter" "fzf@0.74.5:fzf" "jj@0.48.0:jj"; do
             spec="${tool_spec%%:*}"
             bin_name="${tool_spec#*:}"
             bin_path="$(MISE_GLOBAL_CONFIG_FILE=/tmp/ci-mise-empty.toml MISE_DATA_DIR=/tmp/ci-mise-data MISE_CACHE_DIR=/tmp/ci-mise-cache MISE_STATE_DIR=/tmp/ci-mise-state mise --no-config -C /tmp which "$bin_name" --tool "$spec")"
@@ -99,6 +99,7 @@ jobs:
           nvim --version
           tree-sitter --version
           fzf --version
+          jj --version
 
       - name: Cache Neovim plugins and compiled Tree-sitter parsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -188,6 +189,7 @@ jobs:
           [ -L "$HOME/.bashrc-addendum" ] || { echo "FAIL: ~/.bashrc-addendum symlink missing"; exit 1; }
           [ -L "$HOME/.environment-variables" ] || { echo "FAIL: ~/.environment-variables symlink missing"; exit 1; }
           [ -L "$HOME/.dir-colors/dircolors" ] || { echo "FAIL: ~/.dir-colors/dircolors symlink missing"; exit 1; }
+          [ -L "$HOME/.config/jj/config.toml" ] || { echo "FAIL: ~/.config/jj/config.toml symlink missing"; exit 1; }
           [ -L "$HOME/.local/bin/gen-passwd" ] || { echo "FAIL: ~/.local/bin/gen-passwd symlink missing"; exit 1; }
           echo "PASS: make install created all symlinks, fonts, and bin tools"
 
@@ -200,6 +202,7 @@ jobs:
           [ ! -e "$HOME/.zshenv-addendum" ] || { echo "FAIL: ~/.zshenv-addendum still exists"; exit 1; }
           [ ! -e "$HOME/.p10k.zsh" ] || { echo "FAIL: ~/.p10k.zsh still exists"; exit 1; }
           [ ! -e "$HOME/.environment-variables" ] || { echo "FAIL: ~/.environment-variables still exists"; exit 1; }
+          [ ! -e "$HOME/.config/jj/config.toml" ] || { echo "FAIL: ~/.config/jj/config.toml still exists"; exit 1; }
           [ ! -e "$HOME/.local/bin/gen-passwd" ] || { echo "FAIL: ~/.local/bin/gen-passwd still exists"; exit 1; }
           echo "PASS: make uninstall cleaned all symlinks, fonts, and bin tools"
 
@@ -241,12 +244,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./setup.sh --user
+          [ -x "$HOME/.local/share/mise/shims/jj" ] || { echo "FAIL: jj mise shim missing"; exit 1; }
 
       - name: Run Portable Unit Tests
         env:
           STRICT_TESTS: "1"
           NVIM_TS_SKIP_AUTO_INSTALL: "1"
-          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd"
+          ALLOWED_TEST_SKIPS: "ghostty,delta,tldr,eza,bat,nvim,vim_tiny,dbus,magick,fontconfig,dircolors,tree_fd,jj"
         run: |
           go test -race -shuffle=on -count=1 ./...
           PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py
@@ -283,11 +287,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./setup.sh --os fedora --user
+          [ -x "$HOME/.local/share/mise/shims/jj" ] || { echo "FAIL: jj mise shim missing"; exit 1; }
 
       - name: Run Portable Unit Tests
         env:
           STRICT_TESTS: "1"
-          ALLOWED_TEST_SKIPS: "tmux,ghostty,delta,tldr,eza,bat,dircolors"
+          ALLOWED_TEST_SKIPS: "tmux,ghostty,delta,tldr,eza,bat,dircolors,jj"
         run: |
           PYTHONPATH=tests/py python3 -B -m unittest -v tests/py/test_*.py
           ./tests/run.sh dotfiles env system-setup

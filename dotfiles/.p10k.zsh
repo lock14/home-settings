@@ -142,6 +142,7 @@
   typeset -g POWERLEVEL9K_DIR_ANCHOR_BOLD=false
   local anchor_files=(
     .bzr
+    .jj
     .git
     .hg
     .node-version

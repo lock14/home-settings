@@ -1,6 +1,21 @@
 # Unified Shell Aliases (Zsh and Bash)
 # Sourced by dotfiles/.aliases and dotfiles/.bashrc-addendum.
 
+# Default Jujutsu (jj) workflows (colocated by default; Git remains the forge backend)
+alias jst='jj status'
+alias jl='jj log'
+alias jla='jj log -r "all()"'
+alias jd='jj diff'
+alias jn='jj new'
+alias jdesc='jj describe'
+alias jsq='jj squash'
+alias jrb='jj rebase'
+alias jundo='jj undo'
+alias jup='jj git fetch'
+alias jtug='jj bookmark move --from "heads(::@- & bookmarks())" --to @-'
+alias jpush='jj git push'
+alias jws='jj workspace'
+
 # Custom Git workflows (standard ga/gst/gco/gd/gb/gl/gp stay in Oh-My-Zsh git plugin)
 alias gcommit='git add -A && git commit'
 alias gamend='git add -A && git commit --amend --no-edit'

@@ -561,7 +561,10 @@ func SetAgentState(
 	}
 
 	RefreshTopbar(tc, true)
-	if state == "done" {
+	if state == "running" && prevState != "running" {
+		vcs.SnapshotJJ(view.Workdir)
+	} else if state == "done" {
+		vcs.SnapshotJJ(view.Workdir)
 		nvimrpc.RefreshSessionEditorOnAIDone(tc, sess, view.Workdir, view.IdeSock)
 		vcs.MarkGitPRCacheStale(view.Workdir)
 	}

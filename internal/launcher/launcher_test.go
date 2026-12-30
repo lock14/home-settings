@@ -93,6 +93,17 @@ func TestPreviewCreateTarget(t *testing.T) {
 	if !strings.Contains(bad, "invalid") {
 		t.Fatalf("expected invalid '..' warning, got %q", bad)
 	}
+
+	t.Setenv("IDE_WORKSPACE_PARENT", "")
+	jjRoot := filepath.Join(tmp, "repo")
+	jjMsg, jjExists := PreviewCreateTargetWithJJ("worker-2", false, tmp, jjRoot)
+	if jjExists || !strings.Contains(jjMsg, "(jj workspace)") {
+		t.Fatalf("jj workspace target = (%q, %v)", jjMsg, jjExists)
+	}
+	nestedMsg, _ := PreviewCreateTargetWithJJ(filepath.Join(jjRoot, "nested"), false, tmp, jjRoot)
+	if !strings.Contains(nestedMsg, "cannot nest") {
+		t.Fatalf("expected nested jj warning, got %q", nestedMsg)
+	}
 }
 
 type noopRunner struct{}

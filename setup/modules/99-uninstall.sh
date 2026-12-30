@@ -58,12 +58,12 @@ uninstall_dotfiles() {
         for item in "$REPO_DIR/dotfiles/.config"/*; do
             [ -e "$item" ] || continue
             cfg_name="$(basename "$item")"
-            if [ "$cfg_name" = "git" ] && [ -d "$item" ]; then
-                if [ -L "$xdg_config/git" ]; then
-                    unlink_path "$xdg_config/git"
+            if { [ "$cfg_name" = "git" ] || [ "$cfg_name" = "jj" ]; } && [ -d "$item" ]; then
+                if [ -L "$xdg_config/$cfg_name" ]; then
+                    unlink_path "$xdg_config/$cfg_name"
                 else
-                    unlink_glob_targets "$item" '*' "$xdg_config/git"
-                    [ "$DRY_RUN" = true ] || rmdir "$xdg_config/git" 2>/dev/null || true
+                    unlink_glob_targets "$item" '*' "$xdg_config/$cfg_name"
+                    [ "$DRY_RUN" = true ] || rmdir "$xdg_config/$cfg_name" 2>/dev/null || true
                 fi
                 continue
             fi

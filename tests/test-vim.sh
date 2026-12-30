@@ -5086,6 +5086,34 @@ EOF
         else
             fail "Neovim Phase 1 security regressions" "Expected NVIM_SEC_OK, got: $IMG_SEC_OUT"
         fi
+
+        # Verify jj-first <leader>gs helpers: diff --summary rename parsing and root precedence
+        JJ_NVIM_TMP="$(mktemp -d)"
+        mkdir -p "$JJ_NVIM_TMP/coloc/.jj" "$JJ_NVIM_TMP/coloc/.git" "$JJ_NVIM_TMP/coloc/sub" "$JJ_NVIM_TMP/gitonly/.git"
+        cat <<EOF > "$JJ_NVIM_TMP/check_jj.lua"
+package.path = vim.env.HS_TEST_NVIM_DIR .. "/lua/?.lua;" .. package.path
+local plugins = require("solarized.plugins")
+local p1 = plugins.parse_jj_diff_summary_line("M src/app.lua")
+assert(p1 and p1.path == "src/app.lua", "modified line parse failed")
+local p2 = plugins.parse_jj_diff_summary_line("A docs/new.md")
+assert(p2 and p2.path == "docs/new.md", "added line parse failed")
+local p3 = plugins.parse_jj_diff_summary_line("R a/{old => new}.lua")
+assert(p3 and p3.path == "a/new.lua", "brace rename parse failed")
+local p4 = plugins.parse_jj_diff_summary_line("R old.txt => new.txt")
+assert(p4 and p4.path == "new.txt", "arrow rename parse failed")
+local jj_r, git_r = plugins.find_jj_root("$JJ_NVIM_TMP/coloc/sub")
+assert(jj_r == "$JJ_NVIM_TMP/coloc" and git_r == "$JJ_NVIM_TMP/coloc", "colocated root detection failed")
+local jj_r2, git_r2 = plugins.find_jj_root("$JJ_NVIM_TMP/gitonly")
+assert(jj_r2 == nil and git_r2 == "$JJ_NVIM_TMP/gitonly", "git-only root detection failed")
+io.write("NVIM_JJ_OK\n")
+EOF
+        JJ_NVIM_OUT="$(HS_TEST_NVIM_DIR="$SCRIPT_DIR/dotfiles/.config/nvim" run_nvim_headless -i NONE -u NONE -c "luafile $JJ_NVIM_TMP/check_jj.lua" 2>&1 || true)"
+        rm -rf "$JJ_NVIM_TMP"
+        if [[ "$JJ_NVIM_OUT" == *"NVIM_JJ_OK"* ]]; then
+            pass "Neovim solarized.plugins parses jj diff --summary entries (including renames) and prefers .jj over .git"
+        else
+            fail "Neovim jj status helpers" "Expected NVIM_JJ_OK, got: $JJ_NVIM_OUT"
+        fi
     else
         skip "Neovim runtime integration suite (SSH, links, :Theme, LSP, images)" "nvim not installed" "nvim"
     fi

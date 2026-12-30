@@ -531,11 +531,11 @@
     return 0
   }
 
-  # Invalidate PR state cache immediately on git push / gpush / gpushf / gh pr / glab mr / tea pr / bkt pr
+  # Invalidate PR state cache immediately on jj push/bookmark, git push, or forge CLI PR/MR commands
   function _p9k_solarized_vcs_preexec() {
     emulate -L zsh -o extended_glob
     local cmd="${1:-} ${2:-}"
-    if [[ $cmd =~ '(^|[[:space:];|&])(git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push|gpush|gpushf|gh[[:space:]]+pr|glab[[:space:]]+mr|tea[[:space:]]+pr|bkt[[:space:]]+pr)([[:space:];|&]|$)' ]]; then
+    if [[ $cmd =~ '(^|[[:space:];|&])(jj([[:space:]]+[^[:space:]]+)*[[:space:]]+(git[[:space:]]+push|bookmark)|jpush|jtug|git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push|gpush|gpushf|gh[[:space:]]+pr|glab[[:space:]]+mr|tea[[:space:]]+pr|bkt[[:space:]]+pr)([[:space:];|&]|$)' ]]; then
       local cache_dir=${GIT_PR_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt}
       [[ -d $cache_dir ]] && command rm -f "$cache_dir"/*.state(#qN) "$cache_dir"/*.lock(#qN) 2>/dev/null
     fi
@@ -555,67 +555,197 @@
       [[ $PWD == $~pat ]] && return 0
     fi
 
-    # Discover Git worktree root in pure Zsh (zero forks) to skip non-repo directories
-    # and enforce POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN even inside subdirectories.
-    local workdir=$PWD
+    # Discover nearest .jj workspace root and .git worktree root in pure Zsh (zero forks)
+    # to skip non-repo directories and enforce POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN.
+    local jj_root='' git_root='' scan_dir=$PWD
     if [[ -n ${GIT_WORK_TREE:-} ]]; then
-      workdir=${GIT_WORK_TREE:A}
+      git_root=${GIT_WORK_TREE:A}
     elif [[ -z ${GIT_DIR:-} ]]; then
-      while [[ $workdir != / && ! -e "$workdir/.git" && ! -L "$workdir/.git" ]]; do
-        workdir=${workdir:h}
+      while true; do
+        [[ -z $jj_root && -d "$scan_dir/.jj" ]] && jj_root=$scan_dir
+        [[ -z $git_root && ( -e "$scan_dir/.git" || -L "$scan_dir/.git" ) ]] && git_root=$scan_dir
+        [[ $scan_dir == / ]] && break
+        [[ -n $jj_root && -n $git_root ]] && break
+        scan_dir=${scan_dir:h}
       done
-      [[ -e "$workdir/.git" || -L "$workdir/.git" ]] || return 0
+    else
+      while true; do
+        [[ -d "$scan_dir/.jj" ]] && { jj_root=$scan_dir; break; }
+        [[ $scan_dir == / ]] && break
+        scan_dir=${scan_dir:h}
+      done
     fi
-    [[ -n $pat && $workdir == $~pat ]] && return 0
 
-    command -v git >/dev/null 2>&1 || return 0
+    local use_jj=0
+    if [[ -n $jj_root ]] && (( $+commands[jj] )); then
+      if [[ -z $git_root ]] || (( $#jj_root >= $#git_root )); then
+        use_jj=1
+      fi
+    fi
 
-    local status_out
-    status_out=$(git --no-optional-locks status --porcelain=v2 --branch 2>/dev/null) || return 0
-
+    local workdir='' jj_out='' jj_change='' jj_empty=1 jj_conflict=0 jj_divergent=0 jj_ws='' jj_diff_cnt=0
+    local jj_wc_local='' jj_bm_local='' jj_wc_remote='' jj_bm_remote=''
     local branch='' oid='' upstream='' line ab a_str b_str
     local -i ahead=0 behind=0 staged=0 unstaged=0 untracked=0 conflicted=0
-
-    for line in "${(@f)status_out}"; do
-      if [[ $line == '# branch.head '* ]]; then
-        branch=${line#'# branch.head '}
-      elif [[ $line == '# branch.oid '* ]]; then
-        oid=${line#'# branch.oid '}
-      elif [[ $line == '# branch.upstream '* ]]; then
-        upstream=${line#'# branch.upstream '}
-      elif [[ $line == '# branch.ab '* ]]; then
-        ab=${line#'# branch.ab '}
-        a_str=${ab%% *}
-        b_str=${ab#* }
-        ahead=${a_str#+}
-        behind=${b_str#-}
-      elif [[ $line == [12]\ * ]]; then
-        [[ ${line[3]} == [MTADRC] ]] && (( ++staged ))
-        [[ ${line[4]} == [MTADRC] ]] && (( ++unstaged ))
-      elif [[ $line == u\ * ]]; then
-        (( ++conflicted ))
-      elif [[ $line == \?\ * ]]; then
-        (( ++untracked ))
-      fi
-    done
-
-    # Resolve .git directory (and commondir for linked worktrees) in pure Zsh (zero forks)
-    # to extract remote URL and render the appropriate GitHub / GitLab / Bitbucket / Git icon.
     local gitdir=''
-    if [[ -n ${GIT_DIR:-} ]]; then
-      gitdir=${GIT_DIR:A}
-    elif [[ -d "$workdir/.git" ]]; then
-      gitdir="$workdir/.git"
-    elif [[ -r "$workdir/.git" ]]; then
-      local gd_line=''
-      read -r gd_line < "$workdir/.git"
-      gd_line=${gd_line%$'\r'}
-      if [[ $gd_line == 'gitdir: '* ]]; then
-        gd_line=${gd_line#'gitdir: '}
-        if [[ $gd_line == /* ]]; then
-          gitdir=$gd_line
+
+    if (( use_jj )); then
+      workdir=$jj_root
+      [[ -n $pat && $workdir == $~pat ]] && return 0
+
+      local jj_tpl='if(current_working_copy, "WC", "BM") ++ "\t" ++ change_id.shortest(4) ++ "\t" ++ if(empty, "1", "0") ++ "\t" ++ if(conflict, "1", "0") ++ "\t" ++ if(divergent, "1", "0") ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ remote_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ if(current_working_copy, working_copies.map(|w| w.name()).join(","), "") ++ "\t" ++ if(current_working_copy, self.diff().files().len(), "0") ++ "\n"'
+      local -a jj_args=(--no-pager --color=never)
+      if [[ ${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0} == 1 ]]; then
+        jj_args+=(--ignore-working-copy)
+      fi
+      jj_out=$(jj "${jj_args[@]}" -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null) || {
+        if [[ ${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0} != 1 ]]; then
+          jj_out=$(jj --no-pager --color=never --ignore-working-copy -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null) || use_jj=0
         else
-          gitdir="$workdir/$gd_line"
+          use_jj=0
+        fi
+      }
+      if (( use_jj )); then
+        local -a jcols=()
+        local jkind='' j_has_wc=0 jw=''
+        for line in "${(@f)jj_out}"; do
+          line=${line%$'\r'}
+          [[ -z $line ]] && continue
+          jcols=("${(@ps:\t:)line}")
+          (( $#jcols < 9 )) && continue
+          jkind=${jcols[1]}
+          if [[ $jkind == WC ]]; then
+            j_has_wc=1
+            jj_change=${jcols[2]}
+            [[ ${jcols[3]} == 1 ]] && jj_empty=1 || jj_empty=0
+            [[ ${jcols[4]} == 1 ]] && jj_conflict=1 || jj_conflict=0
+            [[ ${jcols[5]} == 1 ]] && jj_divergent=1 || jj_divergent=0
+            [[ -n ${jcols[6]} ]] && jj_wc_local="${jj_wc_local:+$jj_wc_local,}${jcols[6]}"
+            [[ -n ${jcols[7]} ]] && jj_wc_remote="${jj_wc_remote:+$jj_wc_remote,}${jcols[7]}"
+            for jw in "${(@s:,:)jcols[8]}"; do
+              if [[ -n $jw && $jw != default ]]; then
+                jj_ws=$jw
+                break
+              fi
+            done
+            [[ ${jcols[9]} == <-> ]] && jj_diff_cnt=${jcols[9]}
+          elif [[ $jkind == BM ]]; then
+            [[ -n ${jcols[6]} ]] && jj_bm_local="${jj_bm_local:+$jj_bm_local,}${jcols[6]}"
+            [[ -n ${jcols[7]} ]] && jj_bm_remote="${jj_bm_remote:+$jj_bm_remote,}${jcols[7]}"
+          fi
+        done
+        if (( ! j_has_wc )) || [[ -z $jj_change ]]; then
+          use_jj=0
+        else
+          local jb='' jlist=''
+          for jlist in "$jj_wc_local" "$jj_bm_local"; do
+            for jb in "${(@s:,:)jlist}"; do
+              if [[ -n $jb && $jb != (main|master|trunk|develop) ]]; then
+                branch=$jb
+                break 2
+              fi
+            done
+          done
+          if [[ -z $branch ]]; then
+            for jlist in "$jj_wc_local" "$jj_bm_local"; do
+              for jb in "${(@s:,:)jlist}"; do
+                [[ -n $jb ]] && { branch=$jb; break 2; }
+              done
+            done
+          fi
+          if [[ -z $branch ]]; then
+            for jlist in "$jj_wc_remote" "$jj_bm_remote"; do
+              for jb in "${(@s:,:)jlist}"; do
+                [[ -n $jb && $jb != git ]] && { branch=$jb; break 2; }
+              done
+            done
+          fi
+          (( ! jj_empty )) && unstaged=${jj_diff_cnt:-1}
+          (( jj_conflict || jj_divergent )) && conflicted=1
+
+          # Resolve backing gitdir for forge icon and PR/MR badges in colocated or non-colocated jj repos
+          local jj_repo_dir='' jj_repo_ptr='' jj_gt='' jj_store_dir=''
+          if [[ -d "$jj_root/.jj/repo" ]]; then
+            jj_repo_dir="$jj_root/.jj/repo"
+          elif [[ -r "$jj_root/.jj/repo" ]]; then
+            read -r jj_repo_ptr < "$jj_root/.jj/repo" || true
+            jj_repo_ptr=${jj_repo_ptr%$'\r'}
+            if [[ -n $jj_repo_ptr ]]; then
+              [[ $jj_repo_ptr == /* ]] && jj_repo_dir=$jj_repo_ptr || jj_repo_dir="$jj_root/.jj/$jj_repo_ptr"
+            fi
+          fi
+          if [[ -n $jj_repo_dir && -r "$jj_repo_dir/store/git_target" ]]; then
+            jj_store_dir="$jj_repo_dir/store"
+            read -r jj_gt < "$jj_store_dir/git_target" || true
+            jj_gt=${jj_gt%$'\r'}
+            if [[ -n $jj_gt ]]; then
+              if [[ $jj_gt == /* ]]; then
+                [[ -d $jj_gt ]] && gitdir=$jj_gt
+              elif [[ -d "$jj_store_dir/$jj_gt" ]]; then
+                gitdir="$jj_store_dir/$jj_gt"
+              fi
+            fi
+          fi
+          if [[ -z $gitdir && -d "$jj_root/.git" ]]; then
+            gitdir="$jj_root/.git"
+          fi
+        fi
+      fi
+    fi
+
+    if (( ! use_jj )); then
+      workdir=$git_root
+      if [[ -z $workdir ]]; then
+        [[ -n ${GIT_DIR:-} ]] || return 0
+        workdir=$PWD
+      fi
+      [[ -n $pat && $workdir == $~pat ]] && return 0
+
+      command -v git >/dev/null 2>&1 || return 0
+
+      local status_out
+      status_out=$(git --no-optional-locks status --porcelain=v2 --branch 2>/dev/null) || return 0
+
+      for line in "${(@f)status_out}"; do
+        if [[ $line == '# branch.head '* ]]; then
+          branch=${line#'# branch.head '}
+        elif [[ $line == '# branch.oid '* ]]; then
+          oid=${line#'# branch.oid '}
+        elif [[ $line == '# branch.upstream '* ]]; then
+          upstream=${line#'# branch.upstream '}
+        elif [[ $line == '# branch.ab '* ]]; then
+          ab=${line#'# branch.ab '}
+          a_str=${ab%% *}
+          b_str=${ab#* }
+          ahead=${a_str#+}
+          behind=${b_str#-}
+        elif [[ $line == [12]\ * ]]; then
+          [[ ${line[3]} == [MTADRC] ]] && (( ++staged ))
+          [[ ${line[4]} == [MTADRC] ]] && (( ++unstaged ))
+        elif [[ $line == u\ * ]]; then
+          (( ++conflicted ))
+        elif [[ $line == \?\ * ]]; then
+          (( ++untracked ))
+        fi
+      done
+
+      # Resolve .git directory (and commondir for linked worktrees) in pure Zsh (zero forks)
+      # to extract remote URL and render the appropriate GitHub / GitLab / Bitbucket / Git icon.
+      if [[ -n ${GIT_DIR:-} ]]; then
+        gitdir=${GIT_DIR:A}
+      elif [[ -d "$workdir/.git" ]]; then
+        gitdir="$workdir/.git"
+      elif [[ -r "$workdir/.git" ]]; then
+        local gd_line=''
+        read -r gd_line < "$workdir/.git"
+        gd_line=${gd_line%$'\r'}
+        if [[ $gd_line == 'gitdir: '* ]]; then
+          gd_line=${gd_line#'gitdir: '}
+          if [[ $gd_line == /* ]]; then
+            gitdir=$gd_line
+          else
+            gitdir="$workdir/$gd_line"
+          fi
         fi
       fi
     fi
@@ -990,7 +1120,30 @@
     local untracked_icon=${(g::)POWERLEVEL9K_VCS_UNTRACKED_ICON:-'?'}
     local res=''
 
-    if [[ -n $branch && $branch != '(detached)' ]]; then
+    if (( use_jj )); then
+      local ws_pfx=''
+      [[ -n $jj_ws && $jj_ws != default ]] && ws_pfx="${meta}${(V)jj_ws//\%/%%}@${state_color}"
+      if [[ -n $branch ]]; then
+        local clean_branch=${(V)branch}
+        (( $#clean_branch > 32 )) && clean_branch[13,-13]=$'\u2026'
+        res+="${state_color}${branch_icon}${ws_pfx}${clean_branch//\%/%%}"
+        if [[ -n $pr_num ]]; then
+          local pr_esc="${pr_num//\%/%%}"
+          local pr_badge="${meta}@${state_color}${pr_esc}"
+          if [[ "${POWERLEVEL9K_VCS_HYPERLINK:-true}" == true ]] && (( ${_p9k_term_has_href:-1} )) && [[ $pr_url =~ '^https?://[^[:cntrl:][:space:]]+$' ]]; then
+            local url_esc="${pr_url//\%/%%}"
+            pr_badge=$'%{\e]8;;'${url_esc}$'\a%}'"${pr_badge}"$'%{\e]8;;\a%}'
+          fi
+          res+="${pr_badge}"
+        fi
+        res+=" ${meta}${jj_change//\%/%%}"
+      else
+        res+="${state_color}${branch_icon}${ws_pfx}${jj_change//\%/%%}"
+      fi
+      (( jj_conflict )) && res+=" ${state_color}~"
+      (( jj_divergent )) && res+=" ${state_color}div"
+      (( ! jj_empty )) && res+=" ${state_color}!${jj_diff_cnt:-1}"
+    elif [[ -n $branch && $branch != '(detached)' ]]; then
       local clean_branch=${(V)branch}
       (( $#clean_branch > 32 )) && clean_branch[13,-13]=$'\u2026'
       res+="${state_color}${branch_icon}${clean_branch//\%/%%}"
@@ -1011,13 +1164,15 @@
       res+="${state_color}${branch_icon}${meta}@${state_color}${oid[1,8]}"
     fi
 
-    (( behind > 0 )) && res+=" ${state_color}"$'\u21E3'"${behind}"
-    (( ahead > 0 && behind == 0 )) && res+=" "
-    (( ahead > 0 )) && res+="${state_color}"$'\u21E1'"${ahead}"
-    (( conflicted > 0 )) && res+=" ${state_color}~${conflicted}"
-    (( staged > 0 )) && res+=" ${state_color}+${staged}"
-    (( unstaged > 0 )) && res+=" ${state_color}!${unstaged}"
-    (( untracked > 0 )) && res+=" ${state_color}${untracked_icon}${untracked}"
+    if (( ! use_jj )); then
+      (( behind > 0 )) && res+=" ${state_color}"$'\u21E3'"${behind}"
+      (( ahead > 0 && behind == 0 )) && res+=" "
+      (( ahead > 0 )) && res+="${state_color}"$'\u21E1'"${ahead}"
+      (( conflicted > 0 )) && res+=" ${state_color}~${conflicted}"
+      (( staged > 0 )) && res+=" ${state_color}+${staged}"
+      (( unstaged > 0 )) && res+=" ${state_color}!${unstaged}"
+      (( untracked > 0 )) && res+=" ${state_color}${untracked_icon}${untracked}"
+    fi
 
     typeset -g my_git_format=$res
     if (( $+functions[p10k] )); then

@@ -359,6 +359,74 @@ def generate_git_config_text(theme: ThemePalette) -> str:
 """
 
 
+def generate_jj_config_text(theme: ThemePalette) -> str:
+    """Generate XDG ~/.config/jj/config.toml with delta paging and theme colors."""
+    c = {k: str(v).lower() for k, v in theme.items() if k in ALL_COLOR_KEYS}
+    return f"""# Jujutsu configuration (XDG-compliant: ~/.config/jj/config.toml)
+# Personal overrides (such as [user]) belong in ~/.config/jj/conf.d/*.toml
+# Palette: {_single_line_text(theme['THEME_LABEL'])} TrueColor (bold disabled for monospace clarity)
+
+[git]
+colocate = true
+
+[ui]
+default-command = "status"
+diff-formatter = ":git"
+merge-editor = "vimdiff"
+
+[[--scope]]
+--when.commands = ["diff", "show"]
+
+[--scope.ui]
+pager = "delta"
+
+[aliases]
+tug = ["bookmark", "move", "--from", "heads(::@- & bookmarks())", "--to", "@-"]
+sync = ["git", "fetch"]
+ws = ["workspace"]
+
+[colors]
+change_id = {{ fg = "{c['MAGENTA']}", bold = false }}
+"working_copy change_id" = {{ fg = "{c['MAGENTA']}", bold = false }}
+timestamp = {{ fg = "{c['MAGENTA']}", bold = false }}
+commit_id = {{ fg = "{c['BLUE']}", bold = false }}
+"working_copy commit_id" = {{ fg = "{c['BLUE']}", bold = false }}
+"diff header" = {{ fg = "{c['BLUE']}", bold = false }}
+"diff hunk_header" = {{ fg = "{c['BLUE']}", bold = false }}
+bookmark = {{ fg = "{c['GREEN']}", bold = false }}
+bookmarks = {{ fg = "{c['GREEN']}", bold = false }}
+local_bookmarks = {{ fg = "{c['GREEN']}", bold = false }}
+"working_copy bookmark" = {{ fg = "{c['GREEN']}", bold = false }}
+root = {{ fg = "{c['GREEN']}", bold = false }}
+"node working_copy" = {{ fg = "{c['GREEN']}", bold = false }}
+"diff added" = {{ fg = "{c['GREEN']}", bold = false }}
+remote_bookmarks = {{ fg = "{c['CYAN']}", bold = false }}
+"node immutable" = {{ fg = "{c['CYAN']}", bold = false }}
+"diff file_header" = {{ fg = "{c['CYAN']}", bold = false }}
+"diff renamed" = {{ fg = "{c['CYAN']}", bold = false }}
+"diff copied" = {{ fg = "{c['CYAN']}", bold = false }}
+tag = {{ fg = "{c['VIOLET']}", bold = false }}
+tags = {{ fg = "{c['VIOLET']}", bold = false }}
+author = {{ fg = "{c['BASE0']}", bold = false }}
+rest = {{ fg = "{c['BASE01']}", bold = false }}
+empty = {{ fg = "{c['BASE01']}", bold = false }}
+"working_copy empty" = {{ fg = "{c['BASE01']}", bold = false }}
+"description placeholder" = {{ fg = "{c['BASE01']}", bold = false }}
+"empty description placeholder" = {{ fg = "{c['BASE01']}", bold = false }}
+"working_copy description placeholder" = {{ fg = "{c['BASE01']}", bold = false }}
+"working_copy empty description placeholder" = {{ fg = "{c['BASE01']}", bold = false }}
+hidden = {{ fg = "{c['BASE01']}", bold = false }}
+node = {{ fg = "{c['BASE01']}", bold = false }}
+conflict = {{ fg = "{c['ORANGE']}", bold = false }}
+"node conflict" = {{ fg = "{c['ORANGE']}", bold = false }}
+divergent = {{ fg = "{c['RED']}", bold = false }}
+"diff removed" = {{ fg = "{c['RED']}", bold = false }}
+"diff access-denied" = {{ fg = "{c['RED']}", bold = false }}
+"diff modified" = {{ fg = "{c['YELLOW']}", bold = false }}
+working_copy = {{ bold = false }}
+"""
+
+
 def generate_tealdeer_config_text(theme: ThemePalette) -> str:
     """Generate tealdeer config.toml with unbolded TrueColor RGB roles."""
     b0_r, b0_g, b0_b = hex_to_rgb(theme["BASE0"])

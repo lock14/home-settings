@@ -145,3 +145,54 @@ ide_create_workspace() {
 		t.Fatalf("CreateWorkspaceDirectory(fallback) = (%q, %q)", dir, msg)
 	}
 }
+
+func TestCreateWorkspaceDirectoryFromJJ(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	tmp := t.TempDir()
+	fakeBin := filepath.Join(tmp, "bin")
+	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logFile := filepath.Join(tmp, "jj.log")
+	mockJJ := "#!/bin/sh\n" +
+		"printf '%s\\n' \"$*\" >> \"" + logFile + "\"\n" +
+		"if [ \"$4\" = \"workspace\" ] && [ \"$5\" = \"add\" ]; then\n" +
+		"  target=\"$8\"\n" +
+		"  mkdir -p \"$target/.jj\"\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"exit 1\n"
+	jjPath := filepath.Join(fakeBin, "jj")
+	if err := os.WriteFile(jjPath, []byte(mockJJ), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".jj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("IDE_LINK_RULES", filepath.Join(tmp, "no-links.sh"))
+	t.Setenv("IDE_WORKSPACE_PARENT", "")
+
+	// Nested workspace rejected.
+	if _, msg := CreateWorkspaceDirectoryFrom(filepath.Join(repo, "sub"), repo, 2*time.Second, false); msg == "" {
+		t.Fatal("expected nested jj workspace error")
+	}
+	// Sibling workspace created via mock jj workspace add.
+	got, msg := CreateWorkspaceDirectoryFrom("worker-1", repo, 2*time.Second, false)
+	want := filepath.Join(tmp, "worker-1")
+	if msg != "" || got != want {
+		t.Fatalf("CreateWorkspaceDirectoryFrom(jj) = (%q, %q), want (%q, \"\")", got, msg, want)
+	}
+	logged, err := os.ReadFile(logFile)
+	if err != nil || !strings.Contains(string(logged), "workspace add --name worker-1 "+want) {
+		t.Fatalf("unexpected jj call log: %q (%v)", string(logged), err)
+	}
+	// Existing directory returns immediately without re-invoking jj.
+	got2, msg2 := CreateWorkspaceDirectoryFrom("worker-1", repo, 2*time.Second, false)
+	if msg2 != "" || got2 != want {
+		t.Fatalf("existing jj workspace = (%q, %q)", got2, msg2)
+	}
+}

@@ -13,7 +13,8 @@ Run `ide` inside any folder, or pass a path, active session name, or custom proj
 - **Choose an AI CLI**: Select `agy`, `claude`, or `codex` per launch via `ide --agent <cli>`, switch in place via
   `ide agent <cli>` (or `ide agent restart`), or set a default in `$IDE_AI_CLI`.
 - **Start in the background or create folders**: Pass `-d` or `--detach` to start a workspace without attaching. Run
-  `ide -n [name]` (`ide new`) to create a new project folder, or `ide -o [query]` (`ide dir`) to pick an existing one.
+  `ide -n [name]` (`ide new`) to create a new project folder (or a sibling `jj` workspace when launched inside a
+  Jujutsu repository), or `ide -o [query]` (`ide dir`) to pick an existing one.
 - **Use the top status bar**: Click the left session badge to switch workspaces, left-click `AI`, `Editor`, or `Shell`
   to focus or unzoom a pane, or right-click for the workspace menu. When unfocused, the `AI` badge tints Orange while
   waiting for approval, Green on completion, Yellow on quota limits, and Cyan while running. Outer window titles prepend
@@ -68,7 +69,7 @@ direct AI context shortcuts:
     Move with `h/j/k/l` or arrow keys, press `Enter` or double-click to open, `=` to save file renames or deletions,
     `g?` for help, and `q` to close.
   - Fuzzy-find project files with `Space ff`, search file contents with `Space fg`, switch open buffers with `Space fb`,
-    and review modified Git files with `Space gs`.
+    and review modified Jujutsu or Git files with `Space gs`.
 - **Navigate code and refactor**:
   - Jump to a symbol definition (`gd`), list references (`gr`), inspect hover docs (`K`), rename symbols (`Space rn`),
     run quick-fix code actions (`Space ca`), and read line diagnostics (`Space d`).

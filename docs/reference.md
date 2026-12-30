@@ -80,7 +80,7 @@ workspaces:
 | `Space w` or `Space h` | Neovim and Vim normal | Save current buffer (`Space w`) or clear search highlight (`Space h`) |
 | `Space e` or `Space E` | Neovim normal | Open file explorer at buffer directory or working directory (`h/j/k/l` navigate, `Enter` open, `=` save edits, `g?` help, `q` close) |
 | `Space ff`, `Space fg`, or `Space fb` | Neovim normal | Find files (`Space ff`), live grep (`Space fg`), or switch buffers (`Space fb`) |
-| `Space gs` | Neovim normal | Open Git status picker to review modified files |
+| `Space gs` | Neovim normal | Open Jujutsu or Git status picker to review modified files |
 | `Space m` | Neovim normal | Toggle formatted Markdown preview inside the buffer |
 | `Space cd` or `:IdeCd [dir]` | Neovim normal | Synchronize Editor and Shell working directory |
 | `H` or `L` | Neovim normal | Cycle previous or next buffer |
@@ -89,7 +89,7 @@ workspaces:
 | `:Q [name...]` or `:Q! [name...]` | Neovim command | Quit current or named IDE workspace sessions (`:Quit`, or `!` to force quit) |
 | `quit [name...]`, `qide [name...]`, or `ide quit [-f] [name...]` | Shell | Safely quit current or named IDE workspace sessions (`-f` or `--force` discards unsaved buffers) |
 | `idek [name...]` | Shell | Force-close current or named IDE workspace sessions without checking unsaved buffers (`ide quit --force`) |
-| `ide -n` or `ide new [name]` | Shell | Create a new workspace under `${IDE_WORKSPACE_PARENT:-$HOME}` (or via `ide_create_workspace`) and launch IDE (opens prompt card without `<name>`) |
+| `ide -n` or `ide new [name]` | Shell | Create a new workspace via `ide_create_workspace`, `jj workspace add` inside a Jujutsu repository, or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}` and launch IDE (opens prompt card without `<name>`) |
 | `ide -o` or `ide dir [query]` | Shell | Open interactive existing-directory picker across `zoxide` history, custom roots, and `$HOME` subdirectories |
 | `ide agent [<cli> \| restart] [name]` | Shell | Switch or restart an IDE session's AI Agent CLI (`agy`, `claude`, `codex`) |
 | `ide -s` or `ide switch [name]` | Shell | Open two-pane workspace switcher with live AI preview (or open the directory picker when none are running) |
@@ -172,6 +172,20 @@ Aliases and shell functions available across Zsh and Bash:
 | `elt` | Detailed 2-level directory tree view with Git status and timestamps |
 | `elx` | Extended forensic listing with inodes, hard links, blocks, and extended attributes |
 | `fs` | Recursive directory tree search (`fd` and `tree --fromfile`) |
+| `jst` | Show Jujutsu working-copy status (`jj status`) |
+| `jl` | Show Jujutsu revision graph (`jj log`) |
+| `jla` | Show all Jujutsu revisions (`jj log -r "all()"`) |
+| `jd` | Show Jujutsu diff (`jj diff`, paged with `delta`) |
+| `jn` | Create a new Jujutsu working-copy change (`jj new`) |
+| `jdesc` | Edit the current Jujutsu change description (`jj describe`) |
+| `jsq` | Squash changes into parent revision (`jj squash`) |
+| `jrb` | Rebase Jujutsu revisions (`jj rebase`) |
+| `jundo` | Undo the last Jujutsu operation (`jj undo`) |
+| `jup` | Fetch from Git remotes in Jujutsu (`jj git fetch`) |
+| `jtug` | Advance closest ancestor bookmark to `@-` |
+| `jpush` | Push tracked Jujutsu bookmarks to Git remote (`jj git push`) |
+| `jws` | Manage Jujutsu workspaces (`jj workspace`) |
+| `jsync` | Fetch remotes and rebase current Jujutsu stack onto `trunk()` |
 | `gcommit` | Stage all changes and commit (`git add -A && git commit`) |
 | `gamend` | Stage all changes and amend the previous commit without editing the message |
 | `gpush` | Push current branch to `origin` and set upstream (`git push -u origin HEAD`) |
@@ -207,7 +221,8 @@ Runtimes, language servers, and CLI tools installed in user-space via [Mise](htt
 | `neovim` | `nvim`, `vi`, `vim`, `v` | Modern Lua editor (`neovim = "latest"`) with language intelligence and Solarized Dark theme |
 | `tree-sitter` | `tree-sitter <cmd>` | Parser generator CLI required for Neovim syntax grammar compilation |
 | `bat` | `bat <file>`, `b <file>` | TrueColor syntax-highlighting pager with 37 custom syntaxes (`cat` remains pure coreutils) |
-| `delta` | `git diff`, `git show` | TrueColor diff pager with word-level highlights, line numbers, and subtle Solarized tints |
+| `delta` | `jj diff`, `git diff`, `git show` | TrueColor diff pager with word-level highlights, line numbers, and subtle Solarized tints |
+| `jj` | `jj`, `jst`, `jl`, `jd`, `jsync` | Default Git-compatible version control CLI with colocated repos, themed `config.toml`, and `delta` diffs |
 | `dust` | `ds` | Graphical proportional disk space visualizer (Rust `du -sh` alternative) |
 | `tealdeer` | `tldr <cmd>` | Fast offline cheatsheet viewer with Solarized Dark TrueColor styling |
 | `glow` | `glow <file>` | Terminal Markdown reader and renderer |

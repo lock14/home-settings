@@ -36,6 +36,7 @@ from theme_lib.generators import (
     generate_ghostty_config_text,
     generate_ghostty_theme_text,
     generate_git_config_text,
+    generate_jj_config_text,
     generate_p10k_theme_text,
     generate_tealdeer_config_text,
     generate_theme_env_sh,
@@ -281,6 +282,25 @@ class TestThemeGenerators(unittest.TestCase):
         self.assertIn("syntax-theme = Christmas-TrueColor", git_cfg)
         self.assertIn("light = false", git_cfg)
         self.assertIn("light = true", generate_git_config_text(themes["solarized-light"]))
+
+        jj_cfg = generate_jj_config_text(sol)
+        self.assertIn("colocate = true", jj_cfg)
+        self.assertIn('diff-formatter = ":git"', jj_cfg)
+        self.assertIn('pager = "delta"', jj_cfg)
+        self.assertNotIn("bold = true", jj_cfg)
+        self.assertEqual(
+            jj_cfg,
+            (REPO_ROOT / "dotfiles" / ".config" / "jj" / "config.toml").read_text(encoding="utf-8"),
+        )
+        for slug in ("solarized-light", "christmas"):
+            rendered = generate_jj_config_text(themes[slug])
+            self.assertNotIn("bold = true", rendered)
+            if sys.version_info >= (3, 11):
+                import tomllib
+
+                parsed = tomllib.loads(rendered)
+                self.assertTrue(parsed["git"]["colocate"])
+                self.assertFalse(parsed["colors"]["working_copy"]["bold"])
 
         tealdeer_cfg = generate_tealdeer_config_text(sol)
         self.assertIn("[style.description]", tealdeer_cfg)

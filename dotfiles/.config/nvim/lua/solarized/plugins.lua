@@ -178,6 +178,120 @@ local function resolve_lazy_lockfile(repo_root)
     return lazy_lockfile
 end
 
+local function parse_jj_diff_summary_line(line)
+    local status, rest = line:match("^([MADRC])%s+(.+)$")
+    if not status or not rest then
+        return nil
+    end
+    local target = rest
+    local prefix, _, new_part, suffix = rest:match("^(.-){(.-)%s+=>%s+(.-)}(.*)$")
+    if prefix and new_part and suffix then
+        target = prefix .. new_part .. suffix
+    else
+        local rhs = rest:match("^.+%s+=>%s+(.+)$")
+        if rhs then
+            target = rhs
+        end
+    end
+    return {
+        display = status .. " " .. rest,
+        path = vim.trim(target),
+        ordinal = status .. " " .. rest,
+    }
+end
+
+local function find_jj_root(start_dir)
+    local uv = vim.uv or vim.loop
+    if not uv or not start_dir or start_dir == "" then
+        return nil, nil
+    end
+    local cur = vim.fs.normalize(start_dir)
+    local jj_root, git_root = nil, nil
+    while cur and cur ~= "" do
+        local sep = (cur == "/") and "" or "/"
+        if not jj_root then
+            local jst = uv.fs_stat(cur .. sep .. ".jj")
+            if jst and jst.type == "directory" then
+                jj_root = cur
+            end
+        end
+        if not git_root and uv.fs_stat(cur .. sep .. ".git") then
+            git_root = cur
+        end
+        if jj_root and git_root then
+            break
+        end
+        local parent = vim.fs.dirname(cur)
+        if not parent or parent == cur then
+            break
+        end
+        cur = parent
+    end
+    return jj_root, git_root
+end
+
+local function open_vcs_status()
+    local jj_root, git_root = find_jj_root(vim.fn.getcwd())
+    if jj_root and (not git_root or #jj_root >= #git_root) and vim.fn.executable("jj") == 1 then
+        local res = vim.system(
+            { "jj", "--no-pager", "--color=never", "diff", "--summary" },
+            { cwd = jj_root, text = true }
+        ):wait()
+        if res.code == 0 then
+            local items = {}
+            for line in (res.stdout or ""):gmatch("[^\r\n]+") do
+                local parsed = parse_jj_diff_summary_line(line)
+                if parsed and parsed.path ~= "" then
+                    table.insert(items, parsed)
+                end
+            end
+            if #items == 0 then
+                vim.notify("No modified files in jj working copy (@)", vim.log.levels.INFO)
+                return
+            end
+            local pickers = require("telescope.pickers")
+            local finders = require("telescope.finders")
+            local conf = require("telescope.config").values
+            local actions = require("telescope.actions")
+            local action_state = require("telescope.actions.state")
+            pickers
+                .new({ cwd = jj_root }, {
+                    prompt_title = "JJ Status (@)",
+                    finder = finders.new_table({
+                        results = items,
+                        entry_maker = function(item)
+                            return {
+                                value = item,
+                                display = item.display,
+                                ordinal = item.ordinal,
+                                path = jj_root .. "/" .. item.path,
+                            }
+                        end,
+                    }),
+                    previewer = conf.file_previewer({ cwd = jj_root }),
+                    sorter = conf.generic_sorter({}),
+                    attach_mappings = function(prompt_bufnr)
+                        actions.select_default:replace(function()
+                            local selection = action_state.get_selected_entry()
+                            actions.close(prompt_bufnr)
+                            if selection and selection.path then
+                                vim.cmd("edit " .. vim.fn.fnameescape(selection.path))
+                            end
+                        end)
+                        return true
+                    end,
+                })
+                :find()
+            return
+        end
+    end
+    require("telescope.builtin").git_status()
+end
+
+M.parse_jj_diff_summary_line = parse_jj_diff_summary_line
+M.find_jj_root = find_jj_root
+M.open_vcs_status = open_vcs_status
+
 local function telescope_plugin_spec()
     return {
         "nvim-telescope/telescope.nvim",
@@ -186,7 +300,7 @@ local function telescope_plugin_spec()
             { "<leader>ff", "<cmd>Telescope find_files<CR>", desc = "Find Files" },
             { "<leader>fg", "<cmd>Telescope live_grep<CR>", desc = "Live Grep" },
             { "<leader>fb", "<cmd>Telescope buffers<CR>", desc = "Find Buffers" },
-            { "<leader>gs", "<cmd>Telescope git_status<CR>", desc = "Git Status (AI Modified Files)" },
+            { "<leader>gs", open_vcs_status, desc = "VCS Status (jj or Git Modified Files)" },
         },
         opts = {
             defaults = {

@@ -1,0 +1,62 @@
+# Jujutsu configuration (XDG-compliant: ~/.config/jj/config.toml)
+# Personal overrides (such as [user]) belong in ~/.config/jj/conf.d/*.toml
+# Palette: Solarized Dark TrueColor (bold disabled for monospace clarity)
+
+[git]
+colocate = true
+
+[ui]
+default-command = "status"
+diff-formatter = ":git"
+merge-editor = "vimdiff"
+
+[[--scope]]
+--when.commands = ["diff", "show"]
+
+[--scope.ui]
+pager = "delta"
+
+[aliases]
+tug = ["bookmark", "move", "--from", "heads(::@- & bookmarks())", "--to", "@-"]
+sync = ["git", "fetch"]
+ws = ["workspace"]
+
+[colors]
+change_id = { fg = "#d33682", bold = false }
+"working_copy change_id" = { fg = "#d33682", bold = false }
+timestamp = { fg = "#d33682", bold = false }
+commit_id = { fg = "#268bd2", bold = false }
+"working_copy commit_id" = { fg = "#268bd2", bold = false }
+"diff header" = { fg = "#268bd2", bold = false }
+"diff hunk_header" = { fg = "#268bd2", bold = false }
+bookmark = { fg = "#859900", bold = false }
+bookmarks = { fg = "#859900", bold = false }
+local_bookmarks = { fg = "#859900", bold = false }
+"working_copy bookmark" = { fg = "#859900", bold = false }
+root = { fg = "#859900", bold = false }
+"node working_copy" = { fg = "#859900", bold = false }
+"diff added" = { fg = "#859900", bold = false }
+remote_bookmarks = { fg = "#2aa198", bold = false }
+"node immutable" = { fg = "#2aa198", bold = false }
+"diff file_header" = { fg = "#2aa198", bold = false }
+"diff renamed" = { fg = "#2aa198", bold = false }
+"diff copied" = { fg = "#2aa198", bold = false }
+tag = { fg = "#6c71c4", bold = false }
+tags = { fg = "#6c71c4", bold = false }
+author = { fg = "#839496", bold = false }
+rest = { fg = "#586e75", bold = false }
+empty = { fg = "#586e75", bold = false }
+"working_copy empty" = { fg = "#586e75", bold = false }
+"description placeholder" = { fg = "#586e75", bold = false }
+"empty description placeholder" = { fg = "#586e75", bold = false }
+"working_copy description placeholder" = { fg = "#586e75", bold = false }
+"working_copy empty description placeholder" = { fg = "#586e75", bold = false }
+hidden = { fg = "#586e75", bold = false }
+node = { fg = "#586e75", bold = false }
+conflict = { fg = "#cb4b16", bold = false }
+"node conflict" = { fg = "#cb4b16", bold = false }
+divergent = { fg = "#dc322f", bold = false }
+"diff removed" = { fg = "#dc322f", bold = false }
+"diff access-denied" = { fg = "#dc322f", bold = false }
+"diff modified" = { fg = "#b58900", bold = false }
+working_copy = { bold = false }

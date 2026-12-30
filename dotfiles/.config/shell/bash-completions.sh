@@ -395,3 +395,18 @@ _terraform_bash_complete() {
     return 0
 }
 complete -o default -F _terraform_bash_complete terraform tf 2>/dev/null || true
+
+# Lazy Bash completion loader for Jujutsu (`jj`) with zero startup fork overhead.
+_jj_bash_complete_lazy() {
+    if ! command -v jj >/dev/null 2>&1; then
+        return 0
+    fi
+    local _jj_comp=""
+    if _jj_comp="$(jj util completion bash 2>/dev/null)" && [ -n "$_jj_comp" ]; then
+        eval "$_jj_comp"
+        if declare -F _jj >/dev/null 2>&1; then
+            _jj "$@"
+        fi
+    fi
+}
+complete -o default -F _jj_bash_complete_lazy jj 2>/dev/null || true

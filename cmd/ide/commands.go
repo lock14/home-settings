@@ -652,10 +652,10 @@ func runMonitor() int {
 
 const vcsUsage = `Usage: ide vcs <SUBCOMMAND> [ARGS...]
 
-Unified Git repository, five-forge PR/MR URL, and status helper shared by Zsh, Bash, and ide.
+Unified Jujutsu and Git repository, five-forge PR/MR URL, and status helper shared by Zsh, Bash, and ide.
 
 Subcommands:
-  summary [--json] [DIR]                                Print branch, dirty state, detail, and PR URL
+  summary [--json] [DIR]                                Print branch, bookmark, dirty state, detail, and PR URL
   pr-url <URL> <PR> [FORGE]                             Build forge PR or MR URL across 5 Git forges
   pr-badge <BRANCH> <UPSTREAM> <GITDIR> [COMMON] [WT]   Resolve PR badge from .git/config or Tier 0.5 cache
   stale [DIR]                                           Mark git-pr-prompt cache timestamps stale`

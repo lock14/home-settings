@@ -145,6 +145,7 @@ sync_zsh_cli_completions() {
     }
 
     if command -v gh >/dev/null 2>&1; then _run_single_zsh_completion "$completions_dir/_gh" gh completion -s zsh; fi
+    if command -v jj >/dev/null 2>&1; then _run_single_zsh_completion "$completions_dir/_jj" jj util completion zsh; fi
     if command -v kubectl >/dev/null 2>&1; then _run_single_zsh_completion "$completions_dir/_kubectl" kubectl completion zsh; fi
     if command -v helm >/dev/null 2>&1; then _run_single_zsh_completion "$completions_dir/_helm" helm completion zsh; fi
     if command -v elan >/dev/null 2>&1; then _run_single_zsh_completion "$completions_dir/_elan" elan completions zsh; fi
