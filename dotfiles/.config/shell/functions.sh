@@ -353,6 +353,19 @@ fs() {
     "$fd_cmd" --no-ignore-vcs "$@" | tree --fromfile
 }
 
+# Fetch remote changes and rebase current jj working-copy stack onto trunk().
+jsync() {
+    if ! command -v jj >/dev/null 2>&1; then
+        echo "Error: 'jj' is not installed." >&2
+        return 1
+    fi
+    if ! jj root >/dev/null 2>&1; then
+        echo "Error: not in a jj repository" >&2
+        return 1
+    fi
+    jj git fetch && jj rebase -d 'trunk()'
+}
+
 # Rebase current branch onto updated origin/main (or origin/master) while preserving working branch.
 gsync() {
     local current_branch target_branch

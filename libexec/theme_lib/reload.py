@@ -22,6 +22,7 @@ from theme_lib.generators import (
     generate_ghostty_config_text,
     generate_ghostty_theme_text,
     generate_git_config_text,
+    generate_jj_config_text,
     generate_p10k_theme_text,
     generate_tealdeer_config_text,
     generate_theme_env_sh,
@@ -542,6 +543,10 @@ def apply_theme(
             f"[DRY-RUN] Would update Git delta config ({theme['BAT_THEME_NAME']}): "
             f"{cfg_dir / 'git' / 'config'}"
         )
+        print(
+            f"[DRY-RUN] Would update Jujutsu config ({theme['THEME_LABEL']}): "
+            f"{cfg_dir / 'jj' / 'config.toml'}"
+        )
         print(f"[DRY-RUN] Would update tealdeer config: {cfg_dir / 'tealdeer' / 'config.toml'}")
         print(f"[DRY-RUN] Would ensure bat theme: {bat_theme_file}")
         print("[DRY-RUN] Would broadcast live reload to Tmux, Neovim RPC, and terminal OSC palette")
@@ -551,6 +556,7 @@ def apply_theme(
     active_dir.mkdir(parents=True, exist_ok=True)
 
     git_cfg_text = generate_git_config_text(theme)
+    jj_cfg_text = generate_jj_config_text(theme)
     atomic_write_text(state_dir / "theme", f"{theme['THEME_ID']}\n")
     atomic_write_text(state_dir / "active-theme.theme", generate_active_theme_file_text(theme))
     atomic_write_text(state_dir / "theme-env.sh", generate_theme_env_sh(theme, repo_dir))
@@ -604,6 +610,20 @@ def apply_theme(
         sync_symlink(repo_git_cfg, git_cfg_dir / "config")
     else:
         sync_symlink(active_git / "config", git_cfg_dir / "config")
+
+    # 3b. jj (keep cfg_dir / "jj" physical for user conf.d/*.toml overrides)
+    active_jj = active_dir / "jj"
+    active_jj.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(active_jj / "config.toml", jj_cfg_text)
+    jj_cfg_dir = cfg_dir / "jj"
+    if jj_cfg_dir.is_symlink():
+        jj_cfg_dir.unlink()
+    jj_cfg_dir.mkdir(parents=True, exist_ok=True)
+    repo_jj_cfg = repo_dir / "dotfiles" / ".config" / "jj" / "config.toml"
+    if theme["THEME_ID"] == "solarized-dark" and theme.get("SOURCE", "builtin") != "user" and repo_jj_cfg.is_file():
+        sync_symlink(repo_jj_cfg, jj_cfg_dir / "config.toml")
+    else:
+        sync_symlink(active_jj / "config.toml", jj_cfg_dir / "config.toml")
 
     # 4. tealdeer
     _materialize_themed_app_dir(

@@ -36,6 +36,50 @@ bat_cache_needs_rebuild() {
     return 1
 }
 
+seed_jj_user_identity() {
+    local jj_user_cfg="$XDG_CONFIG/jj/conf.d/user.toml"
+    if [ -e "$jj_user_cfg" ] || [ -L "$jj_user_cfg" ]; then
+        return 0
+    fi
+    if command -v jj >/dev/null 2>&1; then
+        local jj_cur_name jj_cur_email
+        jj_cur_name="$(XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.name 2>/dev/null || true)"
+        jj_cur_email="$(XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.email 2>/dev/null || true)"
+        if [ -n "$jj_cur_name" ] && [ -n "$jj_cur_email" ]; then
+            return 0
+        fi
+    fi
+    command -v git >/dev/null 2>&1 || return 0
+    local git_name git_email
+    git_name="$(git config --global --get user.name 2>/dev/null || true)"
+    git_email="$(git config --global --get user.email 2>/dev/null || true)"
+    git_name="${git_name//$'\r'/}"
+    git_name="${git_name//$'\n'/}"
+    git_email="${git_email//$'\r'/}"
+    git_email="${git_email//$'\n'/}"
+    if [ -z "$git_name" ] && [ -z "$git_email" ]; then
+        return 0
+    fi
+    if [ "$DRY_RUN" = true ]; then
+        echo "  [DryRun] Seed $jj_user_cfg from git global user identity"
+        return 0
+    fi
+    local esc_name esc_email tmp_jj_cfg
+    esc_name="${git_name//\\/\\\\}"
+    esc_name="${esc_name//\"/\\\"}"
+    esc_email="${git_email//\\/\\\\}"
+    esc_email="${esc_email//\"/\\\"}"
+    mkdir -p "$XDG_CONFIG/jj/conf.d"
+    tmp_jj_cfg="${jj_user_cfg}.tmp.$$"
+    {
+        printf '# Auto-seeded from git global identity by home-settings (untracked; edit freely)\n'
+        printf '[user]\n'
+        [ -n "$git_name" ] && printf 'name = "%s"\n' "$esc_name"
+        [ -n "$git_email" ] && printf 'email = "%s"\n' "$esc_email"
+    } > "$tmp_jj_cfg"
+    mv -f "$tmp_jj_cfg" "$jj_user_cfg"
+}
+
 echo "  Symlinking dotfiles from $DOTFILES_DIR to $HOME..."
 
 # 1. Discover and link all top-level files in dotfiles/
@@ -71,16 +115,19 @@ if [ -d "$DOTFILES_DIR/.config" ]; then
         if [ "$target_name" = "nvim" ] && [ "${SKIP_NVIM:-false}" = true ]; then
             continue
         fi
-        if [ "$target_name" = "git" ] && [ -d "$item" ]; then
-            # Keep ~/.config/git as a physical directory so user-local ignore/attributes survive
-            if [ -L "$XDG_CONFIG/git" ]; then
-                if _is_managed_symlink "$XDG_CONFIG/git"; then
-                    unlink_path "$XDG_CONFIG/git"
+        if { [ "$target_name" = "git" ] || [ "$target_name" = "jj" ]; } && [ -d "$item" ]; then
+            # Keep ~/.config/git and ~/.config/jj physical so user-local overrides survive
+            if [ -L "$XDG_CONFIG/$target_name" ]; then
+                if _is_managed_symlink "$XDG_CONFIG/$target_name"; then
+                    unlink_path "$XDG_CONFIG/$target_name"
                 elif [ "$DRY_RUN" = false ]; then
-                    backup_existing_path "$XDG_CONFIG/git" >/dev/null
+                    backup_existing_path "$XDG_CONFIG/$target_name" >/dev/null
                 fi
             fi
-            link_glob_files "$item" '*' "$XDG_CONFIG/git"
+            link_glob_files "$item" '*' "$XDG_CONFIG/$target_name"
+            if [ "$target_name" = "jj" ]; then
+                seed_jj_user_identity
+            fi
             continue
         fi
         if [ -d "$item" ]; then

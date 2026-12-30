@@ -115,7 +115,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 		statusSfx = fmt.Sprintf("%s(not running)%s", cB01, cRst)
 	}
 
-	vcsRes := vcs.Summary(resolvedDir)
+	vcsRes := vcs.SummaryReadOnly(resolvedDir)
 	cGit := cB01
 	if vcsRes.Dirty {
 		cGit = cYellow
@@ -140,7 +140,7 @@ func RenderDirectoryPreview(tc *tmux.Client, rawDir, curSess string, w io.Writer
 	if dents, err := os.ReadDir(resolvedDir); err == nil {
 		scanned := 0
 		for _, dent := range dents {
-			if dent.Name() == ".git" {
+			if dent.Name() == ".git" || dent.Name() == ".jj" {
 				continue
 			}
 			scanned++

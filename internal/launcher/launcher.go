@@ -159,6 +159,11 @@ func buildCardChrome(
 
 // PreviewCreateTarget computes the live target preview line and whether the directory already exists.
 func PreviewCreateTarget(rawName string, useHook bool, parentDir string) (string, bool) {
+	return PreviewCreateTargetWithJJ(rawName, useHook, parentDir, "")
+}
+
+// PreviewCreateTargetWithJJ computes the target preview line accounting for jj workspace creation.
+func PreviewCreateTargetWithJJ(rawName string, useHook bool, parentDir, jjRoot string) (string, bool) {
 	clean := strings.TrimSpace(rawName)
 	if clean != "" {
 		for _, seg := range strings.Split(strings.ReplaceAll(clean, "\\", "/"), "/") {
@@ -174,18 +179,32 @@ func PreviewCreateTarget(rawName string, useHook bool, parentDir string) (string
 		}
 		return "ide_create_workspace " + shown, false
 	}
+	effParent := parentDir
+	sfxNew := "(mkdir)"
+	if jjRoot != "" {
+		if strings.TrimSpace(os.Getenv("IDE_WORKSPACE_PARENT")) == "" {
+			effParent = filepath.Dir(jjRoot)
+		}
+		sfxNew = "(jj workspace)"
+	}
 	if clean == "" {
-		return envpath.ShortenHome(parentDir) + "/<name> (mkdir)", false
+		return envpath.ShortenHome(effParent) + "/<name> " + sfxNew, false
 	}
 	var cand string
 	if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "~/") || strings.HasPrefix(clean, "./") {
 		cand, _ = filepath.Abs(envpath.ExpandUser(clean))
 	} else {
-		cand, _ = filepath.Abs(filepath.Join(parentDir, clean))
+		cand, _ = filepath.Abs(filepath.Join(effParent, clean))
+	}
+	if jjRoot != "" {
+		if rel, rerr := filepath.Rel(jjRoot, cand); rerr == nil &&
+			(rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
+			return "(cannot nest inside jj workspace)", false
+		}
 	}
 	st, err := os.Stat(cand)
 	exists := err == nil && st.IsDir()
-	sfx := "(mkdir)"
+	sfx := sfxNew
 	if exists {
 		sfx = "(exists)"
 	}
@@ -224,6 +243,7 @@ func RunCreateWorkspaceDialog(
 	cursor := len(chars)
 	errMsg := ""
 
+	srcDir := shellutil.FirstNonEmpty(strings.TrimSpace(os.Getenv("IDE_NEW_SOURCE_DIR")), envpath.SafeGetwd())
 	if !tty.IsCharTTY(os.Stdin) || !tty.IsCharTTY(os.Stdout) {
 		scanner := bufio.NewScanner(os.Stdin)
 		if !scanner.Scan() {
@@ -233,7 +253,7 @@ func RunCreateWorkspaceDialog(
 		if typed == "" {
 			return nil
 		}
-		createdDir, createErr := hooks.CreateWorkspaceDirectory(typed, 0, false)
+		createdDir, createErr := hooks.CreateWorkspaceDirectoryFrom(typed, srcDir, 0, false)
 		if createErr != "" || createdDir == "" {
 			if createErr != "" {
 				_, _ = fmt.Fprintf(os.Stderr, "Error: %s\n", createErr)
@@ -292,6 +312,7 @@ func RunCreateWorkspaceDialog(
 	}
 	useHook := hooks.HasCreateWorkspaceHook()
 	parentDir := hooks.DefaultWorkspaceParent()
+	jjRoot := hooks.ResolveJJCreateRoot(srcDir)
 
 	renderCard := func() {
 		footerHints := keymap.CreateWorkspaceFooterHints(allowFlipOpen, backLabel)
@@ -355,7 +376,7 @@ func RunCreateWorkspaceDialog(
 			cB01, cRst, cB0, ansi.TruncVisible(layDesc, valMax, ell), cRst,
 		)
 
-		tgtStr, tgtExists := PreviewCreateTarget(nameStr, useHook, parentDir)
+		tgtStr, tgtExists := PreviewCreateTargetWithJJ(nameStr, useHook, parentDir, jjRoot)
 		tgtVal := ansi.TruncVisible(tgtStr, valMax, ell)
 		tgtC := cGreen
 		if tgtExists {
@@ -503,7 +524,7 @@ func RunCreateWorkspaceDialog(
 			}
 			_ = tty.Restore(fd, savedAttrs)
 			_, _ = fmt.Fprintf(os.Stdout, "\x1b[H\x1b[2J%sCreating workspace '%s'...%s\n", cCyan, candidate, cRst)
-			createdDir, createErr := hooks.CreateWorkspaceDirectory(candidate, 0, true)
+			createdDir, createErr := hooks.CreateWorkspaceDirectoryFrom(candidate, srcDir, 0, true)
 			if createdDir != "" && createErr == "" {
 				return &CreateWorkspaceResult{
 					Mode:   "launch",

@@ -243,7 +243,7 @@ local function build_server_configs(tsserver_fallback)
         leanls = {
             cmd = { "lake", "serve", "--" },
             filetypes = { "lean" },
-            root_markers = { "lakefile.toml", "lakefile.lean", "lean-toolchain", ".git" },
+            root_markers = { "lakefile.toml", "lakefile.lean", "lean-toolchain", ".jj", ".git" },
         },
     }
 end

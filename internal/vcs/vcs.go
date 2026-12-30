@@ -1,6 +1,6 @@
-// Package vcs provides zero-fork .git layout discovery, .git/config PR/MR badge
-// resolution across five Git forges, Tier 0.5 prompt-cache handling, and
-// single-fork git status summaries shared by Zsh, Bash, and ide.
+// Package vcs provides zero-fork .jj and .git layout discovery, .git/config PR/MR
+// badge resolution across five Git forges, Tier 0.5 prompt-cache handling, and
+// jj-first or single-fork git status summaries shared by Zsh, Bash, and ide.
 package vcs
 
 import (
@@ -107,6 +107,13 @@ func LocateGitDirs(workdir string) GitDirs {
 		return GitDirs{}
 	}
 
+	return GitDirs{WorktreeRoot: wtRoot, GitDir: gitDir, CommonDir: resolveGitCommonDir(gitDir)}
+}
+
+func resolveGitCommonDir(gitDir string) string {
+	if gitDir == "" {
+		return ""
+	}
 	commonDir := gitDir
 	commonFile := filepath.Join(gitDir, "commondir")
 	if st, err := os.Stat(commonFile); err == nil && st.Mode().IsRegular() {
@@ -125,7 +132,7 @@ func LocateGitDirs(workdir string) GitDirs {
 			}
 		}
 	}
-	return GitDirs{WorktreeRoot: wtRoot, GitDir: gitDir, CommonDir: commonDir}
+	return commonDir
 }
 
 func statDevice(st os.FileInfo) (uint64, bool) {
@@ -150,8 +157,11 @@ func MarkGitPRCacheStale(workdir string) bool {
 	if st, err := os.Stat(workdir); err != nil || !st.IsDir() {
 		return false
 	}
-	dirs := LocateGitDirs(workdir)
-	if dirs.CommonDir == "" {
+	commonDir := LocateJJDirs(workdir).CommonDir
+	if commonDir == "" {
+		commonDir = LocateGitDirs(workdir).CommonDir
+	}
+	if commonDir == "" {
 		return false
 	}
 	cacheDir := gitPRCacheDir()
@@ -159,7 +169,7 @@ func MarkGitPRCacheStale(workdir string) bool {
 		return false
 	}
 	touched := false
-	for _, cp := range uniqueRealAndAbs(dirs.CommonDir) {
+	for _, cp := range uniqueRealAndAbs(commonDir) {
 		repoKey := repoKeySafeRe.ReplaceAllString(cp, "_")
 		stateFile := filepath.Join(cacheDir, repoKey+".state")
 		if err := os.Remove(stateFile + ".lock"); err == nil {
@@ -219,18 +229,37 @@ func MarkGitPRCacheStale(workdir string) bool {
 	return touched
 }
 
-// Summary computes the VCS status summary via custom hook or single-fork git status.
+// Summary computes the VCS status summary via custom hook, jj-first query, or git status.
 func Summary(workdir string) SummaryResult {
+	return summaryWithOpts(workdir, false)
+}
+
+// SummaryReadOnly computes the VCS status summary without snapshotting jj working copies.
+func SummaryReadOnly(workdir string) SummaryResult {
+	return summaryWithOpts(workdir, true)
+}
+
+func summaryWithOpts(workdir string, ignoreJJWC bool) SummaryResult {
 	if workdir == "" {
 		return SummaryResult{BranchBadge: "-", Detail: "not a repository"}
 	}
 	if st, err := os.Stat(workdir); err != nil || !st.IsDir() {
 		return SummaryResult{BranchBadge: "-", Detail: "not a repository"}
 	}
+	jjDirs := LocateJJDirs(workdir)
 	dirs := LocateGitDirs(workdir)
 	if custom, ok := callVCSSummaryHook(workdir); ok {
-		custom.WorktreeRoot = dirs.WorktreeRoot
+		if jjDirs.WorkspaceRoot != "" && len(jjDirs.WorkspaceRoot) >= len(dirs.WorktreeRoot) {
+			custom.WorktreeRoot = jjDirs.WorkspaceRoot
+		} else {
+			custom.WorktreeRoot = dirs.WorktreeRoot
+		}
 		return custom
+	}
+	if jjDirs.WorkspaceRoot != "" && (dirs.WorktreeRoot == "" || len(jjDirs.WorkspaceRoot) >= len(dirs.WorktreeRoot)) {
+		if res, ok := jjSummary(jjDirs, ignoreJJWC); ok {
+			return res
+		}
 	}
 	effGitDir := dirs.GitDir
 	if effGitDir == "" {

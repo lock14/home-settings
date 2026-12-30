@@ -347,23 +347,30 @@ func ResolveWorkspaceFile(tc *tmux.Client, cand, cwd, targetArg string) string {
 			continue
 		}
 		seenGit[base] = true
+		jjDirs := vcs.LocateJJDirs(base)
 		gd := vcs.LocateGitDirs(base)
 		gitRoot, gitDir := gd.WorktreeRoot, gd.GitDir
-		if gitDir == "" || gitRoot == "" {
+		repoRoot := gitRoot
+		if jjDirs.WorkspaceRoot != "" && len(jjDirs.WorkspaceRoot) >= len(gitRoot) {
+			repoRoot = jjDirs.WorkspaceRoot
+		}
+		if repoRoot == "" {
 			continue
 		}
-		full := filepath.Join(gitRoot, cand)
+		full := filepath.Join(repoRoot, cand)
 		if pathExists(full) {
 			return full
 		}
 		if _, tail, ok := strings.Cut(cand, "/"); ok {
-			full2 := filepath.Join(gitRoot, tail)
+			full2 := filepath.Join(repoRoot, tail)
 			if pathExists(full2) {
 				return full2
 			}
 		}
-		if gm := gitLSFilesUniqueMatch(gitRoot, cand); gm != "" {
-			return gm
+		if gitDir != "" && gitRoot != "" {
+			if gm := gitLSFilesUniqueMatch(gitRoot, cand); gm != "" {
+				return gm
+			}
 		}
 		break
 	}

@@ -209,8 +209,92 @@ func resolveCreateTimeout(timeout time.Duration) time.Duration {
 	return 120 * time.Second
 }
 
+// ResolveJJCreateRoot returns the jj workspace root for sourceDir when jj is installed.
+func ResolveJJCreateRoot(sourceDir string) string {
+	if sourceDir == "" {
+		return ""
+	}
+	if _, err := exec.LookPath("jj"); err != nil {
+		return ""
+	}
+	cur, err := filepath.Abs(sourceDir)
+	if err != nil {
+		return ""
+	}
+	startSt, err := os.Stat(cur)
+	if err != nil {
+		return ""
+	}
+	var startDev uint64
+	hasDev := false
+	if sys, ok := startSt.Sys().(*syscall.Stat_t); ok {
+		startDev = uint64(sys.Dev)
+		hasDev = true
+	}
+	for {
+		cand := filepath.Join(cur, ".jj")
+		if st, serr := os.Stat(cand); serr == nil && st.IsDir() {
+			return cur
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return ""
+		}
+		if hasDev {
+			pst, perr := os.Stat(parent)
+			if perr != nil {
+				return ""
+			}
+			if psys, ok := pst.Sys().(*syscall.Stat_t); ok && uint64(psys.Dev) != startDev {
+				return ""
+			}
+		}
+		cur = parent
+	}
+}
+
+func resolveCreateTargetPath(clean, baseDir string) (string, string) {
+	if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "~/") || strings.HasPrefix(clean, "./") {
+		abs, err := filepath.Abs(envpath.ExpandUser(clean))
+		if err != nil {
+			return "", fmt.Sprintf("Failed to resolve directory '%s': %v", clean, err)
+		}
+		return abs, ""
+	}
+	var segs []string
+	for _, seg := range strings.Split(strings.ReplaceAll(clean, "\\", "/"), "/") {
+		if seg != "" {
+			if seg == "." || seg == ".." {
+				return "", "Workspace name cannot contain '.' or '..' path segments."
+			}
+			segs = append(segs, seg)
+		}
+	}
+	if len(segs) == 0 {
+		return "", "Workspace name cannot contain '.' or '..' path segments."
+	}
+	joined := append([]string{baseDir}, segs...)
+	abs, err := filepath.Abs(filepath.Join(joined...))
+	if err != nil {
+		return "", fmt.Sprintf("Workspace '%s' resolves outside '%s'.", clean, baseDir)
+	}
+	rel, err := filepath.Rel(baseDir, abs)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return "", fmt.Sprintf("Workspace '%s' resolves outside '%s'.", clean, baseDir)
+	}
+	return abs, ""
+}
+
 // CreateWorkspaceDirectory creates a workspace via ide_create_workspace hook or mkdir.
 func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactiveTTY bool) (string, string) {
+	return CreateWorkspaceDirectoryFrom(rawName, "", timeout, interactiveTTY)
+}
+
+// CreateWorkspaceDirectoryFrom creates a workspace via ide_create_workspace hook,
+// jj workspace add (when sourceDir lies inside a jj repo), or mkdir fallback.
+func CreateWorkspaceDirectoryFrom(
+	rawName, sourceDir string, timeout time.Duration, interactiveTTY bool,
+) (string, string) {
 	clean := strings.TrimSpace(rawName)
 	if clean == "" || clean == "." || clean == ".." || clean == "/" || clean == "~" {
 		return "", "Invalid workspace name."
@@ -312,38 +396,78 @@ func CreateWorkspaceDirectory(rawName string, timeout time.Duration, interactive
 		}
 	}
 
-	var targetDir string
-	if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "~/") || strings.HasPrefix(clean, "./") {
-		abs, err := filepath.Abs(envpath.ExpandUser(clean))
-		if err != nil {
-			return "", fmt.Sprintf("Failed to resolve directory '%s': %v", clean, err)
+	if jjRoot := ResolveJJCreateRoot(sourceDir); jjRoot != "" {
+		baseDir := filepath.Dir(jjRoot)
+		if strings.TrimSpace(os.Getenv("IDE_WORKSPACE_PARENT")) != "" {
+			baseDir = parentDir
 		}
-		targetDir = abs
-	} else {
-		var segs []string
-		for _, seg := range strings.Split(strings.ReplaceAll(clean, "\\", "/"), "/") {
-			if seg != "" {
-				if seg == "." || seg == ".." {
-					return "", "Workspace name cannot contain '.' or '..' path segments."
+		targetDir, pathErr := resolveCreateTargetPath(clean, baseDir)
+		if pathErr != "" {
+			return "", pathErr
+		}
+		if rel, rerr := filepath.Rel(jjRoot, targetDir); rerr == nil &&
+			(rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
+			return "", "Cannot create a jj workspace inside an existing jj workspace."
+		}
+		if st, err := os.Stat(targetDir); err == nil && st.IsDir() {
+			return targetDir, ""
+		}
+		if err := os.MkdirAll(filepath.Dir(targetDir), 0o755); err != nil {
+			return "", fmt.Sprintf("Failed to create parent directory for '%s': %v", targetDir, err)
+		}
+		wsName := shellutil.SanitizeNameToken(filepath.Base(targetDir))
+		if wsName == "" {
+			wsName = "workspace"
+		}
+		effTimeout := resolveCreateTimeout(timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), effTimeout)
+		defer cancel()
+		jjBin, err := exec.LookPath("jj")
+		if err != nil {
+			return "", "jj executable not found."
+		}
+		cmd := exec.CommandContext(
+			ctx, jjBin, "--no-pager", "-R", jjRoot, "workspace", "add", "--name", wsName, targetDir,
+		)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.WaitDelay = 100 * time.Millisecond
+		if interactiveTTY {
+			cmd.Stdin = os.Stdin
+			cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+		} else {
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Cancel = func() error {
+				if cmd.Process != nil {
+					return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 				}
-				segs = append(segs, seg)
+				return nil
 			}
+			cmd.Stderr = &stderr
 		}
-		if len(segs) == 0 {
-			return "", "Workspace name cannot contain '.' or '..' path segments."
+		runErr := cmd.Run()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Sprintf("jj workspace add timed out after %gs.", effTimeout.Seconds())
 		}
-		joined := append([]string{parentDir}, segs...)
-		abs, err := filepath.Abs(filepath.Join(joined...))
-		if err != nil {
-			return "", fmt.Sprintf("Workspace '%s' resolves outside '%s'.", clean, parentDir)
+		if runErr != nil {
+			var errLines []string
+			for _, ln := range strings.Split(stderr.String(), "\n") {
+				if t := strings.TrimSpace(ln); t != "" {
+					errLines = append(errLines, t)
+				}
+			}
+			if len(errLines) > 0 {
+				return "", errLines[len(errLines)-1]
+			}
+			return "", fmt.Sprintf("jj workspace add failed: %v", runErr)
 		}
-		rel, err := filepath.Rel(parentDir, abs)
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-			return "", fmt.Sprintf("Workspace '%s' resolves outside '%s'.", clean, parentDir)
-		}
-		targetDir = abs
+		return targetDir, ""
 	}
 
+	targetDir, pathErr := resolveCreateTargetPath(clean, parentDir)
+	if pathErr != "" {
+		return "", pathErr
+	}
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return "", fmt.Sprintf("Failed to create directory '%s': %v", targetDir, err)
 	}

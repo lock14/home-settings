@@ -2212,4 +2212,53 @@ else
     skip "dircolors validity and semantic mapping" "dircolors not installed" "dircolors"
 fi
 
+# Test 5: Verify jj default aliases, jsync(), and jj-first Bash prompt rendering
+bash_jj_alias_out="$(bash -c '
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/aliases-core.sh"
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/functions.sh"
+    missing=""
+    for a in jst jl jla jd jn jdesc jsq jrb jundo jup jtug jpush jws; do
+        alias "$a" >/dev/null 2>&1 || missing="$missing$a "
+    done
+    declare -F jsync >/dev/null 2>&1 || missing="${missing}jsync "
+    printf "%s" "${missing:-OK}"
+' 2>/dev/null || true)"
+if [ "$bash_jj_alias_out" = "OK" ]; then
+    pass "Bash loads all 13 default jj aliases (jst..jws) and jsync() function"
+else
+    fail "Bash jj aliases and jsync" "Missing: $bash_jj_alias_out"
+fi
+
+if command -v jj >/dev/null 2>&1; then
+    bash_jj_dir="$(mktemp -d)"
+    bash_jj_out="$(B_JJ_DIR="$bash_jj_dir" B_SHELL_DIR="$SCRIPT_DIR/dotfiles/.config/shell" bash -c '
+        source "$B_SHELL_DIR/bash-palette.sh"
+        source "$B_SHELL_DIR/bash-vcs-prompt.sh"
+        git init -q -b main "$B_JJ_DIR/repo"
+        git -C "$B_JJ_DIR/repo" config user.email t@e.com
+        git -C "$B_JJ_DIR/repo" config user.name T
+        git -C "$B_JJ_DIR/repo" remote add origin git@github.com:lock14/demo.git
+        printf "hi\n" > "$B_JJ_DIR/repo/a"
+        git -C "$B_JJ_DIR/repo" add a
+        git -C "$B_JJ_DIR/repo" commit -qm init
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$B_JJ_DIR/repo" >/dev/null 2>&1
+        jj -R "$B_JJ_DIR/repo" bookmark create feat/jj-bash -r @ >/dev/null 2>&1
+        printf "\n[branch \"feat/jj-bash\"]\n\tpr = 55\n" >> "$B_JJ_DIR/repo/.git/config"
+        printf "dirty\n" >> "$B_JJ_DIR/repo/a"
+        cd "$B_JJ_DIR/repo" || exit 1
+        SOLARIZED_PROMPT_HYPERLINK=true _solarized_bash_prompt
+        printf "%s|%s|%s|%s" "${_HS_PS1_BRANCH:-}" "${_HS_PS1_PR_NUM:-}" "${_HS_PS1_PR_URL:-}" "${_HS_PS1_JJ_CHG:-}"
+    ' </dev/null 2>/dev/null || true)"
+    rm -rf "$bash_jj_dir"
+    IFS='|' read -r b_jj_br b_jj_pr b_jj_url b_jj_chg <<< "$bash_jj_out"
+    if [ "$b_jj_br" = "feat/jj-bash" ] && [ "$b_jj_pr" = "55" ] && \
+       [ "$b_jj_url" = "https://github.com/lock14/demo/pull/55" ] && [ -n "$b_jj_chg" ]; then
+        pass "Bash prompt detects colocated .jj first and resolves bookmark, PR URL, and sanitized change ID"
+    else
+        fail "Bash jj prompt" "Output: $bash_jj_out"
+    fi
+else
+    skip "Bash jj prompt" "jj not installed" "jj"
+fi
+
 test_summary

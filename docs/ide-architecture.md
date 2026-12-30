@@ -76,7 +76,8 @@ shell polling:
     `ide _internal dir-preview`) when zero sessions exist in a TTY. Prints `No active IDE sessions.` when
     non-interactive or when `fzf` is absent, while `ide list --json` prints structured fleet JSON.
   - **New workspace creation**: `Alt+n` (`ide -n` or `ide new [name]`) provisions directories via `ide_create_workspace`
-    in `links.sh` or `mkdir` under `${IDE_WORKSPACE_PARENT:-$HOME}` and flips cleanly with `Alt+o`.
+    in `links.sh`, `jj workspace add` when `IDE_NEW_SOURCE_DIR` lies inside a Jujutsu repository, or `mkdir` under
+    `${IDE_WORKSPACE_PARENT:-$HOME}` and flips cleanly with `Alt+o`.
   - **Responsive preview streaming**: At `90` columns or wider (`SideBySideMinCols = 90`, stacking vertically on
     `80×24` per [.agents/rules/monospace-tui.md](../.agents/rules/monospace-tui.md)), the left pane streams `CSI 2 J`
     metadata cards (`ide _internal session-preview`, live only while `WORKING` and refreshed on `F12` events). The right
@@ -111,7 +112,8 @@ shell polling:
     - Completion triggers fast `AF_UNIX` MsgPack-RPC `_G.hs_on_ai_done()` (`checktime`, optional `gitsigns` and open
       `mini.files` refresh, skipped under `IDE_SKIP_CHECKTIME=1`) and stamps
       `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state` timestamps to `0` while clearing `.lock` so PR badges stay
-      visible yet revalidate on the next prompt.
+      visible yet revalidate on the next prompt. Transitions into `running` and `done` also run `vcs.SnapshotJJ` to
+      snapshot Jujutsu working copies so each agent turn is reversible via `jj undo`.
   - `SessionHasFocusedClient()` and `:focus:title` mark unfocused `done` turns with `@ide_ai_attn=1` while keeping
     foreground turns at `@ide_ai_attn=0`, firing edge-triggered `ide_notify` and `IDE_NOTIFY` banners.
   - Pure-C `if-shell -F` hooks trigger `~/.local/bin/ide _internal ack-hook` on `pane-focus-in`,
@@ -155,7 +157,9 @@ sessions:
     to `win_width - textoff` and falls back silently without Kitty Graphics `U=1` placeholders.
 - **Daemon-free prompts and portable shell parity** (`.vimrc`, `.zshenv-addendum`, and `.bashrc-addendum`):
   - Keep `POWERLEVEL9K_DISABLE_GITSTATUS=true` in `.p10k.zsh` and `setopt NO_FLOW_CONTROL` in Zsh so `Ctrl+s` works
-    cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`) run single-fork
+    cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`), alongside `ide vcs`, detect
+    `.jj` workspaces first (resolving `.jj/repo` and `store/git_target` for bookmarks, change IDs, workspace names, and
+    PR badges, with read-only `--ignore-working-copy` fallback) and fall back to single-fork
     `git --no-optional-locks status --porcelain=v2 --branch` across standard, SHA-256, and `reftable` repos. Prompts
     read `.git/config` for forge icons (``, ``, ``, ``) and render async OSC 8 `<branch>@<N>` links from
     `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`.

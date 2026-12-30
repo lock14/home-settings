@@ -726,10 +726,10 @@ EOF
         print -r -- "REPO=[$repo_seg] HOME=[$home_seg] MARKER=[$POWERLEVEL9K_SHORTEN_FOLDER_MARKER]"
     ) || true
     rm -rf "$private_ws" "$HOME/.config/zsh" "$HOME/.git"
-    if [[ "$local_before" == *"main"* && "$local_after" == "REPO=[] HOME=[] MARKER=[(.private-anchor|.bzr|.git|"* ]]; then
+    if [[ "$local_before" == *"main"* && "$local_after" == "REPO=[] HOME=[] MARKER=[(.private-anchor|.bzr|.jj|.git|"* ]]; then
         echo "PASS:p10k sources untracked ~/.config/zsh/p10k.local.zsh on (re)load: '~|<dir>/*' skips VCS status in both \$HOME and <dir>, and extra anchors extend POWERLEVEL9K_SHORTEN_FOLDER_MARKER"
     else
-        echo "FAIL:p10k local overrides:Expected before=*main* and after='REPO=[] HOME=[] MARKER=[(.private-anchor|.bzr|.git|...', got before='$local_before' after='$local_after'"
+        echo "FAIL:p10k local overrides:Expected before=*main* and after='REPO=[] HOME=[] MARKER=[(.private-anchor|.bzr|.jj|.git|...', got before='$local_before' after='$local_after'"
     fi
 
     # 2. Standard files-backend Git repo (clean, dirty, percent-escaped branch, detached, and remote icons)
@@ -1557,6 +1557,53 @@ if [[ "$zsh_sec_out" == *"LS_OK"* && "$zsh_sec_out" == *"OSC_OK"* ]]; then
     pass "Zsh p10k-vcs guards git ls-remote against leading '-' URLs and blocks control bytes in OSC 8 hyperlinks"
 else
     fail "Zsh p10k-vcs security regressions" "Output: $zsh_sec_out"
+fi
+
+# Verify jj default aliases, jsync function, and jj-first p10k-vcs prompt rendering
+zsh_jj_alias_out="$(zsh -f -c '
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/aliases-core.sh"
+    source "'"$SCRIPT_DIR"'/dotfiles/.config/shell/functions.sh"
+    local missing="" a
+    for a in jst jl jla jd jn jdesc jsq jrb jundo jup jtug jpush jws; do
+        whence -w "$a" 2>/dev/null | grep -Fq "alias" || missing+="$a "
+    done
+    whence -w jsync 2>/dev/null | grep -Fq "function" || missing+="jsync "
+    print -r -- "${missing:-OK}"
+' 2>/dev/null || true)"
+if [[ "$zsh_jj_alias_out" == "OK" ]]; then
+    pass "Zsh loads all 13 default jj aliases (jst..jws) and jsync() function"
+else
+    fail "Zsh jj aliases and jsync" "Missing: $zsh_jj_alias_out"
+fi
+
+if command -v jj >/dev/null 2>&1; then
+    zsh_jj_dir="$(mktemp -d)"
+    zsh_jj_out="$(Z_JJ_DIR="$zsh_jj_dir" Z_P10K_VCS="$SCRIPT_DIR/dotfiles/.config/shell/p10k-vcs.zsh" zsh -f -c '
+        emulate -L zsh
+        source "$Z_P10K_VCS"
+        git init -q -b main "$Z_JJ_DIR/repo"
+        git -C "$Z_JJ_DIR/repo" config user.email t@e.com
+        git -C "$Z_JJ_DIR/repo" config user.name T
+        git -C "$Z_JJ_DIR/repo" remote add origin git@github.com:lock14/demo.git
+        print -r -- hi > "$Z_JJ_DIR/repo/a"
+        git -C "$Z_JJ_DIR/repo" add a
+        git -C "$Z_JJ_DIR/repo" commit -qm init
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$Z_JJ_DIR/repo" >/dev/null 2>&1
+        jj -R "$Z_JJ_DIR/repo" bookmark create feat/jj-zsh -r @ >/dev/null 2>&1
+        print -r -- $'\''\n[branch "feat/jj-zsh"]\n\tpr = 77\n'\'' >> "$Z_JJ_DIR/repo/.git/config"
+        print -r -- dirty >> "$Z_JJ_DIR/repo/a"
+        cd "$Z_JJ_DIR/repo"
+        POWERLEVEL9K_VCS_HYPERLINK=true _p9k_solarized_prompt_vcs
+        print -r -- "$my_git_format"
+    ' </dev/null 2>/dev/null || true)"
+    rm -rf "$zsh_jj_dir"
+    if [[ "$zsh_jj_out" == *"feat/jj-zsh"* && "$zsh_jj_out" == *"@%F{"*"77"* && "$zsh_jj_out" == *"https://github.com/lock14/demo/pull/77"* && "$zsh_jj_out" == *"!1"* ]]; then
+        pass "Zsh p10k-vcs detects colocated .jj first and renders bookmark, OSC 8 PR link, change ID, and dirty count"
+    else
+        fail "Zsh p10k-vcs jj prompt" "Output: $zsh_jj_out"
+    fi
+else
+    skip "Zsh p10k-vcs jj prompt" "jj not installed" "jj"
 fi
 
 test_summary

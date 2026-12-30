@@ -36,7 +36,7 @@ if uv and buf_dir ~= "" then
                 return
             end
         end
-        if not git_root and uv.fs_stat(cur .. sep .. ".git") then
+        if not git_root and (uv.fs_stat(cur .. sep .. ".jj") or uv.fs_stat(cur .. sep .. ".git")) then
             git_root = cur
         end
         local parent = vim.fs.dirname(cur)

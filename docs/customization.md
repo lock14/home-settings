@@ -27,9 +27,9 @@ viewers at once, or run `theme <name>` (or `:Theme <name>` inside Neovim and Vim
   `.theme` or `.conf` file into `${XDG_CONFIG_HOME:-$HOME/.config}/themes/`. Custom themes appear automatically in
   `theme --list`, interactive previews, and `:Theme` tab completion.
 - **Consistent across local and remote machines**: Applying a theme updates Ghostty, GNOME Terminal, macOS
-  `Terminal.app`, Neovim, Vim, and Tmux. It also styles `bat`, `delta`, `btop`, `tealdeer`, Powerlevel10k, Bash, `fzf`,
-  `eza`, `jq`, and `less`. Standalone Vim and Bash configs embed built-in palettes so remote SSH servers stay readable
-  without extra dependencies.
+  `Terminal.app`, Neovim, Vim, and Tmux. It also styles Jujutsu (`jj`), `bat`, `delta`, `btop`, `tealdeer`,
+  Powerlevel10k, Bash, `fzf`, `eza`, `jq`, and `less`. Standalone Vim and Bash configs embed built-in palettes so remote
+  SSH servers stay readable without extra dependencies.
 
 See [Theme commands](reference.md#theme-commands) for the full flag table, or
 [docs/color-architecture.md](color-architecture.md) for the 14-slot semantic color contract.
@@ -81,6 +81,9 @@ Keep personal or machine-specific settings in untracked local drop-in files so r
 - **Personal Zsh functions**: Place `*.zsh` files in `~/.zsh-functions.d/`.
 - **Prompt overrides**: Place local Powerlevel10k settings in `~/.config/zsh/p10k.local.zsh` (such as custom folder
   markers or `POWERLEVEL9K_VCS_DISABLED_WORKDIR_PATTERN` for slow network mounts).
+- **Jujutsu overrides**: Place personal `[user]` identity and local overrides in `~/.config/jj/conf.d/*.toml`.
+  `setup.sh` seeds `~/.config/jj/conf.d/user.toml` from your global Git identity when unset and leaves it untouched on
+  re-runs and uninstall.
 - **Custom color themes**: Place `.theme` files in `~/.config/themes/` (or scaffold with `theme --create <name>`).
 
 ### Custom workspace and link hooks (`~/.config/ide/links.sh`)

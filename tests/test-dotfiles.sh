@@ -389,6 +389,78 @@ else
     fail ".config/git directory" "Expected .config/git to be a physical directory, not a directory symlink"
 fi
 assert_symlink "$TEMP_HOME/.config/git/config" "" "Auto-discovered and symlinked: .config/git/config"
+if [ -d "$TEMP_HOME/.config/jj" ] && [ ! -L "$TEMP_HOME/.config/jj" ] && [ -L "$TEMP_HOME/.config/jj/config.toml" ] && \
+   grep -q 'colocate = true' "$TEMP_HOME/.config/jj/config.toml" && \
+   grep -q 'pager = "delta"' "$TEMP_HOME/.config/jj/config.toml" && \
+   ! grep -q 'bold = true' "$TEMP_HOME/.config/jj/config.toml"; then
+    pass ".config/jj stays a physical directory with symlinked config.toml (colocate = true, delta pager, bold = false)"
+else
+    fail ".config/jj verification" "Expected physical .config/jj with symlinked config.toml"
+fi
+
+# Verify automatic idempotent seeding of untracked ~/.config/jj/conf.d/user.toml from git global identity
+JJ_SEED_HOME="$(mktemp -d)"
+cat > "$JJ_SEED_HOME/.gitconfig" <<'EOF'
+[user]
+	name = "Alice \"A\" \\ Dev"
+	email = alice@example.com
+EOF
+jj_dry_out="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" DRY_RUN=true "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" 2>&1 || true)"
+jj_dry_ok=false
+if grep -Fq "[DryRun] Seed $JJ_SEED_HOME/.config/jj/conf.d/user.toml" <<< "$jj_dry_out" && \
+   [ ! -e "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ]; then
+    jj_dry_ok=true
+fi
+HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" >/dev/null 2>&1
+jj_seed_ok=false
+if [ -f "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ] && python3 -B - "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" <<'PY' >/dev/null 2>&1
+import sys
+try:
+    import tomllib
+except ImportError:
+    sys.exit(0)
+with open(sys.argv[1], "rb") as fh:
+    data = tomllib.load(fh)
+assert data["user"]["name"] == 'Alice "A" \\ Dev', data
+assert data["user"]["email"] == "alice@example.com", data
+PY
+then
+    jj_seed_ok=true
+fi
+if [ "$jj_seed_ok" = true ] && command -v jj >/dev/null 2>&1; then
+    jj_got_name="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.name 2>/dev/null || true)"
+    jj_got_email="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.email 2>/dev/null || true)"
+    if [ "$jj_got_name" != 'Alice "A" \ Dev' ] || [ "$jj_got_email" != "alice@example.com" ]; then
+        jj_seed_ok=false
+    fi
+fi
+printf '# custom edit\n[user]\nname = "Custom"\nemail = "custom@example.com"\n' > "$JJ_SEED_HOME/.config/jj/conf.d/user.toml"
+HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" >/dev/null 2>&1
+jj_preserve_ok=false
+if grep -Fq '# custom edit' "$JJ_SEED_HOME/.config/jj/conf.d/user.toml"; then
+    jj_preserve_ok=true
+fi
+HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" "$SCRIPT_DIR/setup/modules/99-uninstall.sh" dotfiles >/dev/null 2>&1
+jj_uninst_ok=false
+if [ ! -L "$JJ_SEED_HOME/.config/jj/config.toml" ] && [ -f "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ]; then
+    jj_uninst_ok=true
+fi
+jj_skip_existing_ok=true
+if command -v jj >/dev/null 2>&1; then
+    rm -f "$JJ_SEED_HOME/.config/jj/conf.d/user.toml"
+    printf '[user]\nname = "Other"\nemail = "other@example.com"\n' > "$JJ_SEED_HOME/.config/jj/conf.d/custom.toml"
+    HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" >/dev/null 2>&1
+    if [ -e "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ]; then
+        jj_skip_existing_ok=false
+    fi
+fi
+rm -rf "$JJ_SEED_HOME"
+if [ "$jj_dry_ok" = true ] && [ "$jj_seed_ok" = true ] && [ "$jj_preserve_ok" = true ] && \
+   [ "$jj_uninst_ok" = true ] && [ "$jj_skip_existing_ok" = true ]; then
+    pass "10-dotfiles.sh seeds untracked ~/.config/jj/conf.d/user.toml from git global identity (dry-run, TOML escaping, idempotent, uninstall-safe, skips when already set)"
+else
+    fail "jj user.toml auto-seeding" "dry=$jj_dry_ok seed=$jj_seed_ok preserve=$jj_preserve_ok uninst=$jj_uninst_ok skip_existing=$jj_skip_existing_ok"
+fi
 if [ -f "$TEMP_HOME/.config/git/config" ] && \
    grep -q 'pager = delta' "$TEMP_HOME/.config/git/config" && \
    grep -q 'diffFilter = delta --color-only' "$TEMP_HOME/.config/git/config" && \
@@ -2320,7 +2392,7 @@ for df in "${expected_top_level[@]}"; do
     fi
 done
 
-if [ -L "$TEMP_HOME/.config/ghostty" ] || [ -L "$TEMP_HOME/.config/nvim" ] || [ -L "$TEMP_HOME/.config/shell" ] || [ -L "$TEMP_HOME/.config/btop" ] || [ -L "$TEMP_HOME/.config/git" ] || [ -L "$TEMP_HOME/.config/git/config" ] || [ -L "$TEMP_HOME/.config/tealdeer" ] || [ -L "$TEMP_HOME/.config/clangd" ] || [ -L "$TEMP_HOME/.config/fontconfig" ]; then
+if [ -L "$TEMP_HOME/.config/ghostty" ] || [ -L "$TEMP_HOME/.config/nvim" ] || [ -L "$TEMP_HOME/.config/shell" ] || [ -L "$TEMP_HOME/.config/btop" ] || [ -L "$TEMP_HOME/.config/git" ] || [ -L "$TEMP_HOME/.config/git/config" ] || [ -L "$TEMP_HOME/.config/jj" ] || [ -L "$TEMP_HOME/.config/jj/config.toml" ] || [ -L "$TEMP_HOME/.config/tealdeer" ] || [ -L "$TEMP_HOME/.config/clangd" ] || [ -L "$TEMP_HOME/.config/fontconfig" ]; then
     all_unlinked=false
     fail "Unlink check" ".config subtrees or git/config still linked"
 fi

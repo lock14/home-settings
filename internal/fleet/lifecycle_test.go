@@ -314,3 +314,88 @@ func TestClassifyReadOnlySkipsMutations(t *testing.T) {
 		}
 	}
 }
+
+func TestSetAgentStateSnapshotsJJOnTurnBoundaries(t *testing.T) {
+	tmp := t.TempDir()
+	fakeBin := filepath.Join(tmp, "bin")
+	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".jj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logFile := filepath.Join(tmp, "jj.log")
+	mockJJ := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"" + logFile + "\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(fakeBin, "jj"), []byte(mockJJ), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("IDE_NOTIFY", "0")
+	t.Setenv("IDE_SKIP_CHECKTIME", "1")
+	t.Setenv("IDE_JJ_AUTO_SNAPSHOT", "1")
+	t.Setenv("IDE_SKIP_JJ_SNAPSHOT", "0")
+	t.Setenv("IDE_LINK_RULES", filepath.Join(tmp, "none.sh"))
+
+	sep := constants.TmuxSep
+	curState := "idle"
+	runner := &mockTmuxRunner{
+		reply: func(args []string) (string, int) {
+			if len(args) > 0 && args[0] == "display-message" {
+				cols := make([]string, 22)
+				cols[0] = "demo"
+				cols[1] = "0"
+				cols[2] = "1"
+				cols[11] = "%1"
+				cols[13] = curState
+				cols[14] = "0"
+				cols[17] = "agy"
+				cols[18] = repo
+				return strings.Join(cols, sep), 0
+			}
+			return "", 0
+		},
+	}
+	tc := &tmux.Client{Runner: runner}
+	var errBuf bytes.Buffer
+
+	countCalls := func() int {
+		raw, err := os.ReadFile(logFile)
+		if err != nil {
+			return 0
+		}
+		n := 0
+		for _, ln := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			if ln != "" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// idle -> running snapshots once.
+	if rc := SetAgentState(tc, "running", "demo", "", nil, "", &errBuf); rc != 0 {
+		t.Fatalf("running rc=%d err=%s", rc, errBuf.String())
+	}
+	if got := countCalls(); got != 1 {
+		t.Fatalf("idle->running snapshot count = %d, want 1", got)
+	}
+
+	// running -> running must NOT re-snapshot.
+	curState = "running"
+	if rc := SetAgentState(tc, "running", "demo", "", nil, "", &errBuf); rc != 0 {
+		t.Fatalf("repeat running rc=%d err=%s", rc, errBuf.String())
+	}
+	if got := countCalls(); got != 1 {
+		t.Fatalf("running->running snapshot count = %d, want 1", got)
+	}
+
+	// running -> done snapshots again.
+	if rc := SetAgentState(tc, "done", "demo", "ok", nil, "", &errBuf); rc != 0 {
+		t.Fatalf("done rc=%d err=%s", rc, errBuf.String())
+	}
+	if got := countCalls(); got != 2 {
+		t.Fatalf("running->done snapshot count = %d, want 2", got)
+	}
+}

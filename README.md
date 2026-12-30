@@ -85,8 +85,8 @@ shell hooks.
 
 ### 3. Move faster in the terminal
 
-Your single-line shell prompt shows your current folder, Git branch, modified status, and clickable pull or merge
-request links without slowing down prompt redraws. Four everyday shortcuts speed up navigation:
+Your single-line shell prompt shows your current folder, Jujutsu change or Git branch, modified status, and clickable
+pull or merge request links without slowing down prompt redraws. Four everyday shortcuts speed up navigation:
 
 | Shortcut | What it does |
 | :--- | :--- |

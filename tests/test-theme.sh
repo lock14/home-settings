@@ -148,26 +148,32 @@ fi
 
 # Verify sync_symlink backs up pre-existing physical ~/.config directories and files to .bak.<ts> without data loss
 BAK_TEST_HOME="$(mktemp -d)"
-mkdir -p "$BAK_TEST_HOME/.config/ghostty" "$BAK_TEST_HOME/.config/btop" "$BAK_TEST_HOME/.config/tealdeer" "$BAK_TEST_HOME/.config/git"
+mkdir -p "$BAK_TEST_HOME/.config/ghostty" "$BAK_TEST_HOME/.config/btop" "$BAK_TEST_HOME/.config/tealdeer" "$BAK_TEST_HOME/.config/git" "$BAK_TEST_HOME/.config/jj/conf.d"
 echo "user-ghostty" > "$BAK_TEST_HOME/.config/ghostty/local.conf"
 echo "user-btop" > "$BAK_TEST_HOME/.config/btop/local.conf"
 echo "user-tealdeer" > "$BAK_TEST_HOME/.config/tealdeer/local.toml"
 echo "user-gitconfig" > "$BAK_TEST_HOME/.config/git/config"
 echo "*.secret" > "$BAK_TEST_HOME/.config/git/ignore"
+echo "user-jjconfig" > "$BAK_TEST_HOME/.config/jj/config.toml"
+echo "[user]" > "$BAK_TEST_HOME/.config/jj/conf.d/local.toml"
 HOME="$BAK_TEST_HOME" XDG_CONFIG_HOME="$BAK_TEST_HOME/.config" XDG_CACHE_HOME="$BAK_TEST_HOME/.cache" "$SCRIPT_DIR/bin/theme" --set nord --no-live >/dev/null 2>&1
 bak_gt=("$BAK_TEST_HOME"/.config/ghostty.bak.*)
 bak_bt=("$BAK_TEST_HOME"/.config/btop.bak.*)
 bak_td=("$BAK_TEST_HOME"/.config/tealdeer.bak.*)
 bak_gc=("$BAK_TEST_HOME"/.config/git/config.bak.*)
+bak_jc=("$BAK_TEST_HOME"/.config/jj/config.toml.bak.*)
 if [ -L "$BAK_TEST_HOME/.config/ghostty" ] && [ -f "${bak_gt[0]}/local.conf" ] && \
    [ -L "$BAK_TEST_HOME/.config/btop" ] && [ -f "${bak_bt[0]}/local.conf" ] && \
    [ -L "$BAK_TEST_HOME/.config/tealdeer" ] && [ -f "${bak_td[0]}/local.toml" ] && \
    [ -d "$BAK_TEST_HOME/.config/git" ] && [ ! -L "$BAK_TEST_HOME/.config/git" ] && \
    [ -L "$BAK_TEST_HOME/.config/git/config" ] && [ -f "${bak_gc[0]}" ] && \
-   [ -f "$BAK_TEST_HOME/.config/git/ignore" ]; then
-    pass "bin/theme sync_symlink backs up pre-existing physical ~/.config/{ghostty,btop,tealdeer} directories and ~/.config/git/config to .bak.<ts> while preserving ~/.config/git/ignore"
+   [ -f "$BAK_TEST_HOME/.config/git/ignore" ] && \
+   [ -d "$BAK_TEST_HOME/.config/jj" ] && [ ! -L "$BAK_TEST_HOME/.config/jj" ] && \
+   [ -L "$BAK_TEST_HOME/.config/jj/config.toml" ] && [ -f "${bak_jc[0]}" ] && \
+   [ -f "$BAK_TEST_HOME/.config/jj/conf.d/local.toml" ]; then
+    pass "bin/theme sync_symlink backs up pre-existing physical ~/.config/{ghostty,btop,tealdeer} directories, ~/.config/git/config, and ~/.config/jj/config.toml to .bak.<ts> while preserving user overrides"
 else
-    fail "bin/theme physical directory backup" "Missing .bak.<ts> backups or clobbered ~/.config/git/ignore"
+    fail "bin/theme physical directory backup" "Missing .bak.<ts> backups or clobbered ~/.config/git/ignore or ~/.config/jj/conf.d/local.toml"
 fi
 rm -rf "$BAK_TEST_HOME"
 
@@ -264,6 +270,8 @@ if [ "$all_switches_ok" = true ] && \
    [ "$(readlink "$THEME_TEST_Cfg/btop")" = "$SCRIPT_DIR/dotfiles/.config/btop" ] && \
    [ -d "$THEME_TEST_Cfg/git" ] && [ ! -L "$THEME_TEST_Cfg/git" ] && \
    [ "$(readlink "$THEME_TEST_Cfg/git/config")" = "$SCRIPT_DIR/dotfiles/.config/git/config" ] && \
+   [ -d "$THEME_TEST_Cfg/jj" ] && [ ! -L "$THEME_TEST_Cfg/jj" ] && \
+   [ "$(readlink "$THEME_TEST_Cfg/jj/config.toml")" = "$SCRIPT_DIR/dotfiles/.config/jj/config.toml" ] && \
    [ "$(cat "$THEME_TEST_Cfg/git/ignore")" = "*.swp" ]; then
     pass "bin/theme switches cleanly across all $managed_cnt managed themes (dark & light), preserves ~/.config/git/{ignore,attributes}, and updates ghostty, btop, delta, tealdeer, tmux, and shell state without dirtying tracked dotfiles"
 else

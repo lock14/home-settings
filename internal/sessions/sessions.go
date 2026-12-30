@@ -164,13 +164,48 @@ func withOriginEnv(effOrigin string, fn func()) {
 	fn()
 }
 
+func withNewSourceDirEnv(srcDir string, fn func()) {
+	if srcDir == "" {
+		fn()
+		return
+	}
+	prev, had := os.LookupEnv("IDE_NEW_SOURCE_DIR")
+	_ = os.Setenv("IDE_NEW_SOURCE_DIR", srcDir)
+	defer func() {
+		if !had {
+			_ = os.Unsetenv("IDE_NEW_SOURCE_DIR")
+		} else {
+			_ = os.Setenv("IDE_NEW_SOURCE_DIR", prev)
+		}
+	}()
+	fn()
+}
+
+func resolveNewSourceDir(tc *tmux.Client, originSess string) string {
+	if raw := strings.TrimSpace(os.Getenv("IDE_NEW_SOURCE_DIR")); raw != "" {
+		return raw
+	}
+	if originSess != "" {
+		wd := shellutil.FirstNonEmpty(
+			tc.GetIdeVar(originSess, "@ide_workdir", "IDE_WORKDIR"),
+			tc.GetIdeVar(originSess, "@ide_initial_root", "IDE_INITIAL_ROOT"),
+			strings.TrimSpace(tc.Out("display-message", "-p", "-t", "="+originSess+":", "#{pane_current_path}")),
+		)
+		if wd != "" {
+			return wd
+		}
+	}
+	return envpath.SafeGetwd()
+}
+
 // RunNewWorkspaceCommand creates a new workspace (`ide new [NAME]` or Alt+n) and launches IDE.
 func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int {
 	originSess, curSess := resolvePopupOriginSession(tc, "")
 	effOrigin := shellutil.FirstNonEmpty(originSess, curSess)
+	srcDir := resolveNewSourceDir(tc, effOrigin)
 
 	if o.TargetArg != "" {
-		createdDir, createErr := hooks.CreateWorkspaceDirectory(o.TargetArg, 0, true)
+		createdDir, createErr := hooks.CreateWorkspaceDirectoryFrom(o.TargetArg, srcDir, 0, true)
 		if createErr != "" || createdDir == "" {
 			if createErr == "" {
 				createErr = "Failed to create workspace."
@@ -195,13 +230,15 @@ func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int
 		var popupRC int
 		var handled bool
 		withOriginEnv(effOrigin, func() {
-			fb := fzfBin
-			if fb == "" {
-				fb = "sh"
-			}
-			popupRC, handled = switcher.MaybeReenterInTmuxPopup(
-				tc, originSess, curSess, fb, o.HadEnvAICLI, innerArgs, nil,
-			)
+			withNewSourceDirEnv(srcDir, func() {
+				fb := fzfBin
+				if fb == "" {
+					fb = "sh"
+				}
+				popupRC, handled = switcher.MaybeReenterInTmuxPopup(
+					tc, originSess, curSess, fb, o.HadEnvAICLI, innerArgs, nil,
+				)
+			})
 		})
 		if handled {
 			return popupRC
@@ -216,10 +253,13 @@ func RunNewWorkspaceCommand(tc *tmux.Client, o LaunchOpts, stderr io.Writer) int
 	hexMap, _ := theme.LoadActivePalette()
 	env := buildTmuxFzfEnv(tc, hexMap)
 	effInitAgent := shellutil.FirstNonEmpty(o.AICLI, os.Getenv("IDE_AI_CLI"), "agy")
-	flowRes := runLauncherModalFlow(
-		tc, "new", fzfBin, env, o.IdeSelf, curSess,
-		effInitAgent, shellutil.FirstNonEmpty(o.LayoutMode, "3pane"), false, "", "",
-	)
+	var flowRes *modalFlowResult
+	withNewSourceDirEnv(srcDir, func() {
+		flowRes = runLauncherModalFlow(
+			tc, "new", fzfBin, env, o.IdeSelf, curSess,
+			effInitAgent, shellutil.FirstNonEmpty(o.LayoutMode, "3pane"), false, "", "",
+		)
+	})
 	if flowRes == nil {
 		return 0
 	}
