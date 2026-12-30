@@ -1163,7 +1163,12 @@ _solarized_bash_prompt() {
                     if [ "$jj_st_cnt" -ge 50 ]; then
                         jj_dist="50+"
                     else
-                        jj_dist="$((1 + jj_st_cnt))"
+                        local jj_wc_add=0 jj_total_dist=0
+                        if [ "$jj_empty" -eq 0 ] || [ "$jj_described" -eq 1 ] || [ "$jj_conflict" -eq 1 ] || [ "$jj_divergent" -eq 1 ]; then
+                            jj_wc_add=1
+                        fi
+                        jj_total_dist=$((jj_st_cnt + jj_wc_add))
+                        [ "$jj_total_dist" -gt 0 ] && jj_dist="$jj_total_dist"
                     fi
                 fi
                 [ "$jj_empty" -eq 0 ] && is_dirty=1
