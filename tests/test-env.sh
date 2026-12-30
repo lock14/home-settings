@@ -2277,8 +2277,14 @@ if command -v jj >/dev/null 2>&1; then
         _solarized_bash_prompt
         [[ "$PS1" == *"!1"* && "$PS1" != *"?"* ]] || fail="${fail}desc_q "
 
-        # 3. Two jj new commits -> ⇡2
-        jj --no-pager -R "$repo" new -m "c1" >/dev/null 2>&1
+        # 3a. Clean empty undescribed @ above feat/jj-bash -> NO ⇡
+        jj --no-pager -R "$repo" new >/dev/null 2>&1
+        _solarized_bash_prompt
+        [[ "$PS1" != *"$ahead"* ]] || fail="${fail}empty_ahead($PS1) "
+
+        # 3b. Two described commits below empty @ -> ⇡2
+        jj --no-pager -R "$repo" describe -m "c1" >/dev/null 2>&1
+        jj --no-pager -R "$repo" new -m "c2" >/dev/null 2>&1
         jj --no-pager -R "$repo" new >/dev/null 2>&1
         _solarized_bash_prompt
         [[ "$PS1" == *"${ahead}"*"2"* ]] || fail="${fail}ahead2 "

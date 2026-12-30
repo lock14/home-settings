@@ -1636,8 +1636,23 @@ if command -v jj >/dev/null 2>&1; then
         _p9k_solarized_prompt_vcs
         [[ $P10K_SEG_TEXT == *"!1"* && $P10K_SEG_TEXT != *"?"* ]] || fail+="desc_q($P10K_SEG_TEXT) "
 
-        # 3. Two jj new commits -> clean green, ⇡2, no !, no ?
-        jj --no-pager -R "$repo" new -m "c1" >/dev/null 2>&1
+        # 3a. Clean empty undescribed @ above feat/jj-zsh -> green, NO ⇡
+        jj --no-pager -R "$repo" new >/dev/null 2>&1
+        P10K_SEG_TEXT="" P10K_SEG_FG=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_FG == "#859900" ]] || fail+="empty_ahead_fg($P10K_SEG_FG) "
+        [[ $P10K_SEG_TEXT == *"feat/jj-zsh"* && $P10K_SEG_TEXT != *"$ahead"* ]] || fail+="empty_ahead($P10K_SEG_TEXT) "
+
+        # 3b. One described commit below empty @ -> clean green, ⇡1
+        jj --no-pager -R "$repo" describe -m "c1" >/dev/null 2>&1
+        jj --no-pager -R "$repo" new >/dev/null 2>&1
+        P10K_SEG_TEXT="" P10K_SEG_FG=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_FG == "#859900" ]] || fail+="ahead1_fg($P10K_SEG_FG) "
+        [[ $P10K_SEG_TEXT == *"feat/jj-zsh"* && $P10K_SEG_TEXT == *"${ahead}%F{#859900}1"* ]] || fail+="ahead1($P10K_SEG_TEXT) "
+
+        # 3c. Two described commits below empty @ -> clean green, ⇡2, no !, no ?
+        jj --no-pager -R "$repo" describe -m "c2" >/dev/null 2>&1
         jj --no-pager -R "$repo" new >/dev/null 2>&1
         P10K_SEG_TEXT="" P10K_SEG_FG=""
         _p9k_solarized_prompt_vcs
@@ -1686,6 +1701,10 @@ if command -v jj >/dev/null 2>&1; then
         jj --no-pager -R "$rem_repo" bookmark untrack main --remote origin >/dev/null 2>&1
         jj --no-pager -R "$rem_repo" bookmark delete main >/dev/null 2>&1
         cd "$rem_repo"
+        P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_TEXT == *" %F{#859900}main"* && $P10K_SEG_TEXT != *"$ahead"* ]] || fail+="untracked_rbm_empty($P10K_SEG_TEXT) "
+        jj --no-pager -R "$rem_repo" describe -m "work" >/dev/null 2>&1
         P10K_SEG_TEXT=""
         _p9k_solarized_prompt_vcs
         [[ $P10K_SEG_TEXT == *" %F{#859900}main"* && $P10K_SEG_TEXT == *"${ahead}%F{#859900}1"* ]] || fail+="untracked_rbm($P10K_SEG_TEXT) "

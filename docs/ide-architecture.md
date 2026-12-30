@@ -163,7 +163,7 @@ sessions:
     `git --no-optional-locks status --porcelain=v2 --branch` across standard, SHA-256, and `reftable` repos. Jujutsu
     repositories render a change-first prompt with the crow glyph (``, configurable via `POWERLEVEL9K_VCS_JJ_ICON`),
     exact current workspace prefix, uniform state-colored change ID, nearest local or remote ancestor bookmark with
-    `⇡N` distance, `×` conflict and `⇔` divergent cues, and `!N` plus `?` undescribed cues; recognized forge icons
+    `⇡N` distance (omitting an empty undescribed `@`), `×` conflict and `⇔` divergent cues, and `!N` plus `?` undescribed cues; recognized forge icons
     (``, ``, ``) precede the crow when a remote matches, local-only repositories render crow-only, and `TERM=linux`
     falls back to ASCII `jj ` and `+N` markers. Git repositories read `.git/config` for forge icons (``, ``, ``,
     ``), and both VCS modes render async OSC 8 `<branch>@<N>` links from

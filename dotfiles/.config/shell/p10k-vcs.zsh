@@ -705,7 +705,10 @@
             if (( jj_st_cnt >= 50 )); then
               jj_dist='50+'
             else
-              jj_dist=$(( 1 + jj_st_cnt ))
+              local -i jj_wc_add=0 jj_total_dist=0
+              (( ! jj_empty || jj_described || jj_conflict || jj_divergent )) && jj_wc_add=1
+              jj_total_dist=$(( jj_st_cnt + jj_wc_add ))
+              (( jj_total_dist > 0 )) && jj_dist=$jj_total_dist
             fi
           fi
           (( ! jj_empty )) && unstaged=${jj_diff_cnt:-1}
