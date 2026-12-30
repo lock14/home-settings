@@ -116,6 +116,7 @@ class FleetSandbox:
             "XDG_CONFIG_HOME": self.xdg_cfg,
             "XDG_CACHE_HOME": self.xdg_cache,
             "XDG_RUNTIME_DIR": self.xdg_run,
+            "IDE_NEW_SOURCE_DIR": self.thome,
             "_ZO_DATA_DIR": os.path.join(self.thome, "zoxide"),
             "TERM": "xterm-256color",
             "LANG": utf8_lang,
@@ -142,7 +143,7 @@ class FleetSandbox:
             stderr=subprocess.PIPE,
             text=True,
             env=e,
-            cwd=cwd,
+            cwd=self.thome if cwd is None else cwd,
             timeout=timeout,
             check=False,
         )
@@ -226,6 +227,7 @@ class FleetSandbox:
             stdout=s_fd,
             stderr=s_fd,
             env=env_dict,
+            cwd=self.thome,
             preexec_fn=lambda fd=s_fd: set_ctty(fd),
             close_fds=True,
         )

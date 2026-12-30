@@ -879,7 +879,11 @@ EOF
         cd "$SCRIPT_DIR"
         P10K_SEG_BG="" P10K_SEG_ICON="" P10K_SEG_TEXT=""
         prompt_vcs
-        if [ "$P10K_SEG_BG" = "#073642" ] && [ "${P10K_SEG_ICON%% }" = $'\uF113' ] && [[ "$P10K_SEG_TEXT" == *$'\uF126 '* ]]; then
+        local hs_expected_vcs_icon=$'\uF126 '
+        if [[ -d "$SCRIPT_DIR/.jj" ]] && command -v jj >/dev/null 2>&1; then
+            hs_expected_vcs_icon=$'\uEDEA '
+        fi
+        if [ "$P10K_SEG_BG" = "#073642" ] && [ "${P10K_SEG_ICON%% }" = $'\uF113' ] && [[ "$P10K_SEG_TEXT" == *"$hs_expected_vcs_icon"* ]]; then
             echo "PASS:prompt_vcs renders home-settings repository segment with GitHub icon () on Base02 (#073642) shelf"
         else
             echo "FAIL:prompt_vcs home-settings repo:Got bg='$P10K_SEG_BG' icon='$P10K_SEG_ICON' text='$P10K_SEG_TEXT'"
@@ -1581,24 +1585,139 @@ if command -v jj >/dev/null 2>&1; then
     zsh_jj_out="$(Z_JJ_DIR="$zsh_jj_dir" Z_P10K_VCS="$SCRIPT_DIR/dotfiles/.config/shell/p10k-vcs.zsh" zsh -f -c '
         emulate -L zsh
         source "$Z_P10K_VCS"
-        git init -q -b main "$Z_JJ_DIR/repo"
-        git -C "$Z_JJ_DIR/repo" config user.email t@e.com
-        git -C "$Z_JJ_DIR/repo" config user.name T
-        git -C "$Z_JJ_DIR/repo" remote add origin git@github.com:lock14/demo.git
-        print -r -- hi > "$Z_JJ_DIR/repo/a"
-        git -C "$Z_JJ_DIR/repo" add a
-        git -C "$Z_JJ_DIR/repo" commit -qm init
-        jj --config user.name=T --config user.email=t@e.com git init --colocate "$Z_JJ_DIR/repo" >/dev/null 2>&1
-        jj -R "$Z_JJ_DIR/repo" bookmark create feat/jj-zsh -r @ >/dev/null 2>&1
-        print -r -- $'\''\n[branch "feat/jj-zsh"]\n\tpr = 77\n'\'' >> "$Z_JJ_DIR/repo/.git/config"
-        print -r -- dirty >> "$Z_JJ_DIR/repo/a"
-        cd "$Z_JJ_DIR/repo"
+        local P10K_SEG_BG="" P10K_SEG_FG="" P10K_SEG_ICON="" P10K_SEG_TEXT=""
+        p10k() {
+            [[ $1 == segment ]] || return 0
+            shift
+            local OPTIND=1 OPTARG="" opt=""
+            while getopts ":s:b:f:i:t:" opt; do
+                case $opt in
+                    b) P10K_SEG_BG="$OPTARG" ;;
+                    f) P10K_SEG_FG="$OPTARG" ;;
+                    i) P10K_SEG_ICON="$OPTARG" ;;
+                    t) P10K_SEG_TEXT="$OPTARG" ;;
+                esac
+            done
+        }
+        local fail=""
+        local crow=$'\''\uEDEA '\''
+        local ahead=$'\''\u21E1'\''
+        local xsym=$'\''\u00D7'\''
+        local repo="$Z_JJ_DIR/repo"
+        git init -q -b main "$repo"
+        git -C "$repo" config user.email t@e.com
+        git -C "$repo" config user.name T
+        git -C "$repo" remote add origin git@github.com:lock14/demo.git
+        print -r -- hi > "$repo/a"
+        git -C "$repo" add a
+        git -C "$repo" commit -qm init
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$repo" >/dev/null 2>&1
+        jj --no-pager -R "$repo" config set --repo user.name T >/dev/null 2>&1
+        jj --no-pager -R "$repo" config set --repo user.email t@e.com >/dev/null 2>&1
+        jj --no-pager -R "$repo" bookmark create feat/jj-zsh -r @ >/dev/null 2>&1
+        print -r -- $'\''\n[branch "feat/jj-zsh"]\n\tpr = 77\n'\'' >> "$repo/.git/config"
+        print -r -- dirty >> "$repo/a"
+        cd "$repo"
+
+        # 1. Undescribed dirty @ on GitHub colocated jj repo (change-first, crow, PR badge, !1, ?)
+        P10K_SEG_ICON="" P10K_SEG_TEXT="" P10K_SEG_FG=""
         POWERLEVEL9K_VCS_HYPERLINK=true _p9k_solarized_prompt_vcs
-        print -r -- "$my_git_format"
+        local s_undesc="$P10K_SEG_TEXT"
+        [[ $P10K_SEG_ICON == $'\''\uF113'\'' ]] || fail+="gh_icon($P10K_SEG_ICON) "
+        [[ $P10K_SEG_FG == "#B58900" ]] || fail+="undesc_fg($P10K_SEG_FG) "
+        [[ $s_undesc == *"$crow"* ]] || fail+="no_crow "
+        [[ $s_undesc == *"$crow"[a-z][a-z][a-z][a-z]*" %F{#B58900}feat/jj-zsh"* ]] || fail+="order_or_color($s_undesc) "
+        [[ $s_undesc == *"@%F{"*"77"* && $s_undesc == *"https://github.com/lock14/demo/pull/77"* ]] || fail+="pr_link "
+        [[ $s_undesc == *"!1"* && $s_undesc == *"?"* ]] || fail+="dirty_undesc($s_undesc) "
+
+        # 2. Described dirty @ drops ?
+        jj --no-pager -R "$repo" describe -m "wip" >/dev/null 2>&1
+        P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_TEXT == *"!1"* && $P10K_SEG_TEXT != *"?"* ]] || fail+="desc_q($P10K_SEG_TEXT) "
+
+        # 3. Two jj new commits -> clean green, ⇡2, no !, no ?
+        jj --no-pager -R "$repo" new -m "c1" >/dev/null 2>&1
+        jj --no-pager -R "$repo" new >/dev/null 2>&1
+        P10K_SEG_TEXT="" P10K_SEG_FG=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_FG == "#859900" ]] || fail+="ahead_fg($P10K_SEG_FG) "
+        [[ $P10K_SEG_TEXT == *"feat/jj-zsh"* && $P10K_SEG_TEXT == *"${ahead}%F{#859900}2"* ]] || fail+="ahead2($P10K_SEG_TEXT) "
+        [[ $P10K_SEG_TEXT != *"!"* && $P10K_SEG_TEXT != *"?"* ]] || fail+="ahead_dirty($P10K_SEG_TEXT) "
+
+        # 4. Shared-commit multi-workspace isolation
+        local ws2="$Z_JJ_DIR/agent-1"
+        jj --no-pager -R "$repo" workspace add --name agent-1 "$ws2" >/dev/null 2>&1
+        local cid
+        cid=$(jj --no-pager -R "$repo" log --no-graph -r "@" -T "change_id.short()")
+        jj --no-pager -R "$ws2" edit "$cid" >/dev/null 2>&1
+        P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_TEXT != *"agent-1@"* ]] || fail+="default_leaked_ws($P10K_SEG_TEXT) "
+        cd "$ws2"
+        P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_TEXT == *"agent-1@"* ]] || fail+="ws2_missing_ws($P10K_SEG_TEXT) "
+
+        # 5. Local-only jj repo: no git host icon, crow-only prefix
+        local local_repo="$Z_JJ_DIR/local"
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$local_repo" >/dev/null 2>&1
+        jj --no-pager -R "$local_repo" config set --repo user.name T >/dev/null 2>&1
+        jj --no-pager -R "$local_repo" config set --repo user.email t@e.com >/dev/null 2>&1
+        cd "$local_repo"
+        P10K_SEG_ICON="SENTINEL" P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ -z $P10K_SEG_ICON ]] || fail+="local_host_icon($P10K_SEG_ICON) "
+        [[ $P10K_SEG_TEXT == *"$crow"* && $P10K_SEG_TEXT != *"$ahead"* ]] || fail+="zero_bm($P10K_SEG_TEXT) "
+
+        # 6. Untracked remote bookmark (origin/main) only
+        local remote_bare="$Z_JJ_DIR/remote.git"
+        local rem_repo="$Z_JJ_DIR/rem"
+        git init -q --bare "$remote_bare"
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$rem_repo" >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" config set --repo user.name T >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" config set --repo user.email t@e.com >/dev/null 2>&1
+        git -C "$rem_repo" remote add origin "$remote_bare"
+        print -r -- one > "$rem_repo/f"
+        jj --no-pager -R "$rem_repo" describe -m "init" >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" bookmark create main -r @ >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" git push --bookmark main >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" new main >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" bookmark untrack main --remote origin >/dev/null 2>&1
+        jj --no-pager -R "$rem_repo" bookmark delete main >/dev/null 2>&1
+        cd "$rem_repo"
+        P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_TEXT == *" %F{#859900}main"* && $P10K_SEG_TEXT == *"${ahead}%F{#859900}1"* ]] || fail+="untracked_rbm($P10K_SEG_TEXT) "
+
+        # 7. Conflict commit renders orange #CB4B16 and ×
+        local cnf_repo="$Z_JJ_DIR/cnf"
+        jj --config user.name=T --config user.email=t@e.com git init --colocate "$cnf_repo" >/dev/null 2>&1
+        jj --no-pager -R "$cnf_repo" config set --repo user.name T >/dev/null 2>&1
+        jj --no-pager -R "$cnf_repo" config set --repo user.email t@e.com >/dev/null 2>&1
+        print -r -- base > "$cnf_repo/c.txt"
+        jj --no-pager -R "$cnf_repo" describe -m "base" >/dev/null 2>&1
+        local base_cid
+        base_cid=$(jj --no-pager -R "$cnf_repo" log --no-graph -r "@" -T "change_id.short()")
+        jj --no-pager -R "$cnf_repo" new "$base_cid" -m "left" >/dev/null 2>&1
+        print -r -- left > "$cnf_repo/c.txt"
+        local left_cid
+        left_cid=$(jj --no-pager -R "$cnf_repo" log --no-graph -r "@" -T "change_id.short()")
+        jj --no-pager -R "$cnf_repo" new "$base_cid" -m "right" >/dev/null 2>&1
+        print -r -- right > "$cnf_repo/c.txt"
+        local right_cid
+        right_cid=$(jj --no-pager -R "$cnf_repo" log --no-graph -r "@" -T "change_id.short()")
+        jj --no-pager -R "$cnf_repo" new "$left_cid" "$right_cid" -m "merge" >/dev/null 2>&1
+        cd "$cnf_repo"
+        P10K_SEG_FG="" P10K_SEG_TEXT=""
+        _p9k_solarized_prompt_vcs
+        [[ $P10K_SEG_FG == "#CB4B16" && $P10K_SEG_TEXT == *"$xsym"* ]] || fail+="conflict($P10K_SEG_FG|$P10K_SEG_TEXT) "
+
+        print -r -- "${fail:-OK}"
     ' </dev/null 2>/dev/null || true)"
     rm -rf "$zsh_jj_dir"
-    if [[ "$zsh_jj_out" == *"feat/jj-zsh"* && "$zsh_jj_out" == *"@%F{"*"77"* && "$zsh_jj_out" == *"https://github.com/lock14/demo/pull/77"* && "$zsh_jj_out" == *"!1"* ]]; then
-        pass "Zsh p10k-vcs detects colocated .jj first and renders bookmark, OSC 8 PR link, change ID, and dirty count"
+    if [[ "$zsh_jj_out" == "OK" ]]; then
+        pass "Zsh p10k-vcs renders jj-native crow prompt (change-first, uniform state color, ⇡N, ?, ×, ws isolation, local crow-only, untracked remote)"
     else
         fail "Zsh p10k-vcs jj prompt" "Output: $zsh_jj_out"
     fi

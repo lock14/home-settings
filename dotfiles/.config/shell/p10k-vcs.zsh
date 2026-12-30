@@ -583,8 +583,9 @@
       fi
     fi
 
-    local workdir='' jj_out='' jj_change='' jj_empty=1 jj_conflict=0 jj_divergent=0 jj_ws='' jj_diff_cnt=0
-    local jj_wc_local='' jj_bm_local='' jj_wc_remote='' jj_bm_remote=''
+    local workdir='' jj_out='' jj_change='' jj_empty=1 jj_conflict=0 jj_divergent=0 jj_described=0 jj_ws='' jj_diff_cnt=0
+    local jj_wc_local='' jj_bm_local='' jj_wc_remote='' jj_bm_remote='' jj_dist=''
+    local -i jj_st_cnt=0 jj_bm_on_wc=0
     local branch='' oid='' upstream='' line ab a_str b_str
     local -i ahead=0 behind=0 staged=0 unstaged=0 untracked=0 conflicted=0
     local gitdir=''
@@ -593,14 +594,15 @@
       workdir=$jj_root
       [[ -n $pat && $workdir == $~pat ]] && return 0
 
-      local jj_tpl='if(current_working_copy, "WC", "BM") ++ "\t" ++ change_id.shortest(4) ++ "\t" ++ if(empty, "1", "0") ++ "\t" ++ if(conflict, "1", "0") ++ "\t" ++ if(divergent, "1", "0") ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ remote_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ if(current_working_copy, working_copies.map(|w| w.name()).join(","), "") ++ "\t" ++ if(current_working_copy, self.diff().files().len(), "0") ++ "\n"'
+      local jj_revset='@ | heads(::@ & (bookmarks() | remote_bookmarks(remote=~exact:"git"))) | (heads(::@ & (bookmarks() | remote_bookmarks(remote=~exact:"git")))::@ & ancestors(@, 51))'
+      local jj_tpl='if(current_working_copy, "WC", if(local_bookmarks || remote_bookmarks.filter(|b| b.remote() != "git"), "BM", "ST")) ++ "\t" ++ change_id.shortest(4) ++ "\t" ++ if(empty, "1", "0") ++ "\t" ++ if(conflict, "1", "0") ++ "\t" ++ if(divergent, "1", "0") ++ "\t" ++ if(description.first_line() == "", "0", "1") ++ "\t" ++ local_bookmarks.map(|b| b.name()).join(",") ++ "\t" ++ remote_bookmarks.filter(|b| b.remote() != "git").map(|b| b.name()).join(",") ++ "\t" ++ if(current_working_copy, working_copies.filter(|w| w.current_workspace()).map(|w| w.name()).join(""), "") ++ "\t" ++ if(current_working_copy, self.diff().files().len(), "0") ++ "\n"'
       local -a jj_args=(--no-pager --color=never)
       if [[ ${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0} == 1 ]]; then
         jj_args+=(--ignore-working-copy)
       fi
-      jj_out=$(jj "${jj_args[@]}" -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null) || {
+      jj_out=$(jj "${jj_args[@]}" -R "$jj_root" log --no-graph -r "$jj_revset" -T "$jj_tpl" 2>/dev/null) || {
         if [[ ${SOLARIZED_JJ_IGNORE_WORKING_COPY:-0} != 1 ]]; then
-          jj_out=$(jj --no-pager --color=never --ignore-working-copy -R "$jj_root" log --no-graph -r '@ | heads(::@ & bookmarks())' -T "$jj_tpl" 2>/dev/null) || use_jj=0
+          jj_out=$(jj --no-pager --color=never --ignore-working-copy -R "$jj_root" log --no-graph -r "$jj_revset" -T "$jj_tpl" 2>/dev/null) || use_jj=0
         else
           use_jj=0
         fi
@@ -612,7 +614,7 @@
           line=${line%$'\r'}
           [[ -z $line ]] && continue
           jcols=("${(@ps:\t:)line}")
-          (( $#jcols < 9 )) && continue
+          (( $#jcols < 10 )) && continue
           jkind=${jcols[1]}
           if [[ $jkind == WC ]]; then
             j_has_wc=1
@@ -620,45 +622,91 @@
             [[ ${jcols[3]} == 1 ]] && jj_empty=1 || jj_empty=0
             [[ ${jcols[4]} == 1 ]] && jj_conflict=1 || jj_conflict=0
             [[ ${jcols[5]} == 1 ]] && jj_divergent=1 || jj_divergent=0
-            [[ -n ${jcols[6]} ]] && jj_wc_local="${jj_wc_local:+$jj_wc_local,}${jcols[6]}"
-            [[ -n ${jcols[7]} ]] && jj_wc_remote="${jj_wc_remote:+$jj_wc_remote,}${jcols[7]}"
-            for jw in "${(@s:,:)jcols[8]}"; do
-              if [[ -n $jw && $jw != default ]]; then
-                jj_ws=$jw
-                break
-              fi
-            done
-            [[ ${jcols[9]} == <-> ]] && jj_diff_cnt=${jcols[9]}
+            [[ ${jcols[6]} == 1 ]] && jj_described=1 || jj_described=0
+            [[ -n ${jcols[7]} ]] && jj_wc_local="${jj_wc_local:+$jj_wc_local,}${jcols[7]}"
+            [[ -n ${jcols[8]} ]] && jj_wc_remote="${jj_wc_remote:+$jj_wc_remote,}${jcols[8]}"
+            jw=${jcols[9]}
+            [[ -n $jw && $jw != default ]] && jj_ws=$jw
+            [[ ${jcols[10]} == <-> ]] && jj_diff_cnt=${jcols[10]}
           elif [[ $jkind == BM ]]; then
-            [[ -n ${jcols[6]} ]] && jj_bm_local="${jj_bm_local:+$jj_bm_local,}${jcols[6]}"
-            [[ -n ${jcols[7]} ]] && jj_bm_remote="${jj_bm_remote:+$jj_bm_remote,}${jcols[7]}"
+            [[ -n ${jcols[7]} ]] && jj_bm_local="${jj_bm_local:+$jj_bm_local,}${jcols[7]}"
+            [[ -n ${jcols[8]} ]] && jj_bm_remote="${jj_bm_remote:+$jj_bm_remote,}${jcols[8]}"
+          elif [[ $jkind == ST ]]; then
+            (( ++jj_st_cnt ))
           fi
         done
         if (( ! j_has_wc )) || [[ -z $jj_change ]]; then
           use_jj=0
         else
-          local jb='' jlist=''
-          for jlist in "$jj_wc_local" "$jj_bm_local"; do
-            for jb in "${(@s:,:)jlist}"; do
-              if [[ -n $jb && $jb != (main|master|trunk|develop) ]]; then
-                branch=$jb
-                break 2
-              fi
-            done
+          local jb=''
+          for jb in "${(@s:,:)jj_wc_local}"; do
+            if [[ -n $jb && $jb != (main|master|trunk|develop) ]]; then
+              branch=$jb
+              jj_bm_on_wc=1
+              break
+            fi
           done
           if [[ -z $branch ]]; then
-            for jlist in "$jj_wc_local" "$jj_bm_local"; do
-              for jb in "${(@s:,:)jlist}"; do
-                [[ -n $jb ]] && { branch=$jb; break 2; }
-              done
+            for jb in "${(@s:,:)jj_bm_local}"; do
+              if [[ -n $jb && $jb != (main|master|trunk|develop) ]]; then
+                branch=$jb
+                jj_bm_on_wc=0
+                break
+              fi
             done
           fi
           if [[ -z $branch ]]; then
-            for jlist in "$jj_wc_remote" "$jj_bm_remote"; do
-              for jb in "${(@s:,:)jlist}"; do
-                [[ -n $jb && $jb != git ]] && { branch=$jb; break 2; }
-              done
+            for jb in "${(@s:,:)jj_wc_local}"; do
+              [[ -n $jb ]] && { branch=$jb; jj_bm_on_wc=1; break; }
             done
+          fi
+          if [[ -z $branch ]]; then
+            for jb in "${(@s:,:)jj_bm_local}"; do
+              [[ -n $jb ]] && { branch=$jb; jj_bm_on_wc=0; break; }
+            done
+          fi
+          if [[ -z $branch ]]; then
+            for jb in "${(@s:,:)jj_wc_remote}"; do
+              if [[ -n $jb && $jb != (git|HEAD|main|master|trunk|develop) ]]; then
+                branch=$jb
+                jj_bm_on_wc=1
+                break
+              fi
+            done
+          fi
+          if [[ -z $branch ]]; then
+            for jb in "${(@s:,:)jj_bm_remote}"; do
+              if [[ -n $jb && $jb != (git|HEAD|main|master|trunk|develop) ]]; then
+                branch=$jb
+                jj_bm_on_wc=0
+                break
+              fi
+            done
+          fi
+          if [[ -z $branch ]]; then
+            for jb in "${(@s:,:)jj_wc_remote}"; do
+              if [[ -n $jb && $jb != (git|HEAD) ]]; then
+                branch=$jb
+                jj_bm_on_wc=1
+                break
+              fi
+            done
+          fi
+          if [[ -z $branch ]]; then
+            for jb in "${(@s:,:)jj_bm_remote}"; do
+              if [[ -n $jb && $jb != (git|HEAD) ]]; then
+                branch=$jb
+                jj_bm_on_wc=0
+                break
+              fi
+            done
+          fi
+          if [[ -n $branch ]] && (( ! jj_bm_on_wc )); then
+            if (( jj_st_cnt >= 50 )); then
+              jj_dist='50+'
+            else
+              jj_dist=$(( 1 + jj_st_cnt ))
+            fi
           fi
           (( ! jj_empty )) && unstaged=${jj_diff_cnt:-1}
           (( jj_conflict || jj_divergent )) && conflicted=1
@@ -1074,7 +1122,7 @@
     fi
     typeset -g VCS_STATUS_PR_NUM=$pr_num VCS_STATUS_PR_URL=$pr_url
 
-    local vcs_icon
+    local vcs_icon=''
     case $remote_url in
       (#i)*github*)
         vcs_icon=${(g::)POWERLEVEL9K_VCS_GIT_GITHUB_ICON:-$'\uF113 '}
@@ -1086,7 +1134,7 @@
         vcs_icon=${(g::)POWERLEVEL9K_VCS_GIT_BITBUCKET_ICON:-$'\uF171 '}
         ;;
       *)
-        vcs_icon=${(g::)POWERLEVEL9K_VCS_GIT_ICON:-$'\uF1D3 '}
+        (( ! use_jj )) && vcs_icon=${(g::)POWERLEVEL9K_VCS_GIT_ICON:-$'\uF1D3 '}
         ;;
     esac
     [[ ${POWERLEVEL9K_ICON_PADDING:-none} == none ]] && vcs_icon=${vcs_icon%% #}
@@ -1121,12 +1169,15 @@
     local res=''
 
     if (( use_jj )); then
+      local jj_icon=${(g::)POWERLEVEL9K_VCS_JJ_ICON:-$'\uEDEA '}
+      [[ ${POWERLEVEL9K_ICON_PADDING:-none} != none ]] && jj_icon+=' '
       local ws_pfx=''
       [[ -n $jj_ws && $jj_ws != default ]] && ws_pfx="${meta}${(V)jj_ws//\%/%%}@${state_color}"
+      res+="${state_color}${jj_icon}${ws_pfx}${jj_change//\%/%%}"
       if [[ -n $branch ]]; then
         local clean_branch=${(V)branch}
         (( $#clean_branch > 32 )) && clean_branch[13,-13]=$'\u2026'
-        res+="${state_color}${branch_icon}${ws_pfx}${clean_branch//\%/%%}"
+        res+=" ${state_color}${clean_branch//\%/%%}"
         if [[ -n $pr_num ]]; then
           local pr_esc="${pr_num//\%/%%}"
           local pr_badge="${meta}@${state_color}${pr_esc}"
@@ -1136,13 +1187,12 @@
           fi
           res+="${pr_badge}"
         fi
-        res+=" ${meta}${jj_change//\%/%%}"
-      else
-        res+="${state_color}${branch_icon}${ws_pfx}${jj_change//\%/%%}"
+        [[ -n $jj_dist ]] && res+="${meta}"$'\u21E1'"${state_color}${jj_dist}"
       fi
-      (( jj_conflict )) && res+=" ${state_color}~"
-      (( jj_divergent )) && res+=" ${state_color}div"
+      (( jj_conflict )) && res+=" ${state_color}"$'\u00D7'
+      (( jj_divergent )) && res+=" ${state_color}"$'\u21D4'
       (( ! jj_empty )) && res+=" ${state_color}!${jj_diff_cnt:-1}"
+      (( ! jj_empty && ! jj_described )) && res+=" ${state_color}?"
     elif [[ -n $branch && $branch != '(detached)' ]]; then
       local clean_branch=${(V)branch}
       (( $#clean_branch > 32 )) && clean_branch[13,-13]=$'\u2026'

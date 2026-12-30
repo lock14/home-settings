@@ -107,6 +107,27 @@ if command -v fc-query >/dev/null 2>&1; then
     else
         fail "fc-query YAML/TOML icon check" "Expected ranges covering e8eb and e6b2 in MesloLGSNerdFontMono-Regular.ttf"
     fi
+
+    # Verify Jujutsu prompt crow glyph coverage (nf-fa-crow U+EDEA)
+    crow_found=0
+    for cs_tok in $raw_cs; do
+        if [[ "$cs_tok" == *-* ]]; then
+            cs_start=$((16#${cs_tok%%-*}))
+            cs_end=$((16#${cs_tok##*-}))
+            if [ "$cs_start" -le $((16#edea)) ] && [ "$((16#edea))" -le "$cs_end" ]; then
+                crow_found=1
+                break
+            fi
+        elif [ "$((16#$cs_tok))" -eq $((16#edea)) ]; then
+            crow_found=1
+            break
+        fi
+    done
+    if [ "$crow_found" -eq 1 ]; then
+        pass "fc-query confirms Jujutsu crow glyph coverage (U+EDEA) in MesloLGSNerdFontMono-Regular.ttf"
+    else
+        fail "fc-query Jujutsu crow glyph check" "Expected range covering edea in MesloLGSNerdFontMono-Regular.ttf"
+    fi
 else
     skip "fc-query MesloLGS Nerd Font Mono charset checks" "fc-query not installed" "fontconfig"
 fi

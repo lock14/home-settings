@@ -43,8 +43,8 @@ seed_jj_user_identity() {
     fi
     if command -v jj >/dev/null 2>&1; then
         local jj_cur_name jj_cur_email
-        jj_cur_name="$(XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.name 2>/dev/null || true)"
-        jj_cur_email="$(XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.email 2>/dev/null || true)"
+        jj_cur_name="$(cd / && XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.name 2>/dev/null || true)"
+        jj_cur_email="$(cd / && XDG_CONFIG_HOME="$XDG_CONFIG" jj --no-pager config get user.email 2>/dev/null || true)"
         if [ -n "$jj_cur_name" ] && [ -n "$jj_cur_email" ]; then
             return 0
         fi

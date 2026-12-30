@@ -405,10 +405,19 @@ cat > "$JJ_SEED_HOME/.gitconfig" <<'EOF'
 	name = "Alice \"A\" \\ Dev"
 	email = alice@example.com
 EOF
-jj_dry_out="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" DRY_RUN=true "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" 2>&1 || true)"
+jj_dry_cwd="$SCRIPT_DIR"
+if command -v jj >/dev/null 2>&1; then
+    JJ_DRY_REPO="$JJ_SEED_HOME/repo"
+    jj --config user.name=T --config user.email=t@e.com git init --colocate "$JJ_DRY_REPO" >/dev/null 2>&1
+    jj --no-pager -R "$JJ_DRY_REPO" config set --repo user.name "Repo User" >/dev/null 2>&1
+    jj --no-pager -R "$JJ_DRY_REPO" config set --repo user.email "repo@example.com" >/dev/null 2>&1
+    jj_dry_cwd="$JJ_DRY_REPO"
+fi
+jj_dry_out="$(cd "$jj_dry_cwd" && HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" DRY_RUN=true "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" 2>&1 || true)"
 jj_dry_ok=false
 if grep -Fq "[DryRun] Seed $JJ_SEED_HOME/.config/jj/conf.d/user.toml" <<< "$jj_dry_out" && \
-   [ ! -e "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ]; then
+   [ ! -e "$JJ_SEED_HOME/.config/jj/conf.d/user.toml" ] && \
+   [ ! -e "$JJ_SEED_HOME/.config/jj" ]; then
     jj_dry_ok=true
 fi
 HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" XDG_CACHE_HOME="$JJ_SEED_HOME/.cache" "$SCRIPT_DIR/setup/modules/10-dotfiles.sh" >/dev/null 2>&1
@@ -428,8 +437,8 @@ then
     jj_seed_ok=true
 fi
 if [ "$jj_seed_ok" = true ] && command -v jj >/dev/null 2>&1; then
-    jj_got_name="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.name 2>/dev/null || true)"
-    jj_got_email="$(HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.email 2>/dev/null || true)"
+    jj_got_name="$(cd / && HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.name 2>/dev/null || true)"
+    jj_got_email="$(cd / && HOME="$JJ_SEED_HOME" XDG_CONFIG_HOME="$JJ_SEED_HOME/.config" jj --no-pager config get user.email 2>/dev/null || true)"
     if [ "$jj_got_name" != 'Alice "A" \ Dev' ] || [ "$jj_got_email" != "alice@example.com" ]; then
         jj_seed_ok=false
     fi

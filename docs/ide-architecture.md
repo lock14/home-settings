@@ -160,8 +160,13 @@ sessions:
     cleanly. Both Zsh (`_p9k_solarized_prompt_vcs`) and Bash (`_solarized_bash_prompt`), alongside `ide vcs`, detect
     `.jj` workspaces first (resolving `.jj/repo` and `store/git_target` for bookmarks, change IDs, workspace names, and
     PR badges, with read-only `--ignore-working-copy` fallback) and fall back to single-fork
-    `git --no-optional-locks status --porcelain=v2 --branch` across standard, SHA-256, and `reftable` repos. Prompts
-    read `.git/config` for forge icons (``, ``, ``, ``) and render async OSC 8 `<branch>@<N>` links from
+    `git --no-optional-locks status --porcelain=v2 --branch` across standard, SHA-256, and `reftable` repos. Jujutsu
+    repositories render a change-first prompt with the crow glyph (``, configurable via `POWERLEVEL9K_VCS_JJ_ICON`),
+    exact current workspace prefix, uniform state-colored change ID, nearest local or remote ancestor bookmark with
+    `⇡N` distance, `×` conflict and `⇔` divergent cues, and `!N` plus `?` undescribed cues; recognized forge icons
+    (``, ``, ``) precede the crow when a remote matches, local-only repositories render crow-only, and `TERM=linux`
+    falls back to ASCII `jj ` and `+N` markers. Git repositories read `.git/config` for forge icons (``, ``, ``,
+    ``), and both VCS modes render async OSC 8 `<branch>@<N>` links from
     `${XDG_CACHE_HOME:-$HOME/.cache}/git-pr-prompt/*.state`.
   - For non-interactive Zsh, `dotfiles/.zshenv-addendum` exports XDG `GOPATH`, `GOCACHE`, and `ELAN_HOME` defaults
     without interactive UI variables. Inside `emulate -L zsh`, it splices missing toolchain directories ahead of the
